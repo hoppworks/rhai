@@ -429,9 +429,9 @@ fn try_issue_probe(
     true
 }
 
-/// Outer tests run every potentially blocking Engine call in this exact owned process group.
-/// This guard terminates and reaps only the exact direct controller, then verifies any recorded
-/// OS fixture PID before its temp root is dropped. It does not claim external process custody.
+/// Outer tests run every potentially blocking Engine call in an exact direct controller.
+/// This guard terminates and reaps that controller, then verifies any recorded OS fixture PID
+/// before its temp root is dropped. It does not claim external process custody.
 fn run_bounded_controller(scenario: &str) {
     run_bounded_controller_inner(scenario, false);
 }
@@ -450,7 +450,6 @@ fn run_bounded_controller_inner(scenario: &str, expect_panic: bool) {
         .env_clear()
         .env(SCENARIO_ENV, scenario)
         .env(ROOT_ENV, root.path())
-        .env("AGENT_RUNTIME_DIR", std::env::var_os("AGENT_RUNTIME_DIR").expect("scoped runtime"))
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
@@ -520,17 +519,23 @@ fn run_bounded_controller_inner(scenario: &str, expect_panic: bool) {
     }
 }
 
-/// Fixture data lives inside the scoped runtime. Normal Rust Drop retention here does not
-/// establish cleanup after external process termination.
+/// Fixture data lives in a unique directory below the OS temporary directory. Normal Rust
+/// Drop retention here does not establish cleanup after external process termination.
 struct FixtureDir(PathBuf);
 
 impl FixtureDir {
     fn new() -> Self {
         static NEXT: AtomicUsize = AtomicUsize::new(0);
-        let runtime = PathBuf::from(std::env::var_os("AGENT_RUNTIME_DIR").expect("scoped runtime"));
-        let path = runtime.join(format!("shared-child-fixture-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
-        std::fs::create_dir(&path).expect("create exact fixture root");
-        Self(path)
+        let temporary = std::env::temp_dir();
+        for _ in 0..100 {
+            let path = temporary.join(format!("rhai-shared-child-fixture-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
+            match std::fs::create_dir(&path) {
+                Ok(()) => return Self(path),
+                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(error) => panic!("create exact fixture root {}: {error}", path.display()),
+            }
+        }
+        panic!("cannot create a unique shared-child fixture in {}", temporary.display())
     }
 
     fn path(&self) -> &Path {
@@ -593,8 +598,8 @@ impl Drop for ControllerGuard {
         }
         if let Some(mut child) = self.child.take() {
             if child.try_wait().ok().flatten().is_none() {
-                // Stop only the exact controller Child. It remains in the scoped runner's
-                // inherited process group; this guard does not claim descendant custody.
+                // Stop only the exact controller Child; this guard does not claim
+                // custody of any descendant it may have started.
                 if let Err(error) = child.kill() {
                     eprintln!("shared-child watchdog controller_kill_error pid={} error={error}", self.controller_pid);
                 }

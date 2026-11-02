@@ -1,5 +1,12 @@
 # Rhai `sys` package: contract, requirements matrix, and plan
 
+This document preserves project decisions and dated acceptance evidence. Its
+agent, workhorse, VM, absolute-path and proof-export instructions describe
+historical runs; they are not prerequisites for building or testing Rhai.
+Contributors should use the Cargo commands in [tests/README.md](../tests/README.md).
+The infrastructure handoff is described in
+[development/infrastructure-separation.md](development/infrastructure-separation.md).
+
 Current status (2026-10-08): implementation resumed by the owner's explicit
 instruction. Package A, committed Child cause, is complete at its bounded Linux /
 Rust 1.77.2 acceptance scope after five cumulative native allocations. Attempt 5
