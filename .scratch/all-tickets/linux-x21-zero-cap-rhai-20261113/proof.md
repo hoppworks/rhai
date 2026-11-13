@@ -82,3 +82,7 @@ Each Cargo compile ran through Workhorse `tools/run_scoped.py` with a 900-second
 No owned private build runtime or Cargo/Rust process remained after the final run.
 
 The required combined independent Standards/Spec review is still pending. The reviewer launches failed before starting with service error `403 Daybreak isn't available for this model` for the configured Expert model and the user's preferred Terra model. No independent review conclusion was obtained; keep this criterion provisional until that review can run.
+
+## Attempt 10/12: native Darwin 1.77.2 unchecked row
+
+The native Darwin arm64/macOS 27.2.0 `testing-environ,sys,unchecked` zero-cap row now has bound RED and restored GREEN evidence. Attempt 10's deliberate assertion failed with status 101 only after child record readback and `ESRCH`; its runner ERR trap then stopped before validation. Attempt 12 reused that RED after checking its bindings and ran only GREEN, which passed 1/1 and independently reaped children in `none`, `stdout`, and `stderr`. Source, overlay, manifest, lock, toolchain, exact assertion, binary hashes, and the separate-scope limitation are documented in [the Darwin proof](attempts/12-darwin-rust177-green/proof.md). The slice remains provisional pending combined review.

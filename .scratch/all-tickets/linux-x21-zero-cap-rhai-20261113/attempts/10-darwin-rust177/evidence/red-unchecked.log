@@ -1,0 +1,17 @@
+
+running 1 test
+x21_zero_cap stream=none child_pid=91082 child_absent=true
+thread 'zero_output_cap_reports_output_limit_with_an_empty_retained_prefix' panicked at tests/sys_process.rs:6520:13:
+assertion `left != right` failed: deliberately wrong zero-cap silent-output expectation
+  left: Some(0)
+ right: Some(0)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test zero_output_cap_reports_output_limit_with_an_empty_retained_prefix ... FAILED
+
+failures:
+
+failures:
+    zero_output_cap_reports_output_limit_with_an_empty_retained_prefix
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 49 filtered out; finished in 0.12s
+

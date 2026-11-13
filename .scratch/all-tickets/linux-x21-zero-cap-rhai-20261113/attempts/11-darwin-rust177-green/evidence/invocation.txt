@@ -1,0 +1,2 @@
+TMPDIR=/Users/hoppworks/.local/share/agent-builds/rhai/x21-zero-cap-darwin-unchecked-green-20261113-01
+command=python3 /Users/hoppworks/projects/agent-skills/tools/run_scoped.py --timeout 900 -- /bin/bash /Users/hoppworks/.codex/worktrees/rhai-x14-zero-cap-20261113/.scratch/all-tickets/linux-x21-zero-cap-rhai-20261113/attempts/11-darwin-rust177-green/inputs/run-x21-darwin-green-replay.sh

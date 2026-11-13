@@ -1,0 +1,31 @@
+run_started_utc=2026-11-13T16:53:40Z
+runner_timeout_seconds=900
+runner=/Users/hoppworks/.codex/worktrees/rhai-x14-zero-cap-20261113/.scratch/all-tickets/linux-x21-zero-cap-rhai-20261113/attempts/10-darwin-rust177/inputs/run-x21-darwin-unchecked.sh
+source_commit=db0c4604dd5d631a98423e5c2b1d0ef2bf006c12
+selector=zero_output_cap_reports_output_limit_with_an_empty_retained_prefix
+features=testing-environ,sys,unchecked
+rustc=rustc 1.77.2 (25ef9e3d8 2024-04-09)
+binary: rustc
+commit-hash: 25ef9e3d85d934b27d9dada2f9dd52b1dc63bb04
+commit-date: 2024-04-09
+host: aarch64-apple-darwin
+release: 1.77.2
+LLVM version: 17.0.6
+cargo=cargo 1.77.2 (e52e36006 2024-03-26)
+host=Darwin 75805781-59ca-429a-a6ab-46e92cbfe58f.fritz.box 27.2.0 Darwin Kernel Version 27.2.0: Wed Oct 14 23:48:06 PDT 2026; root:xnu-13432.41.4~25/RELEASE_ARM64_T8142 arm64
+runtime_dir=/Users/hoppworks/.local/share/agent-builds/rhai/x21-zero-cap-darwin-unchecked-20261113-01/agent-build-7jsuma8p
+cargo_home=/Users/hoppworks/.local/share/agent-builds/rhai/x21-zero-cap-darwin-unchecked-20261113-01/agent-build-7jsuma8p/cargo-home
+cargo_target_dir=/Users/hoppworks/.local/share/agent-builds/rhai/x21-zero-cap-darwin-unchecked-20261113-01/agent-build-7jsuma8p/cargo-target
+archive_sha256=7412fbf15e1bad49d811117eff67956bbda09b330b0c637c169c9ad6df71680e
+manifest_sha256=70963e904bf38f161038c008daaafd6cd9255bf878200da4c0f8e6ebaee06512
+test_overlay_sha256=20b2cf91fbcfdcb3744664c1d6cae064156cb1b52f3181b9c4751a3707f34bdf
+initial_lock_sha256=0b18f344792b1ee3fb22de5da918c4bec0b911c3d6a5f12800879d1848adceff
+runner_sha256=89a670dfebc3a48c5c156472fe9fd23b1cfb46c23d1d9c7388c7073b44f2ec85
+scoped_runner=/Users/hoppworks/projects/agent-skills/tools/run_scoped.py
+scoped_runner_commit=d6024420e9a829e97e1857ae3a853d832348c83f
+scoped_runner_sha256=25d42cec15827652d08148f51d7f226aa23bbb58ee96ffd68594548044428c2e
+source_manifest_verified=439
+source_test_sha256=9916b6f94688422a973e52b1d53deea76718bed64e80d63fe4781fa10dbad736
+test_executable_sha256=8632d0db494975a7be2c705884246a9562513a6127b78b8a296ab139455227d4
+profile.unchecked.features=testing-environ,sys,unchecked
+profile.unchecked.lock_sha256=0b18f344792b1ee3fb22de5da918c4bec0b911c3d6a5f12800879d1848adceff

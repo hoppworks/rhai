@@ -1,0 +1,5 @@
+Attempt 10 reached and executed the exact native Darwin test. The RED log records the intended assertion, test result `FAILED. 0 passed; 1 failed`, and `child_absent=true`/ESRCH readback before the assertion. The scoped invocation returned 101 and `runner-failure.txt` records `stage=red_unchecked`.
+
+Cause: the runner used `set +e` around the intentional failing test command, but its Bash `ERR` trap still ran for that nonzero command and exited before `RED_STATUS=$?` and the RED validators. No GREEN command ran. This is a runner-control defect, not a product failure. The source manifest, test SHA, lock, feature row and Rust/Cargo version were verified before RED; the `run_scoped.py` runtime and private caches were automatically removed. The now-empty exact outer session was retired with `rmdir`.
+
+Reuse the RED log; do not rerun it. A new scoped private build is required for GREEN because the test executable was inside the automatically cleaned runtime.
