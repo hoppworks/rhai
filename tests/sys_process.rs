@@ -6493,14 +6493,18 @@ fn zero_output_cap_reports_output_limit_with_an_empty_retained_prefix() {
             _ => unreachable!(),
         };
         let script = format!(r#"run("/bin/sh", #{{ env_clear: true, env: #{{ RECORD: "{record_literal}" }}, stdin: "printf 'child-pid=%s\\n' \"$$\" > \"$RECORD\"{output}", max_output: 0, timeout: 5 }})"#);
+        let mut silent_stdout_len = None;
         if stream == "none" {
             let result = engine.eval::<Map>(&script).unwrap();
             assert!(result["success"].as_bool().unwrap());
             assert_eq!(result["code"].as_int().unwrap(), 0);
             assert!(result["stdout_complete"].as_bool().unwrap());
             assert!(result["stderr_complete"].as_bool().unwrap());
-            assert!(result["stdout"].as_immutable_string_ref().unwrap().as_str().is_empty());
-            assert!(result["stderr"].as_immutable_string_ref().unwrap().as_str().is_empty());
+            let stdout = result["stdout"].as_immutable_string_ref().unwrap();
+            let stderr = result["stderr"].as_immutable_string_ref().unwrap();
+            assert!(stdout.as_str().is_empty());
+            assert!(stderr.as_str().is_empty());
+            silent_stdout_len = Some(stdout.len());
         } else {
             let error = engine.eval::<Map>(&script).unwrap_err();
             assert_output_limit_error(error, stream, &[]);
@@ -6509,6 +6513,16 @@ fn zero_output_cap_reports_output_limit_with_an_empty_retained_prefix() {
         let pid: libc::pid_t = record.trim().strip_prefix("child-pid=").unwrap().parse().unwrap();
         assert_eq!(unsafe { libc::kill(pid, 0) }, -1, "zero-cap {stream} child {pid} is still present");
         assert_eq!(std::io::Error::last_os_error().raw_os_error(), Some(libc::ESRCH));
+        eprintln!("x21_zero_cap stream={stream} child_pid={pid} child_absent=true");
+        if stream == "none"
+            && std::env::var("RHAI_X21_ZERO_CAP_WRONG_EXPECTATION").as_deref() == Ok(stream)
+        {
+            assert_ne!(
+                silent_stdout_len,
+                Some(0),
+                "deliberately wrong zero-cap silent-output expectation"
+            );
+        }
     }
 }
 

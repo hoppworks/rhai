@@ -1,0 +1,15 @@
+run_started=2026-11-13T16:21:56+01:00
+runtime_dir=/var/home/workhorse/.local/share/agent-builds/rhai/x21-zero-cap-workhorse-20261113-a/agent-build-9k_5_5a1
+source_commit=db0c4604dd5d631a98423e5c2b1d0ef2bf006c12
+features=testing-environ,sys
+selector=zero_output_cap_reports_output_limit_with_an_empty_retained_prefix
+runner=/var/home/workhorse/projects/agent-skills/tools/run_scoped.py
+runner_timeout_seconds=900
+cargo=cargo 1.77.2 (e52e36006 2024-03-26)
+rustc=rustc 1.77.2 (25ef9e3d8 2024-04-09)
+python=Python 3.15.2
+host=Linux workhorse 7.3.3-ogc1.1.fc45.x86_64 #1 SMP PREEMPT_DYNAMIC Fri Nov  6 22:02:09 UTC 2026 x86_64 GNU/Linux
+archive_sha256=bccb17cdf85f1c670bad072a68c3adbd745ffb6dab6af3a490131227f2a63545
+manifest_sha256=9d93bf6bb2c2bc66f76e59d74d69eae5002bcb176806a685a20ddfd79a116598
+lock_sha256=b137b249846d9ec0efd0f30c900ad968468f0773182f3f01f11e647beceac275
+overlay_sha256=c0fa848e1cb63efa0811079ef0d6cda41a15db29f5bd107919f3115283fa6491

@@ -1,24 +1,21 @@
 # Current Rhai implementation state
 
-## Mode
-Implementation is active. The accepted A–F, Ticket03, and release work remains open; a partial profile does not close its parent ticket or release matrix.
+## Next action
+- X21's Linux zero-cap silent-output evidence is technically complete but provisional: prepare one atomic local checkpoint and obtain the required combined Standards/Spec review before pushing it. If the subagent service still returns 403, keep this slice open and continue independent tickets; never call it accepted without that review.
 
-## Decisions and boundaries
-- Rhai product/library implementation stays Rust. Use real-OS behavior, public Engine/script paths, independent readback, assertion sensitivity, bounded cleanup, source/feature/toolchain binding, and one combined review per coherent package.
-- Push and integrate only on `https://github.com/hoppworks/rhai.git` `main`; never write to the public upstream. Preserve remote main consolidation and foreign work. Commit author and committer are exactly lowercase `hoppworks`, with the configured email and no coauthors.
-- Preserve accepted decisions and limits in `docs/sys-package-plan.md`, this state, proof folders, and the invocation/history archives. Choose heavy runs using current capacity; expired per-run exceptions do not apply.
+## Mode and boundaries
+- Autonomous implementation of the user's all-tickets goal remains active. Rust is the product language. Use real OS behavior, public Engine/script paths, independent readback, assertion sensitivity, bounded cleanup, exact source/lock/features/toolchain binding, and one combined review per coherent package.
+- Push/integrate only to `https://github.com/hoppworks/rhai.git` `main`, never public upstream. Commit author and committer exactly lowercase `hoppworks`, configured email, no coauthors. User explicitly authorized fork-main integration and branch cleanup; preserve foreign work.
+- Do not touch the shared Windows quality VM. The dedicated CWD VM was shut down untouched after its RhaiTest login showed an expired-password gate; its candidate stays open in sibling worktree `rhai-windows-cwd-20261113`.
 
 ## Current progress
-- X30 now has combined-review PASS for Linux x86_64/Bazzite 44, Rust/Cargo 1.77.2, `testing-environ,sys,unchecked`. It proves the intended +1-FD RED (101) and restored 200-call GREEN (0), with FDs 4→4. Details and parser history: `.scratch/all-tickets/linux-x30-unchecked-20261029/`.
-- Existing named Linux/macOS/Windows sys/net/release profile slices remain accepted only at the scopes recorded in `docs/sys-package-plan.md`; full A–F and release remain open.
+- X21 zero-cap silent-output candidate: Workhorse Linux x86_64, kernel `7.3.3-ogc1.1.fc45.x86_64`, Rust/Cargo 1.77.2, `testing-environ,sys`, public Engine `run`, exact selector `zero_output_cap_reports_output_limit_with_an_empty_retained_prefix`.
+- RED and GREEN bind to source commit `db0c4604dd5d631a98423e5c2b1d0ef2bf006c12`, test SHA-256 `9916b6f94688422a973e52b1d53deea76718bed64e80d63fe4781fa10dbad736`, and resolved lock SHA-256 `0b18f344792b1ee3fb22de5da918c4bec0b911c3d6a5f12800879d1848adceff`. RED is status 101 on the deliberate assertion after independent child record/ESRCH readback; GREEN is status 0, one test passed, and records child absence for `none/stdout/stderr`. Proof: `.scratch/all-tickets/linux-x21-zero-cap-rhai-20261113/proof.md` and `attempts/`.
+- Full Cargo target inventory required 29 additional entrypoint sources in the compact snapshot (439 files/118 targets). Cargo 1.77.2 resolved from baseline `Cargo.msrv.lock` during no-run compile; the resolved lock and 598-line diff are retained. Final GREEN compiled with that resolved lock `--locked`.
+- Attempt history: 01 incomplete curated source; 02 agent-added `--locked` blocked Cargo resolution; 03 exposed a test-only E0716; 04 valid RED but `ERR` trap aborted before GREEN; 05 replayed the bound RED trace and ran GREEN. Root causes/evidence remain distinct under the X21 proof folder.
+- Fresh Expert launches with configured Sol and preferred Terra both failed before execution with service 403 `Daybreak isn't available for this model`; no independent conclusion. Combined review also remains pending. The test fix itself is compile- and acceptance-verified, but no review criterion is closed.
+- X30 has combined-review PASS for Linux x86_64/Bazzite 44, Rust/Cargo 1.77.2, `testing-environ,sys,unchecked`; details at `.scratch/all-tickets/linux-x30-unchecked-20261029/`. Existing platform/profile slices and remaining gaps are in `docs/sys-package-plan.md`.
 
-## Next action
-Resolve the Windows current-directory object-binding race and finish the scoped-runner custody gate before any Rhai guest build. The local uncommitted candidate at `src/packages/sys/process/windows/cwd.rs` is not accepted: `FILE_SHARE_READ` does not prove that in-place `FILE_WRITE_ATTRIBUTES`/reparse mutation is blocked, and an archived probe demonstrated the mutation. Review a documented handle-bound launch design, implement the safe Rust path and real contract, then complete runner custody/source review before one bounded native run/raw/spawn package. Preserve the existing unsupported-CWD RED only as baseline; it does not prove the new design. Nested Managed membership and other matrix rows remain open.
-
-## Completion
-Close every accepted P/E/F/X/R and six-ticket requirement with applicable real-OS proof, review, source/feature/MSRV binding, cleanup, and fork-main integration. Production release approval remains separate. `docs/sys-package-plan.md` is the detailed requirement crosswalk and next-work record.
-
-## Retained resources and history
-The Windows quality VM remains foreign/shared and must not be restarted or altered without checking current ownership. Existing retained guest toolchain state, its exact current expiry, process identities, run budgets, causes, and accepted evidence are recorded in the relevant proof folders and `docs/development/history/expired-build-invocations-20261009.md`; do not infer active authorization from those historical records.
-
-The complete pre-compaction state is preserved at `.scratch/all-tickets/coordinator-state-history-20261030-precompact.md`. Detailed attempts, reviews, consumed limits, and source/lock evidence remain in `.scratch/all-tickets/`, `docs/sys-package-plan.md`, and the history archives. No evidence or requirement is closed by this summary alone.
+## Completion and retained history
+- All A–F, Ticket 03, release, remaining P/E/F/X/R rows, and the Windows CWD criterion stay open until their own applicable proof, review, integration, and cleanup. Production release approval remains separate.
+- The detailed pre-compaction history is `.scratch/all-tickets/coordinator-state-history-20261030-precompact.md`; accepted evidence, budgets, causes, and resource records remain in `.scratch/all-tickets/`, `docs/sys-package-plan.md`, and `docs/development/history/expired-build-invocations-20261009.md`.

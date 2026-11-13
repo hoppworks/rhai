@@ -1,0 +1,25 @@
+{
+  "classification": "valid expected RED; runner ERR trap stopped the wrapper before GREEN and before recording the captured status",
+  "cargo_exit_status": 101,
+  "exit_basis": "run_scoped returned 101; runner-failure records stage=red exit=101; preserved Cargo output contains the matching assertion and FAILED summary",
+  "assertion": "deliberately wrong zero-cap silent-output expectation",
+  "test_result": "FAILED; 0 passed; 1 failed",
+  "child_record_reap": "child_absent=true (ESRCH assertion precedes marker and deliberate assertion)",
+  "source_commit": "db0c4604dd5d631a98423e5c2b1d0ef2bf006c12",
+  "test_source_sha256": "9916b6f94688422a973e52b1d53deea76718bed64e80d63fe4781fa10dbad736",
+  "features": "testing-environ,sys",
+  "cargo": "1.77.2",
+  "rustc": "1.77.2",
+  "resolved_lock_sha256": "0b18f344792b1ee3fb22de5da918c4bec0b911c3d6a5f12800879d1848adceff",
+  "checks": {
+    "runner_exit_101_and_red_stage": true,
+    "expected_assertion": true,
+    "failed_test_line": true,
+    "failed_test_summary": true,
+    "independent_child_reap_marker": true,
+    "marker_precedes_deliberate_assertion": true,
+    "exact_source_commit": true,
+    "feature_toolchain": true,
+    "lock_hash_matches_run": true
+  }
+}
