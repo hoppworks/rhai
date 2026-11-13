@@ -1,0 +1,3 @@
+The scoped invocation completed with exit status 0.
+Captured final runner output: post-build source identity preserved=438 immutable files
+The run metadata records completion at 2026-11-13T17:18:56+01:00.
