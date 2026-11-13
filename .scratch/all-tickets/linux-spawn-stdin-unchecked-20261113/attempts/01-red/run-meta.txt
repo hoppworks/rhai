@@ -1,0 +1,16 @@
+run_started=2026-11-13T17:08:08+01:00
+runtime_dir=/var/home/workhorse/.local/share/agent-builds/rhai/ticket03-spawn-stdin-unchecked-workhorse-20261113-a/agent-build-drduf10k
+source_commit=db0c4604dd5d631a98423e5c2b1d0ef2bf006c12
+selector=spawn_retains_error_when_child_closes_stdin_with_unsent_input
+features=testing-environ,sys,unchecked
+runner=/var/home/workhorse/projects/agent-skills/tools/run_scoped.py
+runner_timeout_seconds=900
+cargo=cargo 1.77.2 (e52e36006 2024-03-26)
+rustc=rustc 1.77.2 (25ef9e3d8 2024-04-09)
+host=Linux workhorse 7.3.3-ogc1.1.fc45.x86_64 #1 SMP PREEMPT_DYNAMIC Fri Nov  6 22:02:09 UTC 2026 x86_64 GNU/Linux
+archive_sha256=7412fbf15e1bad49d811117eff67956bbda09b330b0c637c169c9ad6df71680e
+manifest_sha256=70963e904bf38f161038c008daaafd6cd9255bf878200da4c0f8e6ebaee06512
+lock_initial_sha256=0b18f344792b1ee3fb22de5da918c4bec0b911c3d6a5f12800879d1848adceff
+original_test_sha256=9916b6f94688422a973e52b1d53deea76718bed64e80d63fe4781fa10dbad736
+red_test_sha256=0b9cdb836506901c67ecff9cd182e87a6ab219c4f01cb371f9027c85cf805e64
+original_source_sha256=9916b6f94688422a973e52b1d53deea76718bed64e80d63fe4781fa10dbad736

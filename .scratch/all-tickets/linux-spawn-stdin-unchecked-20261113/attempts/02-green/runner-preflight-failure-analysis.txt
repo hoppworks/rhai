@@ -1,0 +1,7 @@
+Attempt 02 first stopped before source extraction or Cargo. Its saved result is
+`runner-preflight-failure-01.txt` (`stage=red_replay`, exit 1). Python looked
+for `run-ticket03-unchecked.sh` in `evidence/attempt-01`, while the original
+runner was correctly kept in `inputs/attempt-01`. The FileNotFoundError is a
+runner-input path error; no test or build started. The GREEN-only runner was
+corrected to read the script from `inputs/attempt-01` and then passed the saved
+RED, source, lock, toolchain, feature and cleanup checks before compiling.

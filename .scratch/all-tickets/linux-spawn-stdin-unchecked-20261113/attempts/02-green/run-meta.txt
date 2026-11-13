@@ -1,0 +1,16 @@
+run_started=2026-11-13T17:13:14+01:00
+runtime_dir=/var/home/workhorse/.local/share/agent-builds/rhai/ticket03-spawn-stdin-unchecked-workhorse-20261113-a/agent-build-n8likudv
+source_commit=db0c4604dd5d631a98423e5c2b1d0ef2bf006c12
+selector=spawn_retains_error_when_child_closes_stdin_with_unsent_input
+features=testing-environ,sys,unchecked
+rustc=rustc 1.77.2 (25ef9e3d8 2024-04-09)
+cargo=cargo 1.77.2 (e52e36006 2024-03-26)
+host=Linux workhorse 7.3.3-ogc1.1.fc45.x86_64 #1 SMP PREEMPT_DYNAMIC Fri Nov  6 22:02:09 UTC 2026 x86_64 GNU/Linux
+red_trace=attempt-01/red.log
+red_trace_status=101_from_runner_guard
+red_trace_sha256=39cc9bff57d2f2aaa8d1e779bf126699bf2c0eee39ca08bf09843bf52a44b083
+runner_timeout_seconds=900
+green_exit=0
+green_result=1_passed
+green_child_group_host_sentinel_cleanup=verified
+run_finished=2026-11-13T17:13:23+01:00
