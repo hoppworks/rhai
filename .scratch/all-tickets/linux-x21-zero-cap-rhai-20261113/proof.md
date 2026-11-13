@@ -1,6 +1,6 @@
 # X21 Linux zero-cap silent-output evidence
 
-**Status: provisional; combined independent review is still pending.** This evidence covers only the previously missing native Linux x86_64 zero-cap silent-output branch of X21. It does not close the remaining X21 rows, Ticket 03, or A–F.
+**Status: provisional; combined independent review is still pending.** This evidence covers the previously missing native Linux x86_64 zero-cap silent-output branch of X21 on nine feature rows. It does not close the remaining X21 rows, Ticket 03, or A–F.
 
 ## Bound source and environment
 
@@ -19,10 +19,36 @@
 - GREEN returned 0 with one exact test passed. `attempts/05-green/zero-cap-green.log` records independent `child_absent=true` markers for `none`, `stdout`, and `stderr`.
 - Both runs bind to test SHA-256 `9916b6f94688422a973e52b1d53deea76718bed64e80d63fe4781fa10dbad736` and resolved lock SHA-256 `0b18f344792b1ee3fb22de5da918c4bec0b911c3d6a5f12800879d1848adceff`.
 
+## Attempt 06: additional checked feature rows
+
+One bounded Workhorse `run_scoped.py` invocation ran the same selector under four additional rows. Each compile, intentional RED and restored GREEN used the same source archive, test SHA, Rust/Cargo 1.77.2, and resolved lock as the base-profile proof. All four resolved lock files are byte-identical to the base lock; each saved lock diff is empty.
+
+| Features | RED | GREEN | Independent child absence |
+|---|---|---|---|
+| `testing-environ,sys,sync` | status 101; deliberate assertion and exact failed-test summary | 1 passed, 0 failed | `none`, `stdout`, `stderr` |
+| `testing-environ,sys,metadata,serde` | status 101; deliberate assertion and exact failed-test summary | 1 passed, 0 failed | `none`, `stdout`, `stderr` |
+| `testing-environ,sys,net,sync,metadata,serde` | status 101; deliberate assertion and exact failed-test summary | 1 passed, 0 failed | `none`, `stdout`, `stderr` |
+| `testing-environ,sys,f32_float` | status 101; deliberate assertion and exact failed-test summary | 1 passed, 0 failed | `none`, `stdout`, `stderr` |
+
+The RED assertion runs after the child record readback and direct-child `ESRCH` check. GREEN independently records and confirms child absence for each of the three stream modes. All 16 log and resolved-lock files match the runner's saved SHA-256 manifest. The 439-file source manifest was verified before execution; post-build verification found the 438 non-lock source files unchanged. Attempt 06 ran from 2026-11-13 16:53:40 to 16:54:18 CET, within its 900-second bound. Build outputs were inside the runner's private `AGENT_RUNTIME_DIR` and were automatically cleaned; logs, lock snapshots, runner, manifest and Cargo metadata were exported under `attempts/06/`.
+
+## Attempt 07: no-float and unchecked rows
+
+One bounded Workhorse `run_scoped.py` invocation covered the four explicit `no_float` and `unchecked` gaps from the process-options proof, including their `sync` combinations. All profiles use the same source archive, test SHA, Rust/Cargo 1.77.2 and resolved lock SHA-256 `0b18f344792b1ee3fb22de5da918c4bec0b911c3d6a5f12800879d1848adceff`; all saved feature locks are byte-identical and their lock diffs are empty.
+
+| Features | RED | GREEN | Independent child absence |
+|---|---|---|---|
+| `testing-environ,sys,no_float` | status 101; deliberate assertion and exact failed-test summary | 1 passed, 0 failed | `none`, `stdout`, `stderr` |
+| `testing-environ,sys,sync,no_float` | status 101; deliberate assertion and exact failed-test summary | 1 passed, 0 failed | `none`, `stdout`, `stderr` |
+| `testing-environ,sys,unchecked` | status 101; deliberate assertion and exact failed-test summary | 1 passed, 0 failed | `none`, `stdout`, `stderr` |
+| `testing-environ,sys,sync,unchecked` | status 101; deliberate assertion and exact failed-test summary | 1 passed, 0 failed | `none`, `stdout`, `stderr` |
+
+The runner's SHA-256 manifest verifies all 16 logs and resolved locks. It verified the 439-file source manifest before execution and confirmed that the 438 non-lock files remained unchanged. Attempt 07 ran from 2026-11-13 17:02:02 to 17:02:33 CET under its 900-second bound; its private build output was automatically cleaned after logs and locks were exported to `attempts/07/`. The exact test is compiled out under `no_index` by its source `cfg`, so this evidence makes no `no_index` claim. A local script-generation guard initially found two archive-path occurrences instead of the assumed one; it stopped before upload or runner launch, the count was corrected, and no build or test ran during that preparation error.
+
 ## Attempt history
 
-Attempts 01–03 stopped before the assertion: the first source slice omitted Cargo-declared examples; the second used an unnecessary `--locked` flag before resolving the complete target graph; the third reached Rust compilation and found a test-only temporary-borrow error, fixed by retaining the returned string guards. Attempt 04 compiled and produced valid expected RED, but an `ERR` trap intercepted the intentional 101 before GREEN. The saved RED was replayed against the final source and lock, avoiding a duplicate RED; attempt 05 then compiled and ran GREEN. Exact runner logs and failure causes are retained under `attempts/`.
+Attempts 01–03 stopped before the assertion: the first source slice omitted Cargo-declared examples; the second used an unnecessary `--locked` flag before resolving the complete target graph; the third reached Rust compilation and found a test-only temporary-borrow error, fixed by retaining the returned string guards. Attempt 04 compiled and produced valid expected RED, but an `ERR` trap intercepted the intentional 101 before GREEN. The saved RED was replayed against the final source and lock, avoiding a duplicate RED; attempt 05 then compiled and ran GREEN. Attempt 06 added four checked feature rows; attempt 07 added four `no_float`/`unchecked` rows. Its local script-generation count guard stopped before execution and was corrected. Exact runner logs and failure causes are retained under `attempts/`.
 
 Each Cargo compile ran through Workhorse `tools/run_scoped.py` with a 900-second bound, `CARGO_TARGET_DIR` inside its private `AGENT_RUNTIME_DIR`, and exported logs/locks outside that runtime before automatic cleanup. No runtime or Cargo/Rust process remained after the final run.
 
-The two required Expert subagent launches failed before starting with service error `403 Daybreak isn't available for this model` (configured Expert model and the user's preferred Terra model). No independent review conclusion was obtained; keep this criterion provisional until a combined Standards/Spec review can run.
+The required combined independent Standards/Spec review is still pending. The reviewer launches failed before starting with service error `403 Daybreak isn't available for this model` for the configured Expert model and the user's preferred Terra model. No independent review conclusion was obtained; keep this criterion provisional until that review can run.
