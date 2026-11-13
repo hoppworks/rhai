@@ -1480,6 +1480,15 @@ profile results are recorded in
 `attempts/08/`. The shared Standards/Spec review has not run, so the added rows
 remain provisional and close no X21, Ticket 03, or A–F criterion.
 
+The X21 and Ticket 03 Linux source archive is the curated base commit plus the
+exact test-only overlay recorded with the evidence; the archived test file
+matches the committed candidate, and no other curated source file differs from
+the base. A resource audit found those retained runners set `CARGO_TARGET_DIR`
+inside the scoped runtime but omit `CARGO_HOME`. Their behavioral, source and
+lock evidence remains useful, but private Cargo-cache isolation is unproven and
+no shared cache is being removed. New runs must set `CARGO_HOME` explicitly
+inside `AGENT_RUNTIME_DIR`.
+
 The crosswalk above preserves rather than reduces the original contracts. It is
 an applicability map, not new execution evidence. Package B remains open, and
 all partial/open rows still require their listed real observations at an
