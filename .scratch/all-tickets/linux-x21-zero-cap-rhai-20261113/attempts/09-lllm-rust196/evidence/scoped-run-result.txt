@@ -1,0 +1,4 @@
+The bounded `run_scoped.py` invocation exited 0.
+Captured stdout included `source_manifest_verified=439 files` and `post-build source identity preserved=438 immutable files`.
+GNU tar emitted repeated nonfatal warnings for ignored `LIBARCHIVE.xattr.com.apple.provenance` headers. Source-manifest verification passed before and after the tests.
+The private runtime path recorded in `run-meta.txt` was absent after completion.

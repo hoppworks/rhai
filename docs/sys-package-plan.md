@@ -1473,12 +1473,15 @@ review. These additions do not close X23-X31 or A-F beyond the named Linux rows.
 
 **X21 Linux zero-cap update (2026-11-13):** Attempt 08 extends the provisional
 Workhorse Linux x86_64 zero-cap silent-output evidence to Rust/Cargo 1.93.0 on
-the same nine feature rows already bound at 1.77.2. Its RED/GREEN, child
-readbacks, source/lock identities, 36-file checksum inventory, and exact
-profile results are recorded in
+the same nine feature rows already bound at 1.77.2. Attempt 09 adds those nine
+rows on native LLLM Bazzite 44 with Rust/Cargo 1.96.0 and both Cargo home and
+target output isolated in the scoped runtime. Their RED/GREEN, child readbacks,
+source/lock identities, checksum inventories, capacity and cleanup evidence,
+and exact profile results are recorded in
 `.scratch/all-tickets/linux-x21-zero-cap-rhai-20261113/proof.md` and
-`attempts/08/`. The shared Standards/Spec review has not run, so the added rows
-remain provisional and close no X21, Ticket 03, or A–F criterion.
+`attempts/08/` and `attempts/09-lllm-rust196/`. The shared Standards/Spec review
+has not run, so the added rows remain provisional and close no X21, Ticket 03,
+or A–F criterion.
 
 The X21 and Ticket 03 Linux source archive is the curated base commit plus the
 exact test-only overlay recorded with the evidence; the archived test file
