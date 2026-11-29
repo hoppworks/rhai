@@ -20,8 +20,9 @@ entry points use Cargo and ordinary platform tools; see [tests/README.md](tests/
   directory. Investigate interrupted leftovers by exact recorded path/PID.
 - Record commands, features, OS/Rust versions, observed results, independent
   readback, the failing control, cleanup and unverified paths. Test counts and
-  coverage percentages alone do not prove the contract. The existing `sys`
-  regressions and global environment mutation remain open work.
+  coverage percentages alone do not prove the contract. Existing `sys`
+  regressions and global environment mutation outside verified fixture paths
+  remain open work.
 
 The approved acceptance detail is in
 [the contract record](.scratch/stdlib-wayfinder/issues/01-acceptance-contract.md).

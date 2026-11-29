@@ -1566,6 +1566,15 @@ applicable revision.
 | Process performance/diagnostics and resource safeguards | Accepted narrow Linux performance and lifecycle diagnostics remain with measurement scope; uncovered native requirements C/D/F. No duplicate benchmark solely for this revision. |
 | Owner boundaries and repository outcome | No arbitrary-untrusted sandbox claim, parent env mutation, unrelated features, Actions enablement or publishing. Verified integration only to hoppworks/rhai main, lowercase hoppworks attribution, foreign work preserved. The owner explicitly authorized atomic commit and push of this verified package to the fork; no public-upstream write is authorized. |
 
+The current environment fixture helper now checks its requested parent
+variables, selector variables and cwd after each successful isolated child
+run. Native Darwin arm64/macOS 27.2.1, Rust/Cargo 1.77.2 passed the full
+`testing-environ,sys,metadata` `sys_env` target and the affected `sys_policy`
+selector after a deliberately wrong parent-variable expectation failed at its
+intended assertion. The [bound proof](../.scratch/all-tickets/env-parent-isolation-20261130/proof.md)
+closes the inherited parent-mutation concern for these callers; other
+platforms and unrelated `sys` regressions remain open.
+
 Native Windows `testing-environ,sys,metadata` now has a narrow panic-before-cleanup custody RED/GREEN and affected pending-stdin cancellation regression, independently reviewed at `.scratch/all-tickets/windows-rhai-native-20261028/attempt46/proof.md`. Other panic points, abort semantics, managed-job closure and the release matrix remain open.
 
 The native macOS 27.2 arm64/Rust-Cargo 1.77.2 combined profile

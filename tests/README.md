@@ -26,4 +26,7 @@ The `sys`/`net` fixtures use scoped temporary files, sockets, and child processe
 The repository's GitHub Actions build workflow runs Cargo on Linux, macOS, and
 Windows. Native release and feature-matrix acceptance has additional gates;
 these routine commands do not claim to complete that matrix. Windows process
-coverage and inherited global-environment mutation remain open work.
+coverage and platform-wide environment mutation checks remain open. Environment
+fixtures check that their requested keys and the parent cwd are unchanged after
+each successful child run; see the
+[targeted proof](../.scratch/all-tickets/env-parent-isolation-20261130/proof.md).

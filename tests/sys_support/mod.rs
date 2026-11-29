@@ -59,6 +59,13 @@ pub fn run_env_fixture(test_name: &str, vars: &[(&str, std::ffi::OsString)]) -> 
         return true;
     }
 
+    let parent_cwd = std::env::current_dir().expect("read parent fixture cwd");
+    let parent_env = vars
+        .iter()
+        .map(|(name, _)| (*name, std::env::var_os(name)))
+        .chain([ENV_FIXTURE_TEST, ENV_FIXTURE_MARKER].into_iter().map(|name| (name, std::env::var_os(name))))
+        .collect::<Vec<_>>();
+
     let marker_root = TempDir::new();
     let marker = marker_root.path().join("selected");
     let mut command = Command::new(std::env::current_exe().expect("test executable"));
@@ -138,6 +145,10 @@ pub fn run_env_fixture(test_name: &str, vars: &[(&str, std::ffi::OsString)]) -> 
                 )
             });
             assert_eq!(selected, b"selected", "environment fixture {test_name} selection marker");
+            for (name, before) in parent_env {
+                assert_eq!(std::env::var_os(name), before, "environment fixture {test_name} changed parent variable {name}");
+            }
+            assert_eq!(std::env::current_dir().expect("reread parent fixture cwd"), parent_cwd, "environment fixture {test_name} changed parent cwd");
             false
         }
         End::TimedOut => panic!(
