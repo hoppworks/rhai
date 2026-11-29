@@ -1575,6 +1575,16 @@ intended assertion. The [bound proof](../.scratch/all-tickets/env-parent-isolati
 closes the inherited parent-mutation concern for these callers; other
 platforms and unrelated `sys` regressions remain open.
 
+The optional `sys`/`net` Rust 1.77.2 Cargo entry now has a tracked
+`Cargo.sys-msrv.lock`, separate from the core Rust 1.66.0 lock. The
+[current-source proof](../.scratch/all-tickets/optional-msrv-lock-20261130/proof.md)
+records the core-lock `--locked` failure, successful native Darwin and
+Windows-target library checks, and the six-target native Darwin contributor
+test command (86/0). The lock did not change during the successful commands.
+This resolves only reproducible optional-MSRV dependency selection and the
+named Darwin entry; native Windows/Linux execution, the remaining feature
+matrix and release acceptance remain open.
+
 Native Windows `testing-environ,sys,metadata` now has a narrow panic-before-cleanup custody RED/GREEN and affected pending-stdin cancellation regression, independently reviewed at `.scratch/all-tickets/windows-rhai-native-20261028/attempt46/proof.md`. Other panic points, abort semantics, managed-job closure and the release matrix remain open.
 
 The native macOS 27.2 arm64/Rust-Cargo 1.77.2 combined profile
