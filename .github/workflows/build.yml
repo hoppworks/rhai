@@ -36,6 +36,27 @@ jobs:
           command: check
           args: "--features decimal,metadata,serde,debugging,grain"
 
+  sys_net_msrv:
+    name: Sys/Net MSRV
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install optional MSRV
+        shell: bash
+        run: rustup toolchain install 1.77.2 --profile minimal
+      - name: Use optional package lock
+        shell: bash
+        run: |
+          test ! -e Cargo.lock
+          cp Cargo.sys-msrv.lock Cargo.lock
+      - name: Check optional packages
+        shell: bash
+        run: cargo +1.77.2 check --locked --features testing-environ,sys,net --lib
+
   # typical build with various feature combinations
   build:
     name: Build

@@ -1585,6 +1585,13 @@ This resolves only reproducible optional-MSRV dependency selection and the
 named Darwin entry; native Windows/Linux execution, the remaining feature
 matrix and release acceptance remain open.
 
+The build workflow now defines a separate optional Rust 1.77.2 `sys`/`net`
+library check on the three hosted OS labels, using `Cargo.sys-msrv.lock` and
+direct `rustup`/Cargo commands. The [CI-entry review](../.scratch/all-tickets/optional-msrv-ci-20261130/proof.md)
+is static; no GitHub Actions run was started. The pre-existing jobs still use
+old `actions-rs` actions flagged by `actionlint`, and CI configuration alone
+does not establish native release acceptance.
+
 Native Windows `testing-environ,sys,metadata` now has a narrow panic-before-cleanup custody RED/GREEN and affected pending-stdin cancellation regression, independently reviewed at `.scratch/all-tickets/windows-rhai-native-20261028/attempt46/proof.md`. Other panic points, abort semantics, managed-job closure and the release matrix remain open.
 
 The native macOS 27.2 arm64/Rust-Cargo 1.77.2 combined profile
