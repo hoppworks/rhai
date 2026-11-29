@@ -198,7 +198,20 @@ fn process_fixture() {
             let intent_tmp = intent.with_extension("intent-tmp");
             std::fs::write(&intent_tmp, format!("child-pid={pid} child-parent={parent} child-pgid={process_group} stdin-close-intent=true\n")).unwrap();
             std::fs::rename(intent_tmp, intent).unwrap();
+            let held_reader = unsafe { libc::dup(libc::STDIN_FILENO) };
+            assert!(held_reader >= 0, "hold actual pipe reader while fd 0 is observed: {}", std::io::Error::last_os_error());
             assert_eq!(unsafe { libc::close(libc::STDIN_FILENO) }, 0, "close actual Darwin child fd 0: {}", std::io::Error::last_os_error());
+            let closed = std::path::PathBuf::from(std::env::var_os("RHAI_SYS_PROCESS_CLOSE_STDIN_DARWIN_CLOSED").expect("post-close receipt path"));
+            let closed_tmp = closed.with_extension("closed-tmp");
+            std::fs::write(&closed_tmp, format!("child-pid={pid} child-parent={parent} child-pgid={process_group} stdin-fd0-closed=true\n")).unwrap();
+            std::fs::rename(closed_tmp, closed).unwrap();
+            let release = std::path::PathBuf::from(std::env::var_os("RHAI_SYS_PROCESS_CLOSE_STDIN_DARWIN_RELEASE").expect("observer release path"));
+            let release_deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+            while !release.exists() && std::time::Instant::now() < release_deadline {
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
+            assert!(release.exists(), "observer did not acknowledge live fd 0 absence");
+            assert_eq!(unsafe { libc::close(held_reader) }, 0, "release held pipe reader: {}", std::io::Error::last_os_error());
             loop {
                 std::thread::sleep(std::time::Duration::from_secs(1));
             }
@@ -1716,7 +1729,7 @@ fn darwin_pipe_member(pid: i32) -> std::io::Result<Option<DarwinPipeMember>> {
     }))
 }
 
-#[cfg(all(target_os = "macos", not(feature = "unchecked"), not(feature = "no_index"), not(feature = "no_float")))]
+#[cfg(all(target_os = "macos", not(feature = "no_index"), not(feature = "no_float")))]
 impl DarwinProcessIdentity {
     fn same_process(&self, other: &Self) -> bool {
         self.pid == other.pid && self.parent == other.parent && self.group == other.group && self.start == other.start
@@ -1754,7 +1767,7 @@ fn darwin_process_identity(pid: i32) -> std::io::Result<Option<DarwinProcessIden
     Ok(Some(DarwinProcessIdentity { pid, parent, group, state, start }))
 }
 
-#[cfg(all(target_os = "macos", not(feature = "unchecked"), not(feature = "no_index"), not(feature = "no_float")))]
+#[cfg(all(target_os = "macos", not(feature = "no_index"), not(feature = "no_float")))]
 fn darwin_process_fd_is_open(pid: i32, fd: i32) -> std::io::Result<bool> {
     let output = Command::new("/usr/sbin/lsof").args(["-nP", "-a", "-p", &pid.to_string(), "-d", &fd.to_string(), "-Fpcf"]).output()?;
     if !output.status.success() && output.status.code() != Some(1) {
@@ -1785,7 +1798,7 @@ fn darwin_process_fd_is_open(pid: i32, fd: i32) -> std::io::Result<bool> {
     Ok(process_present && fd_present)
 }
 
-#[cfg(all(target_os = "macos", not(feature = "unchecked"), not(feature = "no_index"), not(feature = "no_float")))]
+#[cfg(all(target_os = "macos", not(feature = "no_index"), not(feature = "no_float")))]
 fn darwin_sdk_pipe_bounds() -> std::io::Result<(std::path::PathBuf, usize, usize)> {
     let output = Command::new("/usr/bin/xcrun").arg("--show-sdk-path").output()?;
     if !output.status.success() {
@@ -1817,10 +1830,10 @@ fn darwin_sdk_pipe_bounds() -> std::io::Result<(std::path::PathBuf, usize, usize
     Ok((header_path, min_prefill, max_pipe_bytes))
 }
 
-#[cfg(all(target_os = "macos", not(feature = "unchecked"), not(feature = "no_index"), not(feature = "no_float")))]
+#[cfg(all(target_os = "macos", not(feature = "no_index"), not(feature = "no_float")))]
 struct DarwinSentinel(Child);
 
-#[cfg(all(target_os = "macos", not(feature = "unchecked"), not(feature = "no_index"), not(feature = "no_float")))]
+#[cfg(all(target_os = "macos", not(feature = "no_index"), not(feature = "no_float")))]
 impl Drop for DarwinSentinel {
     fn drop(&mut self) {
         let pid = self.0.id() as i32;
@@ -1829,7 +1842,7 @@ impl Drop for DarwinSentinel {
     }
 }
 
-#[cfg(all(target_os = "macos", not(feature = "unchecked"), not(feature = "no_index"), not(feature = "no_float")))]
+#[cfg(all(target_os = "macos", not(feature = "no_index"), not(feature = "no_float")))]
 fn kill_and_reap_darwin_sentinel(child: &mut Child, timeout: Duration) -> std::io::Result<(std::io::Result<()>, std::process::ExitStatus)> {
     if let Some(status) = child.try_wait()? {
         return Ok((Ok(()), status));
@@ -1841,6 +1854,30 @@ fn kill_and_reap_darwin_sentinel(child: &mut Child, timeout: Duration) -> std::i
             Some(status) => return Ok((kill, status)),
             None if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(2)),
             None => return Err(std::io::Error::new(std::io::ErrorKind::TimedOut, "Darwin sentinel was not reaped before deadline")),
+        }
+    }
+}
+
+#[cfg(all(target_os = "macos", not(feature = "no_index"), not(feature = "no_float")))]
+struct DarwinPipeRelease {
+    path: std::path::PathBuf,
+    released: bool,
+}
+
+#[cfg(all(target_os = "macos", not(feature = "no_index"), not(feature = "no_float")))]
+impl DarwinPipeRelease {
+    fn release(&mut self) -> std::io::Result<()> {
+        std::fs::write(&self.path, b"observed live closed fd 0\n")?;
+        self.released = true;
+        Ok(())
+    }
+}
+
+#[cfg(all(target_os = "macos", not(feature = "no_index"), not(feature = "no_float")))]
+impl Drop for DarwinPipeRelease {
+    fn drop(&mut self) {
+        if !self.released {
+            let _ = self.release();
         }
     }
 }
@@ -6029,7 +6066,7 @@ fn spawn_retains_error_when_child_closes_stdin_with_unsent_input() {
     }
 }
 #[test]
-#[cfg(all(target_os = "macos", not(feature = "unchecked"), not(feature = "no_index"), not(feature = "no_float")))]
+#[cfg(all(target_os = "macos", not(feature = "no_index"), not(feature = "no_float")))]
 fn spawn_retains_error_when_child_closes_stdin_with_unsent_input_darwin() {
     const INPUT_BYTES: usize = 4 * 1024 * 1024;
     // Resolve bounds from the active SDK rather than assuming a Darwin pipe size.
@@ -6041,6 +6078,7 @@ fn spawn_retains_error_when_child_closes_stdin_with_unsent_input_darwin() {
         .programs(ProgramPolicy::Any)
         .process_scope(ProcessScope::Managed);
     let mut engine = engine(config);
+    #[cfg(not(feature = "unchecked"))]
     engine.set_max_string_size(INPUT_BYTES + 4096);
     let executable = std::env::current_exe().unwrap().to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
     let records = TempDir::new();
@@ -6049,18 +6087,22 @@ fn spawn_retains_error_when_child_closes_stdin_with_unsent_input_darwin() {
     let prefill_path = records.path().join("darwin-spawn-stdin-prefill.txt");
     let close_ack_path = records.path().join("darwin-spawn-stdin-close-ack");
     let intent_path = records.path().join("darwin-spawn-stdin-intent.txt");
+    let closed_path = records.path().join("darwin-spawn-stdin-closed.txt");
+    let release_path = records.path().join("darwin-spawn-stdin-release");
     let quote = |path: &std::path::Path| path.to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
     let record = quote(&record_path);
     let ready_ack = quote(&ready_ack_path);
     let prefill = quote(&prefill_path);
     let close_ack = quote(&close_ack_path);
     let intent = quote(&intent_path);
+    let closed = quote(&closed_path);
+    let release_literal = quote(&release_path);
     let input = "i".repeat(INPUT_BYTES);
     let prefill_threshold = darwin_pipe_min_prefill.to_string();
     let script = format!(
         r#"spawn("{executable}", ["--exact", "process_fixture", "--nocapture", "--quiet"], #{{
             env_clear: true,
-            env: #{{ {FIXTURE_ENV}: "0", {FIXTURE_RECORD_ENV}: "{record}", RHAI_SYS_PROCESS_CLOSE_STDIN_DARWIN: "1", RHAI_SYS_PROCESS_CLOSE_STDIN_DARWIN_ACK: "{ready_ack}", RHAI_SYS_PROCESS_CLOSE_STDIN_DARWIN_PREFILL: "{prefill}", RHAI_SYS_PROCESS_CLOSE_STDIN_DARWIN_PREFILL_THRESHOLD: "{prefill_threshold}", RHAI_SYS_PROCESS_CLOSE_STDIN_DARWIN_CLOSE_ACK: "{close_ack}", RHAI_SYS_PROCESS_CLOSE_STDIN_DARWIN_INTENT: "{intent}" }},
+            env: #{{ {FIXTURE_ENV}: "0", {FIXTURE_RECORD_ENV}: "{record}", RHAI_SYS_PROCESS_CLOSE_STDIN_DARWIN: "1", RHAI_SYS_PROCESS_CLOSE_STDIN_DARWIN_ACK: "{ready_ack}", RHAI_SYS_PROCESS_CLOSE_STDIN_DARWIN_PREFILL: "{prefill}", RHAI_SYS_PROCESS_CLOSE_STDIN_DARWIN_PREFILL_THRESHOLD: "{prefill_threshold}", RHAI_SYS_PROCESS_CLOSE_STDIN_DARWIN_CLOSE_ACK: "{close_ack}", RHAI_SYS_PROCESS_CLOSE_STDIN_DARWIN_INTENT: "{intent}", RHAI_SYS_PROCESS_CLOSE_STDIN_DARWIN_CLOSED: "{closed}", RHAI_SYS_PROCESS_CLOSE_STDIN_DARWIN_RELEASE: "{release_literal}" }},
             stdin: "{input}", max_output: 1048576
         }})"#
     );
@@ -6085,6 +6127,7 @@ fn spawn_retains_error_when_child_closes_stdin_with_unsent_input_darwin() {
     let child = engine.eval::<Dynamic>(&script).expect("public spawn returns child handle");
     scope.push_dynamic("child", child.clone());
     scope.push_dynamic("observer", child);
+    let mut release = DarwinPipeRelease { path: release_path, released: false };
 
     let ready_deadline = Instant::now() + Duration::from_secs(5);
     while !record_path.exists() && Instant::now() < ready_deadline {
@@ -6135,23 +6178,31 @@ fn spawn_retains_error_when_child_closes_stdin_with_unsent_input_darwin() {
     assert_eq!(intent_fields.get("child-pgid"), Some(&child_group));
 
     let closed_deadline = Instant::now() + Duration::from_secs(5);
+    while !closed_path.exists() && Instant::now() < closed_deadline {
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    let closed_record = std::fs::read_to_string(&closed_path).expect("child post-close receipt");
+    let closed_fields = managed_record_fields(&closed_record);
+    assert_eq!(closed_fields.get("child-pid"), Some(&child_pid));
+    assert_eq!(closed_fields.get("child-parent"), Some(&host_pid));
+    assert_eq!(closed_fields.get("child-pgid"), Some(&child_group));
+    assert!(closed_record.contains("stdin-fd0-closed=true"), "child reported successful fd 0 close: {closed_record:?}");
+
+    let fd_deadline = Instant::now() + Duration::from_secs(5);
     let child_after_fd_readback;
     loop {
-        let child_during_close = darwin_process_identity(child_pid).expect("observe exact child while checking closed stdin");
-        if let Some(identity) = child_during_close.as_ref() {
-            assert!(identity.same_process(&child_before), "exact child identity remains stable through fd 0 close: before={child_before:?} after={identity:?}");
-        }
+        let child_during_close = darwin_process_identity(child_pid).expect("observe exact child while checking closed stdin").expect("child remains live with held pipe reader");
+        assert!(child_during_close.same_process(&child_before) && child_during_close.state.chars().next() != Some('Z'), "exact child remains live through fd 0 close: before={child_before:?} after={child_during_close:?}");
         if !darwin_process_fd_is_open(child_pid, libc::STDIN_FILENO).expect("read actual child fd 0 through lsof") {
-            child_after_fd_readback = darwin_process_identity(child_pid).expect("recheck exact child after fd 0 readback");
-            if let Some(identity) = child_after_fd_readback.as_ref() {
-                assert!(identity.same_process(&child_before), "same exact child identity after independent fd 0 readback: before={child_before:?} after={identity:?}");
-            }
+            child_after_fd_readback = darwin_process_identity(child_pid).expect("recheck exact child after fd 0 readback").expect("child remains live after fd 0 readback");
+            assert!(child_after_fd_readback.same_process(&child_before) && child_after_fd_readback.state.chars().next() != Some('Z'), "same exact child remains live after independent fd 0 readback: before={child_before:?} after={child_after_fd_readback:?}");
             break;
         }
-        assert!(Instant::now() < closed_deadline, "actual child fd 0 remained open after close intent");
+        assert!(Instant::now() < fd_deadline, "actual child fd 0 remained open after successful close receipt");
         std::thread::sleep(Duration::from_millis(2));
     }
-    eprintln!("darwin-stdin-close-readback child={child_pid} fd=0 absent=true child_after_readback={child_after_fd_readback:?}");
+    eprintln!("darwin-stdin-close-readback child={child_pid} fd=0 absent=true live=true post_close_receipt=true child_after_readback={child_after_fd_readback:?}");
+    release.release().expect("release held reader after live fd 0 readback");
 
     let first = engine.eval_with_scope::<Dynamic>(&mut scope, "child.wait(3.0)");
     let first_error = first.as_ref().err().and_then(|error| match error.as_ref() {
@@ -6183,7 +6234,7 @@ fn spawn_retains_error_when_child_closes_stdin_with_unsent_input_darwin() {
         assert!(fallback_host.same_process(&host_before), "expected-RED cleanup preserves host identity");
         assert!(fallback_sentinel.same_process(&sentinel_before), "expected-RED cleanup preserves sentinel identity");
         assert!(first.as_ref().is_ok_and(Dynamic::is_unit), "known-broken baseline must return Ok(()) from the first bounded wait, not an unrelated result: {first:?}");
-        assert!(child_after_fd_readback.as_ref().is_some_and(|identity| identity.same_process(&child_before) && identity.state.chars().next() != Some('Z')), "known-broken baseline has the same live child after the fd 0 readback: {child_after_fd_readback:?}");
+        assert!(child_after_fd_readback.same_process(&child_before) && child_after_fd_readback.state.chars().next() != Some('Z'), "known-broken baseline has the same live child after the fd 0 readback: {child_after_fd_readback:?}");
         assert!(first_child_after_wait.as_ref().is_some_and(|identity| identity.same_process(&child_before) && identity.state.chars().next() != Some('Z')), "same exact child remains live just after the baseline wait: {first_child_after_wait:?}");
         assert!(first_child_after_fd_probe.as_ref().is_some_and(|identity| identity.same_process(&child_before) && identity.state.chars().next() != Some('Z')), "same exact child remains live after the baseline fd 0 observation: {first_child_after_fd_probe:?}");
         assert!(!first_fd0_open_after_wait, "actual fd 0 is independently absent while the same child remains live after the baseline wait");
