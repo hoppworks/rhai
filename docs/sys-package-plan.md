@@ -1518,6 +1518,15 @@ lock evidence remains useful, but private Cargo-cache isolation is unproven and
 no shared cache is being removed. New runs must set `CARGO_HOME` explicitly
 inside `AGENT_RUNTIME_DIR`.
 
+The additional native Darwin 27.2.1/Rust 1.77.2
+`testing-environ,sys,sync,unchecked` X21 zero-cap row is documented in
+`.scratch/all-tickets/darwin-x21-sync-unchecked-20261129/proof.md`. A
+current-source targeted private wrong-expectation control failed after exact
+child readback and ESRCH; restored GREEN passed all three silent/stdout/stderr
+branches, and a later host readback found every recorded child absent. The
+source, archived lock, command and scoped cleanup are bound there. Independent
+review passed for this named behavioral row; X21 and Ticket 03 remain open.
+
 The crosswalk above preserves rather than reduces the original contracts. It is
 an applicability map, not new execution evidence. Package B remains open, and
 all partial/open rows still require their listed real observations at an
