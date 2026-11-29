@@ -10,19 +10,25 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 const ENV_FIXTURE_TEST: &str = "RHAI_SYS_ENV_FIXTURE_TEST";
+const ENV_FIXTURE_MARKER: &str = "RHAI_SYS_ENV_FIXTURE_MARKER";
 
 /// Run one environment assertion in a process whose environment was explicitly built
 /// for that fixture. The child receives the exact test name so it cannot recurse.
 pub fn run_env_fixture(test_name: &str, vars: &[(&str, std::ffi::OsString)]) -> bool {
     if std::env::var(ENV_FIXTURE_TEST).as_deref() == Ok(test_name) {
+        let marker = std::env::var_os(ENV_FIXTURE_MARKER).expect("fixture selection marker");
+        std::fs::write(marker, b"selected").expect("record selected environment fixture");
         return true;
     }
 
+    let marker_root = TempDir::new();
+    let marker = marker_root.path().join("selected");
     let mut command = Command::new(std::env::current_exe().expect("test executable"));
     command
         .args(["--exact", test_name, "--nocapture"])
         .env_clear()
         .env(ENV_FIXTURE_TEST, test_name)
+        .env(ENV_FIXTURE_MARKER, &marker)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
@@ -41,6 +47,14 @@ pub fn run_env_fixture(test_name: &str, vars: &[(&str, std::ffi::OsString)]) -> 
                 String::from_utf8_lossy(&output.stdout),
                 String::from_utf8_lossy(&output.stderr)
             );
+            let selected = std::fs::read(&marker).unwrap_or_else(|error| {
+                panic!(
+                    "environment fixture {test_name} did not run its exact selected test: {error}; stdout:\n{}\nstderr:\n{}",
+                    String::from_utf8_lossy(&output.stdout),
+                    String::from_utf8_lossy(&output.stderr)
+                )
+            });
+            assert_eq!(selected, b"selected", "environment fixture {test_name} selection marker");
             return false;
         }
         if Instant::now() >= deadline {

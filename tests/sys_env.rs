@@ -7,6 +7,23 @@ use rhai::packages::sys::{EnvPolicy, SysConfig};
 use std::ffi::OsString;
 use sys_support::{engine, run_env_fixture};
 
+#[test]
+fn test_env_fixture_rejects_missing_selector() {
+    let missing = std::panic::catch_unwind(|| {
+        run_env_fixture("test_env_fixture_selector_does_not_exist", &[])
+    });
+    let reason = missing.expect_err("an exact child selector that runs zero tests must fail");
+    let message = reason
+        .downcast_ref::<String>()
+        .map(String::as_str)
+        .or_else(|| reason.downcast_ref::<&str>().copied())
+        .expect("fixture failure must have a message");
+    assert!(
+        message.contains("did not run its exact selected test"),
+        "unexpected fixture failure: {message}"
+    );
+}
+
 // E1, E2: set and unset variables under `All`.
 #[test]
 fn test_env_var_set_and_unset() {
