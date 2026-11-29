@@ -1497,6 +1497,14 @@ assertion RED and restored GREEN, public Engine timeout, independent leader and
 sentinel observations, exact cleanup and post-run PID ESRCH readback. It covers
 only the named group-changing-leader timeout path; X34 and Ticket 03 remain open.
 
+The same exact selector now also has independently reviewed native Darwin
+27.2.1/Rust 1.77.2 RED/GREEN evidence under checked `testing-environ,sys,sync`
+and unchecked `testing-environ,sys,sync,unchecked`. Both rows record a live
+unrelated sentinel, leader ESRCH at API return, six post-run PID absences per
+row and exact scope cleanup. The source/lock-bound proof is
+`.scratch/all-tickets/darwin-x34-group-escape-msrv-sync-20261130/proof.md`.
+This adds only those two named X19/X34 feature rows.
+
 **X21 Linux zero-cap update (2026-11-13):** Attempt 08 extends the provisional
 Workhorse Linux x86_64 zero-cap silent-output evidence to Rust/Cargo 1.93.0 on
 the same nine feature rows already bound at 1.77.2. Attempt 09 adds those nine
