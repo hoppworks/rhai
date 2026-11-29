@@ -58,10 +58,17 @@ pub struct TempDir(PathBuf);
 impl TempDir {
     pub fn new() -> Self {
         static COUNTER: AtomicUsize = AtomicUsize::new(0);
-        let n = COUNTER.fetch_add(1, Ordering::Relaxed);
-        let path = std::env::temp_dir().join(format!("rhai-sys-test-{}-{}-{n}", std::process::id(), std::thread::current().name().unwrap_or("t").replace("::", "_")));
-        std::fs::create_dir_all(&path).unwrap();
-        Self(path)
+        let temporary = std::env::temp_dir();
+        for _ in 0..100 {
+            let n = COUNTER.fetch_add(1, Ordering::Relaxed);
+            let path = temporary.join(format!("rhai-sys-test-{}-{}-{n}", std::process::id(), std::thread::current().name().unwrap_or("t").replace("::", "_")));
+            match std::fs::create_dir(&path) {
+                Ok(()) => return Self(path),
+                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(error) => panic!("create exact sys fixture root {}: {error}", path.display()),
+            }
+        }
+        panic!("cannot create a unique sys fixture in {}", temporary.display())
     }
     pub fn path(&self) -> &Path {
         &self.0
@@ -110,4 +117,46 @@ pub fn sys_err(engine: &Engine, script: &str) -> SysError {
 /// Run `script`, expecting a `SysError`, and return its variant name.
 pub fn err_kind(engine: &Engine, script: &str) -> &'static str {
     sys_err(engine, script).kind()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{run_env_fixture, TempDir};
+    use std::path::PathBuf;
+
+    #[test]
+    fn temp_dir_does_not_adopt_an_existing_candidate() {
+        const TEST: &str = "sys_support::tests::temp_dir_does_not_adopt_an_existing_candidate";
+        if !run_env_fixture(TEST, &[]) {
+            return;
+        }
+
+        // The exact child test starts with a fresh counter. This path is owned by
+        // the test, but TempDir must treat it as foreign and choose another one.
+        let candidate = std::env::temp_dir().join(format!(
+            "rhai-sys-test-{}-{}-0",
+            std::process::id(),
+            std::thread::current().name().unwrap_or("t").replace("::", "_")
+        ));
+        std::fs::create_dir(&candidate).expect("create pre-existing candidate");
+        struct CandidateGuard(PathBuf);
+        impl Drop for CandidateGuard {
+            fn drop(&mut self) {
+                std::fs::remove_dir_all(&self.0).expect("remove test-owned candidate");
+            }
+        }
+        let _candidate_guard = CandidateGuard(candidate.clone());
+        let marker = candidate.join("foreign-marker");
+        std::fs::write(&marker, b"preserve").expect("write candidate marker");
+
+        let root = TempDir::new();
+        let adopted = root.path() == candidate;
+        let new_root = root.path().to_path_buf();
+        if adopted {
+            std::mem::forget(root); // Keep the existing marker for diagnostic readback.
+        }
+        assert!(!adopted, "TempDir adopted an existing root");
+        assert_eq!(std::fs::read(&marker).unwrap(), b"preserve");
+        eprintln!("temp-dir ownership candidate={} new_root={} marker=preserved", candidate.display(), new_root.display());
+    }
 }
