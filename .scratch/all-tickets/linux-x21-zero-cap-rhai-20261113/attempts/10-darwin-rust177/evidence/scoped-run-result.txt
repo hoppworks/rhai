@@ -1,0 +1,2 @@
+source_manifest_verified=439 files
+test_executable=/Users/hoppworks/.local/share/agent-builds/rhai/x21-zero-cap-darwin-unchecked-20261113-01/agent-build-7jsuma8p/cargo-target/debug/deps/sys_process-73b6b2831e60b8f2

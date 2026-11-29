@@ -6509,6 +6509,7 @@ fn zero_output_cap_reports_output_limit_with_an_empty_retained_prefix() {
         let pid: libc::pid_t = record.trim().strip_prefix("child-pid=").unwrap().parse().unwrap();
         assert_eq!(unsafe { libc::kill(pid, 0) }, -1, "zero-cap {stream} child {pid} is still present");
         assert_eq!(std::io::Error::last_os_error().raw_os_error(), Some(libc::ESRCH));
+        eprintln!("x21_zero_cap stream={stream} child_pid={pid} child_absent=true");
     }
 }
 

@@ -1,0 +1,27 @@
+checked_at=2026-11-13T17:36:41+01:00
+machine=lllm
+Linux lllm 7.2.0-ogc6.1.fc44.x86_64 #1 SMP PREEMPT_DYNAMIC Mon Aug 24 03:42:13 UTC 2026 x86_64 GNU/Linux
+    1B-blocks          Used        Avail Use%
+2045630218240 1131634679808 823272022016  58%
+               total        used        free      shared  buff/cache   available
+Mem:     134136598528 17936465920 14471970816  2194833408 111370108928 116200132608
+Swap:    17179865088   916705280 16263159808
+ 17:36:41 up 1 day, 10:01,  5 users,  load average: 0.13, 0.36, 1.45
+top_processes_pid_comm_cpu_elapsed_no_args:
+    PID COMMAND         %CPU     ELAPSED
+ 734151 bash             7.1       00:00
+ 690934 dart:frontend_s  6.3       14:47
+ 734145 sshd-session     3.0       00:00
+ 488874 rpm-ostree       1.0  1-08:25:05
+ 690887 dart:flutter_to  0.5       14:47
+   2456 node             0.4  1-10:01:21
+      1 systemd          0.4  1-10:01:36
+active_cargo=0
+active_rustc=0
+owned_runtime_count=0
+crates_index_http_status=200
+expected_peak_estimate=20GiB planning estimate; not measured and not a hard cap
+binding_storage_reserve=none specified
+foreign_flutter_activity=present; left untouched
+source_checkout=dirty foreign work; not used for build or modified
+agent_skills_commit=d6024420e9a829e97e1857ae3a853d832348c83f

@@ -1,0 +1,295 @@
+    Updating crates.io index
+ Downloading crates ...
+  Downloaded ambient-authority v0.0.2
+  Downloaded autocfg v1.4.0
+  Downloaded byteorder v1.5.0
+  Downloaded ahash v0.8.4
+  Downloaded tiny-keccak v2.0.2
+  Downloaded cap-std v4.0.3
+  Downloaded cap-primitives v4.0.3
+  Downloaded bitflags v2.13.2
+  Downloaded itoa v0.4.8
+  Downloaded fs-set-times v0.20.3
+  Downloaded paste v1.0.15
+  Downloaded const-random v0.1.18
+  Downloaded cfg-if v1.0.0
+  Downloaded version_check v0.9.5
+  Downloaded rmp v0.8.14
+  Downloaded maybe-owned v0.3.4
+  Downloaded ipnet v2.12.2
+  Downloaded io-lifetimes v2.0.4
+  Downloaded getrandom v0.2.7
+  Downloaded io-lifetimes v3.0.1
+  Downloaded errno v0.3.10
+  Downloaded crunchy v0.2.3
+  Downloaded const-random-macro v0.1.16
+  Downloaded rustix-linux-procfs v0.1.1
+  Downloaded quote v1.0.40
+  Downloaded smallvec v1.7.0
+  Downloaded static_assertions v1.1.0
+  Downloaded ryu v1.0.20
+  Downloaded smartstring v1.0.0
+  Downloaded rmp-serde v1.1.1
+  Downloaded once_cell v1.20.1
+  Downloaded io-extras v0.19.0
+  Downloaded thin-vec v0.2.13
+  Downloaded unicode-ident v1.0.18
+  Downloaded proc-macro2 v1.0.94
+  Downloaded serde v1.0.136
+  Downloaded num-traits v0.2.14
+  Downloaded serde_json v1.0.45
+  Downloaded zerocopy v0.7.35
+  Downloaded portable-atomic v1.11.0
+  Downloaded syn v2.0.100
+  Downloaded rustix v1.1.6
+  Downloaded libc v0.2.189
+  Downloaded linux-raw-sys v0.12.1
+ Downloading crates ...
+  Downloaded web-time v1.1.0
+ Downloading crates ...
+  Downloaded windows-sys v0.61.2
+   Compiling portable-atomic v1.11.0
+   Compiling crunchy v0.2.3
+   Compiling libc v0.2.189
+   Compiling rustix v1.1.6
+   Compiling bitflags v2.13.2
+   Compiling tiny-keccak v2.0.2
+   Compiling proc-macro2 v1.0.94
+   Compiling cfg-if v1.0.0
+   Compiling io-lifetimes v3.0.1
+   Compiling autocfg v1.4.0
+   Compiling io-lifetimes v2.0.4
+   Compiling linux-raw-sys v0.12.1
+   Compiling unicode-ident v1.0.18
+   Compiling io-extras v0.19.0
+   Compiling once_cell v1.20.1
+   Compiling cap-primitives v4.0.3
+   Compiling version_check v0.9.5
+   Compiling serde v1.0.136
+   Compiling paste v1.0.15
+   Compiling ambient-authority v0.0.2
+   Compiling maybe-owned v0.3.4
+   Compiling cap-std v4.0.3
+   Compiling ipnet v2.12.2
+   Compiling rhai v1.26.1 (/var/home/workhorse/.local/share/agent-builds/rhai/x21-zero-cap-workhorse-20261113-a/agent-build-15y936l9/source)
+   Compiling static_assertions v1.1.0
+   Compiling zerocopy v0.7.35
+   Compiling smallvec v1.7.0
+   Compiling byteorder v1.5.0
+   Compiling thin-vec v0.2.13
+   Compiling itoa v0.4.8
+   Compiling ryu v1.0.20
+   Compiling smartstring v1.0.0
+   Compiling ahash v0.8.4
+   Compiling num-traits v0.2.14
+   Compiling quote v1.0.40
+   Compiling syn v2.0.100
+   Compiling rmp v0.8.14
+   Compiling getrandom v0.2.7
+   Compiling const-random-macro v0.1.16
+   Compiling const-random v0.1.18
+   Compiling rmp-serde v1.1.1
+   Compiling serde_json v1.0.45
+   Compiling fs-set-times v0.20.3
+   Compiling rustix-linux-procfs v0.1.1
+   Compiling rhai_codegen v3.2.0 (/var/home/workhorse/.local/share/agent-builds/rhai/x21-zero-cap-workhorse-20261113-a/agent-build-15y936l9/source/codegen)
+warning: the item `TryFrom` is imported redundantly
+   --> src/func/func_call.rs:291:21
+    |
+291 |                 use std::convert::TryFrom;
+    |                     ^^^^^^^^^^^^^^^^^^^^^
+   --> /rustc/25ef9e3d85d934b27d9dada2f9dd52b1dc63bb04/library/std/src/prelude/mod.rs:129:13
+    |
+    = note: the item `TryFrom` is already defined here
+    |
+    = note: `#[warn(unused_imports)]` on by default
+
+warning: variable does not need to be mutable
+   --> src/packages/sys/process/unix.rs:678:13
+    |
+678 |         let mut wait_operation = "wait for child";
+    |             ----^^^^^^^^^^^^^^
+    |             |
+    |             help: remove this `mut`
+    |
+    = note: `#[warn(unused_mut)]` on by default
+
+warning: unused variable: `termination`
+    --> src/packages/sys/process/unix.rs:1118:22
+     |
+1118 |                 let (termination, _operation) = if self.managed {
+     |                      ^^^^^^^^^^^ help: if this is intentional, prefix it with an underscore: `_termination`
+     |
+     = note: `#[warn(unused_variables)]` on by default
+
+warning: unused variable: `faults`
+    --> src/packages/sys/process/unix.rs:2301:13
+     |
+2301 |     let mut faults = ExecutionFaults::take_for_execution();
+     |             ^^^^^^ help: if this is intentional, prefix it with an underscore: `_faults`
+
+warning: variable does not need to be mutable
+    --> src/packages/sys/process/unix.rs:2301:9
+     |
+2301 |     let mut faults = ExecutionFaults::take_for_execution();
+     |         ----^^^^^^
+     |         |
+     |         help: remove this `mut`
+
+warning: variable does not need to be mutable
+    --> src/packages/sys/process/unix.rs:2378:9
+     |
+2378 |     let mut child =
+     |         ----^^^^^
+     |         |
+     |         help: remove this `mut`
+
+warning: variable does not need to be mutable
+    --> src/packages/sys/process/unix.rs:2721:9
+     |
+2721 |     let mut pending = input.unwrap_or_default();
+     |         ----^^^^^^^
+     |         |
+     |         help: remove this `mut`
+
+warning: variant `OnlyZombieLeader` is never constructed
+  --> src/packages/sys/process/unix.rs:51:5
+   |
+48 | enum GroupCloseOutcome {
+   |      ----------------- variant in this enum
+...
+51 |     OnlyZombieLeader,
+   |     ^^^^^^^^^^^^^^^^
+   |
+   = note: `GroupCloseOutcome` has derived impls for the traits `Clone` and `Debug`, but these are intentionally ignored during dead code analysis
+   = note: `#[warn(dead_code)]` on by default
+
+warning: methods `numeric_operations_probe`, `quarantine_observations_probe`, and `fail_reservation` are never used
+    --> src/packages/sys/process/unix.rs:1549:8
+     |
+1422 | impl ExecutionFaults {
+     | -------------------- methods in this implementation
+...
+1549 |     fn numeric_operations_probe(&self) -> Option<Arc<AtomicUsize>> {
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^
+...
+1560 |     fn quarantine_observations_probe(&self) -> Option<Arc<AtomicUsize>> {
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+1585 |     fn fail_reservation(&self) -> bool {
+     |        ^^^^^^^^^^^^^^^^
+
+warning: `rhai` (lib) generated 9 warnings (run `cargo fix --lib -p rhai` to apply 6 suggestions)
+warning: unused import: `PathBuf`
+ --> src/bin/rhai-run.rs:8:18
+  |
+8 |     path::{Path, PathBuf},
+  |                  ^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` on by default
+
+warning: variable does not need to be mutable
+    --> tests/sys_process.rs:1220:9
+     |
+1220 |     let mut holder = command.spawn().expect("start escaped captured-pipe holder");
+     |         ----^^^^^^
+     |         |
+     |         help: remove this `mut`
+     |
+     = note: `#[warn(unused_mut)]` on by default
+
+warning: value assigned to `incomplete` is never read
+    --> tests/sys_process.rs:1994:17
+     |
+1994 |         let mut incomplete = false;
+     |                 ^^^^^^^^^^
+     |
+     = help: maybe it is overwritten before being read?
+     = note: `#[warn(unused_assignments)]` on by default
+
+warning: unused variable: `state`
+    --> tests/sys_process.rs:2299:26
+     |
+2299 |                 Ok(Some((state, parent, group, start)))
+     |                          ^^^^^ help: if this is intentional, prefix it with an underscore: `_state`
+     |
+     = note: `#[warn(unused_variables)]` on by default
+
+warning: variable does not need to be mutable
+    --> tests/sys_process.rs:2930:9
+     |
+2930 |     let mut sentinel = managed_spawn_sentinel();
+     |         ----^^^^^^^^
+     |         |
+     |         help: remove this `mut`
+
+warning: variable does not need to be mutable
+    --> tests/sys_process.rs:3038:9
+     |
+3038 |     let mut sentinel = managed_spawn_sentinel();
+     |         ----^^^^^^^^
+     |         |
+     |         help: remove this `mut`
+
+warning: variable does not need to be mutable
+    --> tests/sys_process.rs:3230:9
+     |
+3230 |     let mut sentinel = Sentinel(
+     |         ----^^^^^^^^
+     |         |
+     |         help: remove this `mut`
+
+warning: variable does not need to be mutable
+    --> tests/sys_process.rs:3366:9
+     |
+3366 |     let mut sentinel = managed_spawn_sentinel();
+     |         ----^^^^^^^^
+     |         |
+     |         help: remove this `mut`
+
+warning: variable does not need to be mutable
+    --> tests/sys_process.rs:3538:9
+     |
+3538 |     let mut sentinel = Sentinel(
+     |         ----^^^^^^^^
+     |         |
+     |         help: remove this `mut`
+
+warning: variable does not need to be mutable
+    --> tests/sys_process.rs:3677:9
+     |
+3677 |     let mut sentinel = Sentinel(
+     |         ----^^^^^^^^
+     |         |
+     |         help: remove this `mut`
+
+error[E0716]: temporary value dropped while borrowed
+    --> tests/sys_process.rs:6503:26
+     |
+6503 |             let stdout = result["stdout"].as_immutable_string_ref().unwrap().as_str();
+     |                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^         - temporary value is freed at the end of this statement
+     |                          |
+     |                          creates a temporary value which is freed while still in use
+6504 |             let stderr = result["stderr"].as_immutable_string_ref().unwrap().as_str();
+6505 |             assert!(stdout.is_empty());
+     |                     ------ borrow later used here
+     |
+     = note: consider using a `let` binding to create a longer lived value
+
+error[E0716]: temporary value dropped while borrowed
+    --> tests/sys_process.rs:6504:26
+     |
+6504 |             let stderr = result["stderr"].as_immutable_string_ref().unwrap().as_str();
+     |                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^         - temporary value is freed at the end of this statement
+     |                          |
+     |                          creates a temporary value which is freed while still in use
+6505 |             assert!(stdout.is_empty());
+6506 |             assert!(stderr.is_empty());
+     |                     ------ borrow later used here
+     |
+     = note: consider using a `let` binding to create a longer lived value
+
+warning: `rhai` (bin "rhai-run") generated 1 warning (run `cargo fix --bin "rhai-run"` to apply 1 suggestion)
+For more information about this error, try `rustc --explain E0716`.
+warning: `rhai` (test "sys_process") generated 9 warnings
+error: could not compile `rhai` (test "sys_process") due to 2 previous errors; 9 warnings emitted

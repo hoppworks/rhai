@@ -1,0 +1,1 @@
+The run_scoped.py runtime, private CARGO_HOME, CARGO_TARGET_DIR and source copy were removed automatically at exit 0. The exact owned outer TMPDIR session was empty on readback and was removed with rmdir. No shared Cargo cache was used or removed.

@@ -1,0 +1,13 @@
+--- tests/sys_process.rs.original
++++ tests/sys_process.rs.red
+@@ -5967,8 +5967,8 @@
+             assert_eq!(repeated_try_cause, first_typed_cause, "try_wait must preserve the complete typed process report");
+         }
+         assert!(
+-            matches!(first_cause, Some(SysError::Process { cause: ProcessCause::Io { op: "write child stdin", target, kind: std::io::ErrorKind::BrokenPipe, message }, .. }) if target == executable && !message.is_empty()),
+-            "first bounded Child.wait must retain stdin BrokenPipe with executable target and OS message; observed {first_text}; live_fd0_absence={fd_zero_absent_while_live}"
++            was_unit,
++            "deliberately wrong unchecked acceptance control: expected Unit after full cleanup; observed {first_text}"
+         );
+         assert!(repeated_wait.is_err() && repeated_try_wait.is_err() && repeated_kill.is_ok(), "cloned handles must retain terminal error and idempotent kill");
+         assert_eq!(repeated_error_text, first_error_text, "repeated bounded wait through cloned handle must preserve the original error and report");

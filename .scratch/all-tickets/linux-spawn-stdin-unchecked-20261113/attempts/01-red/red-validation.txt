@@ -1,0 +1,7 @@
+Attempt 01 produced a valid expected RED and then stopped in result parsing; it is not a product or infrastructure failure.
+
+Binding: source commit db0c4604dd5d631a98423e5c2b1d0ef2bf006c12, original tests/sys_process.rs SHA-256 9916b6f94688422a973e52b1d53deea76718bed64e80d63fe4781fa10dbad736, private wrong-expectation source SHA-256 0b9cdb836506901c67ecff9cd182e87a6ab219c4f01cb371f9027c85cf805e64, resolved lock SHA-256 0b18f344792b1ee3fb22de5da918c4bec0b911c3d6a5f12800879d1848adceff, Workhorse Linux x86_64, Rust/Cargo 1.77.2, features testing-environ,sys,unchecked.
+
+The runner captured the Cargo status and required exactly 101 before applying its next output validator. It proceeded past that guard and stopped at the selector-line grep. The outer runner recorded stage=red, exit=1. The expected wrong-Unit assertion and exact `test result: FAILED. 0 passed; 1 failed;` summary are present. The test output also records exact child reaping, empty process group, unchanged live host and sentinel, both capture markers, and separate sentinel reaping before the deliberate assertion.
+
+The failed parser required `test <selector> ... FAILED` on one line. `--nocapture` interleaved the test name and the fixture's detailed `eprintln!`, so this exact string is absent even though the failure summary and intended assertion are present. Reuse this RED trace; do not rerun it. Attempt 02 will validate the saved trace and run only restored GREEN.
