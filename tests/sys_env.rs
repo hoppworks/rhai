@@ -8,6 +8,23 @@ use std::ffi::OsString;
 use sys_support::{engine, run_env_fixture};
 
 #[test]
+fn test_env_fixture_drains_large_child_output() {
+    if !run_env_fixture("test_env_fixture_drains_large_child_output", &[]) {
+        return;
+    }
+    use std::io::Write;
+    let chunk = [b'x'; 8192];
+    for _ in 0..256 {
+        std::io::stdout()
+            .write_all(&chunk)
+            .expect("write more than a child stdout pipe can hold");
+        std::io::stderr()
+            .write_all(&chunk)
+            .expect("write more than a child stderr pipe can hold");
+    }
+}
+
+#[test]
 fn test_env_fixture_rejects_missing_selector() {
     let missing = std::panic::catch_unwind(|| {
         run_env_fixture("test_env_fixture_selector_does_not_exist", &[])
