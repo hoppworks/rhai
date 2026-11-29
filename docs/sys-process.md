@@ -1,9 +1,10 @@
 # Child process access
 
-The optional `sys` package currently registers process execution on Unix. The
-Windows production adapter and its native acceptance checks remain in progress.
-This page describes the implemented Unix API; it does not certify the final
-platform, feature or minimum-Rust-version matrix.
+The optional `sys` package registers process execution on Unix and Windows.
+This page describes the public API and identifies Unix-specific lifecycle
+behavior where relevant. Native Windows checks have accepted named process
+paths, while other Windows behavior and the final platform, feature and
+minimum-Rust-version matrix remain open.
 
 ## Host configuration
 
@@ -23,8 +24,9 @@ the allow-list does not pin an executable's file identity or contents.
 Scripts cannot change this selection. `DirectChild` supervises the launched
 child. On Unix, `Managed` creates and supervises a process group: cancellation
 and normal completion include closure of that group. A process that deliberately
-leaves the group is outside this scope. Failure to establish managed supervision
-is an error; it does not select direct-child supervision instead.
+leaves the group is outside this scope. On Windows, `Managed` uses a Job object.
+Failure to establish managed supervision is an error; it does not select
+direct-child supervision instead.
 
 `default_timeout` supplies the deadline for `run` and `run_raw` when the script
 omits one. The default is no deadline. `max_output` caps each captured output
@@ -125,10 +127,9 @@ child. Both child-written records are read independently by the host before
 the example's temporary directory is removed. The example uses no shell or
 external program and has finite fixture and cleanup waits.
 
-The process API is currently registered on Unix. The example needs the `sys`
-feature and ordinary object maps; its timed-wait call also requires floating
-point support, so `no_float` builds are not covered. The non-Unix binary prints
-an explicit unsupported-platform message. This example demonstrates the
-documented public behavior on the platform where process access is implemented;
-it does not certify Windows, every feature combination, or the full process
-lifecycle contract.
+The process API is registered on Unix and Windows, but this example is Unix
+only. It needs the `sys` feature and ordinary object maps; its timed-wait call
+also requires floating point support, so `no_float` builds are not covered.
+The non-Unix example binary prints an explicit unsupported-platform message.
+The example demonstrates the named Unix behavior; it does not certify Windows,
+every feature combination, or the full process lifecycle contract.
