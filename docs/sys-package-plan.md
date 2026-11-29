@@ -397,7 +397,25 @@ tests are written from scratch against this contract. Phase numbers refer to sec
 | R6 | `metadata` feature | doc-comments on every function render | Rhai conventions | 4 |
 | R7 | `try { ... } catch (e)` around a denied call | `e` is a `SysError`; `e.kind` is the variant name, `e.message` starts with it, `e.io_kind` names the `io::ErrorKind` for I/O errors, and the script continues after the catch | D5 | 1 |
 
-Linux host-target negative-gate status (2026-10-15): R2 (`sys,no_std`) and R4 (`sys,no_object`) have accepted compiler-diagnostic proofs on lllm Linux x86_64/Rust 1.77.2; the related `net,no_std` and combined `sys,net,no_std` checks also emit their intended diagnostics. See `.scratch/all-tickets/unsupported-feature-release-20261015/proof.md`. WASM gates remain open because the target was not installed; this host proof does not close the release matrix.
+Linux host-target negative-gate status (2026-10-15): R2 (`sys,no_std`) and R4 (`sys,no_object`) have accepted compiler-diagnostic proofs on lllm Linux x86_64/Rust 1.77.2; the related `net,no_std` and combined `sys,net,no_std` checks also emit their intended diagnostics. See `.scratch/all-tickets/unsupported-feature-release-20261015/proof.md`. WASM targets were not installed for that proof; it did not close the release matrix.
+
+WASM diagnostic addendum (2026-11-29): On macOS 27.2.1 arm64 with Rust/Cargo
+1.93.0 and already installed `wasm32-unknown-unknown` and `wasm32-wasip1`
+targets, `cargo +stable check --target <target> --no-default-features --features std`
+passed for each target. `cargo +stable check --target <target> --features net`,
+`sys`, and `sys,net` each failed with the explicit feature-unavailable diagnostic
+(both diagnostics in the combined case). On `wasm32-unknown-unknown`, removing
+only the `net` compile-error gate in a disposable source copy made the otherwise
+identical `net` check succeed, demonstrating sensitivity to that gate. The
+restored source in both runs used `src/packages/mod.rs` SHA-256
+`f5931051809962b5b7a0e527492bd6529b0c901ec4b30e7712cf155463db151d`,
+`Cargo.toml` SHA-256 `62fc31d2eaf0d74aa9f631032606ded135ab910bbaf0ac09493427b975d47c81`,
+and generated lock SHA-256 `1f7014d7558c65c2a507e7a0036222509fbcde9e8126b08b82c8866a54b20866`.
+Raw logs, statuses and finite-run controls are retained locally at
+`$HOME/projects/rhai-dev-infra/verification-20261129-wasm/`; both exact owned
+session scopes were retired. This accepts only these cross-target compiler
+diagnostics and core checks at Rust 1.93.0. Rust 1.77.2, other targets and
+runtime behavior remain unverified.
 
 ## 5. Test infrastructure
 
