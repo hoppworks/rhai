@@ -65,6 +65,10 @@ access. The feature declares Rust 1.77.2 as its minimum version and requires `st
 support, so it cannot build on WASM, `no_std`, or `no_object` targets. Consult the crate's CI and
 release configuration for the current platform and feature matrix.
 
+When the host grants environment access, `env_var(name)` returns `()` for an unset, denied or
+non-UTF-8 value. `env_vars()` omits entries whose names or values are not valid UTF-8. The
+package does not change the host process environment.
+
 With `sys` enabled, `open_file(path)` opens a streaming handle in `w+` mode. The mode creates a
 missing file and reads and writes from its current byte cursor, while preserving the contents of
 an existing file. Pass a mode explicitly to select other behavior:

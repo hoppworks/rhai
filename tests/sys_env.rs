@@ -118,6 +118,11 @@ fn test_env_var_non_utf8() {
     if !run_env_fixture("test_env_var_non_utf8", &[("RHAI_SYS_TEST_E4", OsString::from_vec(vec![0x66, 0xFF, 0x6F]))]) {
         return;
     }
+    let raw = std::env::var_os("RHAI_SYS_TEST_E4")
+        .expect("isolated OS environment must contain the invalid UTF-8 value")
+        .into_vec();
+    assert_eq!(raw.as_slice(), b"f\xFFo", "independent OS environment readback");
+    eprintln!("e4_os_value={raw:?} expected_api_unit=true expected_map_entry=false");
     let e = engine(SysConfig::default().env(EnvPolicy::All));
     assert_eq!(e.eval::<()>(r#"env_var("RHAI_SYS_TEST_E4")"#).unwrap(), ());
     let vars = e.eval::<rhai::Map>("env_vars()").unwrap();

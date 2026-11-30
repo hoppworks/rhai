@@ -171,6 +171,9 @@ cwd()                      // String; the process working directory
 
 Policy: `EnvPolicy::None` (both functions return empty), `EnvPolicy::AllowList(names)`,
 `EnvPolicy::All`.
+An environment value that cannot be decoded as UTF-8 returns `()` from
+`env_var` and is omitted from `env_vars`; entries with invalid UTF-8 names
+are also omitted from the map. The package never mutates the process environment.
 
 ### 3.2 Filesystem
 
@@ -2379,6 +2382,23 @@ Every restored suite also printed the F19 `EILSEQ` fixture-creation skip;
 its `NotUtf8` assertion did not run. Thus macOS F19, native Windows and
 other feature/toolchain and broader ticket/release rows remain open. The
 earlier Linux F19/F22 proof keeps its original source/lock scope.
+
+### Native POSIX E4 result (2026-11-30)
+
+At clean fork-main base `d34858c2c84a65cb7950cb9f3719d58c4cd77ad8`,
+the E4 environment test now reads the child's actual invalid UTF-8 OS bytes
+before checking `env_var() == ()` and omission from `env_vars()` through the
+public Engine. Native Darwin arm64 and LLLM Linux x86_64 on Rust/Cargo
+1.77.2 each returned intended RED 101 for a private wrong-map expectation,
+then passed full `sys_env` and `sys_policy` targets in the base, `sync`,
+`unchecked` and `no_index,sync` profiles. The initial evaluators returned 1
+after valid RED and base GREEN because they expected child debug output in a
+successful parent log; bounded follow-ups rechecked inputs and ran only the
+three missing profiles, each with runner 0. The
+[bound proof and independent review](../.scratch/all-tickets/posix-e4-raw-env-20261130/proof.md)
+record original hashes, exact cleanup and limits. The README documents the
+existing non-UTF-8 behavior. This accepts those four POSIX profile rows only;
+the remaining Ticket 02, native Windows, macOS F19 and release gates stay open.
 
 ## Appendix A: precedents, condensed
 

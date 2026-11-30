@@ -2,18 +2,16 @@
 
 ## Decision and next action — 2026-11-30
 
-- Continue authorized all-tickets implementation. Current POSIX default,
-  `no_index+sync+metadata`, `unchecked`, numeric, metadata/serde, sync, X21 and
-  X30 plus Darwin F22 slices are reviewed. Next inspect Windows guest custody.
-- The fork `https://github.com/hoppworks/rhai.git` has only remote `main`.
-  Verify remote HEAD before each atomic commit/push to that
-  fork only, with author/committer exactly lowercase `hoppworks
-  <daniel@hoppworks.de>`; never write to the public original or touch the dirty
-  project-main checkout and foreign worktrees.
-- Remote infrastructure separation at `5b8a8bb74` and the optional 1.77.2
-  lock/CI entries were read. Use `Cargo.sys-msrv.lock` in a fresh private source
-  for optional `sys`/`net` commands; `Cargo.msrv.lock` stays the core 1.66
-  lock. Normal contributor entry is Cargo. Hosted Actions has no observed run.
+- Continue all tickets. Reviewed: current POSIX default, no_index/sync/metadata,
+  unchecked, numeric, metadata/serde, sync, X21/X30, Darwin F22, POSIX E4.
+  Next inspect Linux P14/F23 gaps; defer Windows while foreign heavy work runs.
+- Fork `https://github.com/hoppworks/rhai.git` has only remote `main`; verify
+  HEAD before atomic push. Use lowercase `hoppworks <daniel@hoppworks.de>`;
+  never write upstream or touch dirty project-main/foreign worktrees.
+- Infrastructure separation at `5b8a8bb74` and optional 1.77.2 lock/CI
+  were read. Use `Cargo.sys-msrv.lock` in fresh private optional source;
+  `Cargo.msrv.lock` serves core 1.66. Contributor entry is Cargo; hosted
+  Actions has no observed run.
 
 ## Accepted named evidence and remaining scope
 
@@ -62,6 +60,8 @@
 - Current `metadata,serde` Darwin/Linux passes 192/0/2 and 199/0/3;
   `sync` passes 169/0/2 and 176/0/3, with three REDs per host, exact cleanup,
   33-file manifests and combined review; see `posix-current-metadata-sync-20261130/`.
+- POSIX E4 raw OS bytes, `env_var` unit and `env_vars` omission pass Darwin/Linux
+  base+three profiles with RED101, review and cleanup; see `posix-e4-raw-env-20261130/proof.md`.
 - Native Darwin and LLLM Linux/Rust 1.77.2 X30 accept 200 public `run` calls
   with FD endpoint counts stable under base, `unchecked` and six sync/no_float
   interactions. Two `posix-x30-*-20261130/proof.md` records bind wrong-count
