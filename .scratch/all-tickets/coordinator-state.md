@@ -50,7 +50,7 @@
   passes 105/103 with four REDs and review; see `posix-current-sync-unchecked-20261130/`.
 - POSIX E4 raw OS bytes and `env_var`/`env_vars` omission pass Darwin/Linux
   base+three profiles with RED101/review/cleanup; see `posix-e4-raw-env-20261130/proof.md`.
-- POSIX P11/X7 cwd base/sync+unchecked PASS (`posix-p11-x7-cwd-20261130/`); absolute/parent-escape `run` 18 native rows, `spawn` plus symlink 18 (`posix-p11-absolute-cwd-20261130/`, `posix-p11-run-cwd-20261130/`, `posix-p11-spawn-cwd-20261130/`, `posix-p11-spawn-symlink-20261130/`, `posix-r5-p11-feature-expansion-20261130/`; BLOCK/compile history retained);
+- P11/X7 POSIX cwd: named Darwin/Linux absolute/parent/symlink denials and opened-root `run_raw`/`spawn`, latest two RED/seven GREEN per host, review PASS (`posix-p11-cwd-completion-20261130/`). Earlier `posix-p11-*`/R5 proofs retain failures.
   P14/F23 current f32+metadata/serde add eight RED/GREEN rows (`posix-p14-f23-current-20261130/`).
 - POSIX X1/X3/X12/X15 capture and X14/X16/X17 I/O accept Darwin/Linux1.77.2 base/sync+unchecked
   with RED/GREEN/readback/review; see `posix-process-capture-20261130/`, `posix-process-io-20261130/`.

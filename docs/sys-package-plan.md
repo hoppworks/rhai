@@ -1600,7 +1600,7 @@ row is closed by a source test alone or by an unreviewed/provisional result.
 |---|---|---|
 | P2 | `tests/sys_process.rs::default_and_nonmatching_process_policies_deny_public_run_without_starting_child`; Linux proof in `.scratch/all-tickets/process-policy-proof/attempt-02/proof.md` | Partial: Workhorse Linux x86_64/Rust 1.96.0 proves public Engine denial under default policy and no child marker. Strict native OS/MSRV and feature-matrix rows remain open. The reviewed Linux package-minimum addendum `.scratch/rhai-wayfinder-replan-20261008/results/linux-process-minimum-20261008T201200Z-6e2ba1d7/proof.md` additionally accepts this exact public-Engine assertion at Rust/Cargo1.77.2, `testing-environ,sys`, with unchanged oracles, reused original RED controls and fresh native GREEN/readback/reap. Other uncovered native/feature rows remain open. |
 | P10 | Same public Engine test and proof; exact allow-list success control | Partial: Workhorse Linux x86_64/Rust 1.96.0 proves a nonmatching allow-list returns `Denied`, leaves its child marker absent, and has an exact-match success control. Strict native OS/MSRV and feature-matrix rows remain open. The reviewed Linux package-minimum addendum `.scratch/rhai-wayfinder-replan-20261008/results/linux-process-minimum-20261008T201200Z-6e2ba1d7/proof.md` additionally accepts this exact public-Engine assertion at Rust/Cargo1.77.2, `testing-environ,sys`, with unchanged oracles, reused original RED controls and fresh native GREEN/readback/reap. Other uncovered native/feature rows remain open. |
-| P11 | `process_cwd_uses_the_opened_filesystem_capability_after_root_replacement`; `scalar_run_denies_outside_and_parent_escape_cwd_before_child_start`; `spawn_denies_outside_parent_and_symlink_escape_cwd_before_child_start`; `linux-process-options-proof.md`; named POSIX P11 proofs below | Partial: named native POSIX rows cover opened-root replacement, denied symlink escape through `run_raw` and `spawn`, and absolute sibling cwd and relative parent escape under both `run` and `spawn`, with unchanged sentinel, absent fixture records, valid-child controls and reaping. Marker absence is not a census of every transient process. Other cwd forms, Windows and feature rows remain open. |
+| P11 | `process_cwd_uses_the_opened_filesystem_capability_after_root_replacement`; `scalar_run_denies_outside_parent_and_symlink_escape_cwd_before_child_start`; `spawn_denies_outside_parent_and_symlink_escape_cwd_before_child_start`; `linux-process-options-proof.md`; named POSIX P11 proofs below | Partial: named native POSIX rows cover opened-root replacement through `run_raw` and `spawn`, denied symlink escape through `run_raw`, `run` and `spawn`, and absolute sibling cwd and relative parent escape under `run` and `spawn`. They preserve the sentinel, check absent denied-child records and use real permitted-child PID/reaping controls. Marker absence is not a census of every transient process. Windows and remaining feature combinations stay open. |
 | P13 | `tests/sys_process_windows.rs`; `.scratch/all-tickets/windows-rhai-native-20261028/attempt49/proof.md`; `attempt50/proof.md`; `attempt51/proof.md`; `attempt53/proof.md` | Partial: native Windows Rust/Cargo 1.93.0 with `testing-environ,sys,metadata` proves default `.bat`/`.cmd` denial with no child record and explicit no-argument opt-in. Attempt50's public script argument created an extra file; attempt51's unchanged assertion passed after the narrow encoding fix and rejected an inverted expectation. Attempt53 reran the named cases on the final normal-path candidate. Other metacharacters, batch argument reconstruction, `spawn`, feature/MSRV rows and general security acceptance remain open. |
 | X1 | `scalar_run_with_cwd_works_without_collections`; `linux-scalar-process-proof.md` | Accepted for named Linux feature rows: public Engine success, exit 0 and independent child record; no wider matrix follows. |
 | X2 | tests/sys_process.rs::missing_program_and_cwd_report_not_found_without_starting_child; .scratch/all-tickets/process-not-found-proof/proof.md | Partial: Workhorse Linux x86_64/Rust 1.93.0 proves public Engine run returns Io/NotFound for a missing program and the fixture record stays absent, with a valid-child control and independent reaping readback. Other OS, MSRV and feature rows remain open. The reviewed Linux package-minimum addendum `.scratch/rhai-wayfinder-replan-20261008/results/linux-process-minimum-20261008T201200Z-6e2ba1d7/proof.md` additionally accepts this exact public-Engine assertion at Rust/Cargo1.77.2, `testing-environ,sys`, with unchanged oracles, reused original RED controls and fresh native GREEN/readback/reap. Other uncovered native/feature rows remain open. |
@@ -2699,6 +2699,24 @@ records the original logs, exact source/lock, cleanup and the combined
 review, including its corrected traceability finding. This adds six named
 host/profile rows, not a transient-process census or full P11/Windows/release
 acceptance.
+
+### Native POSIX P11 scalar symlink denial and spawned opened-root cwd (2026-11-30)
+
+The current public scalar `run` selector now also denies `cwd: "escape"`
+when `escape` is a symlink inside the grant to the outside sibling. The
+existing absolute and `../outside` denials, preserved sentinel, absent
+denied-child records and permitted PID/`ESRCH` control remain. The opened-root
+test now additionally calls public `spawn` after the configured root has been
+renamed and its old path replaced by an outside symlink. Independent child
+PID and cwd files, public output and bounded `wait` prove the spawned child
+used the renamed root and was reaped. Native Darwin and Workhorse Linux/Rust
+1.77.2 each returned two intended post-readback assertion RED 101 results,
+then seven GREEN 0 results: four `run` profiles including `no_index` and
+three `spawn` profiles. Both scoped runners and exact cleanup passed with
+matching test/production source and optional lock. The [source-bound proof](../.scratch/all-tickets/posix-p11-cwd-completion-20261130/proof.md)
+retains original logs, statuses and checksum manifests. The combined
+independent Standards/Spec review passed for these exact rows. Native Windows,
+other feature combinations, full P11, Ticket 03 and release stay open.
 
 ### Native POSIX X1/X3/X12/X15 capture and result data (2026-11-30)
 

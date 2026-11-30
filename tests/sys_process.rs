@@ -7305,6 +7305,35 @@ fn process_cwd_uses_the_opened_filesystem_capability_after_root_replacement() {
     assert_eq!(path, format!("{}\n", expected_cwd.display()));
     assert_eq!(host_cwd, path, "child cwd file differs from public run output");
 
+    let spawned_child_record = temp.path().join("spawned-child.txt");
+    let spawned_cwd_record = temp.path().join("spawned-cwd.txt");
+    let mut scope = Scope::new();
+    engine.eval_with_scope::<()>(&mut scope, &format!(
+        r#"let child = spawn("/bin/sh", ["-c", "printf 'child-pid=%s\\n' \"$$\" > \"$1\"; pwd -P > \"$2\"; pwd -P", "rhai-cwd-fixture", "{}", "{}"], #{{ cwd: "subdir" }});"#,
+        script_path(&spawned_child_record), script_path(&spawned_cwd_record)
+    )).expect("public spawn through the opened filesystem root");
+    let spawned_pid = engine.eval_with_scope::<rhai::INT>(&mut scope, "child.id").expect("public spawned Child PID") as libc::pid_t;
+    let wait_arg = if cfg!(feature = "no_float") { "5" } else { "5.0" };
+    let waited = engine.eval_with_scope::<Dynamic>(&mut scope, &format!("child.wait({wait_arg})"));
+    let spawned_result = match waited {
+        Ok(value) if !value.is_unit() => value.try_cast::<Map>().expect("spawned Child result map"),
+        other => {
+            let cleanup = engine.eval_with_scope::<Dynamic>(&mut scope, &format!("child.kill(); child.wait({wait_arg})"));
+            panic!("spawned Child {spawned_pid} failed to finish: {other:?}; cleanup={cleanup:?}");
+        }
+    };
+    assert!(spawned_result["success"].as_bool().expect("spawned child success"));
+    assert_eq!(spawned_result["code"].as_int().expect("spawned child exit code"), 0);
+    let spawned_stdout = spawned_result["stdout"].as_immutable_string_ref().expect("spawned child stdout");
+    let spawned_cwd = std::fs::read_to_string(&spawned_cwd_record).expect("independent spawned cwd readback");
+    let spawned_pid_record = std::fs::read_to_string(&spawned_child_record).expect("independent spawned PID readback");
+    let recorded_pid: libc::pid_t = spawned_pid_record.trim().strip_prefix("child-pid=").expect("spawned PID prefix").parse().expect("spawned PID");
+    assert_eq!(spawned_pid, recorded_pid);
+    assert_eq!(spawned_cwd, format!("{}\n", expected_cwd.display()));
+    assert_eq!(spawned_stdout.as_str(), spawned_cwd);
+    assert_eq!(unsafe { libc::kill(spawned_pid, 0) }, -1, "spawned Child {spawned_pid} is still present");
+    assert_eq!(std::io::Error::last_os_error().raw_os_error(), Some(libc::ESRCH));
+
     let escape = moved.join("escape");
     std::os::unix::fs::symlink(&outside, &escape).unwrap();
     let attempted_record = temp.path().join("escape-record.txt");
@@ -7323,11 +7352,12 @@ fn process_cwd_uses_the_opened_filesystem_capability_after_root_replacement() {
     assert!(denied, "symlink escape was not denied: {error:?}");
     assert!(!attempted_record.exists(), "child started before cwd denial");
     eprintln!(
-        "p11_cwd allowed_child={:?} host_cwd={host_cwd:?} public_cwd={path:?} direct_child_reaped=ESRCH escaped_cwd_denied=true escaped_child_absent=true",
+        "p11_cwd allowed_child={:?} host_cwd={host_cwd:?} public_cwd={path:?} direct_child_reaped=ESRCH spawned_child={spawned_pid} spawned_cwd={spawned_cwd:?} spawned_child_reaped=ESRCH escaped_cwd_denied=true escaped_child_absent=true",
         std::fs::read_to_string(&allowed_child_record).unwrap().trim()
     );
     match std::env::var("RHAI_PROCESS_CWD_WRONG_EXPECTATION").ok().as_deref() {
         Some("valid") => assert_eq!(host_cwd, format!("{}\n", std::fs::canonicalize(outside.join("subdir")).unwrap().display()), "X7 deliberate wrong independent cwd expectation"),
+        Some("spawn") => assert_eq!(spawned_cwd, format!("{}\n", std::fs::canonicalize(outside.join("subdir")).unwrap().display()), "P11 deliberate wrong spawned cwd expectation"),
         Some("escape") => assert!(attempted_record.exists(), "P11 deliberate wrong cwd-escape expectation"),
         _ => {}
     }
@@ -7672,18 +7702,20 @@ fn spawned_child_has_public_type_name_and_is_reaped() {
     assert_eq!(kind, "Child", "public type_of(Child)");
 }
 
-/// Neither an absolute nor a parent-escaping cwd can start a child outside the grant.
+/// No outside-root cwd spelling can start a child through scalar run.
 #[test]
-fn scalar_run_denies_outside_and_parent_escape_cwd_before_child_start() {
+fn scalar_run_denies_outside_parent_and_symlink_escape_cwd_before_child_start() {
     let temp = TempDir::new();
     let allowed = temp.path().join("allowed");
     let outside = temp.path().join("outside");
     std::fs::create_dir_all(&allowed).unwrap();
     std::fs::create_dir_all(&outside).unwrap();
+    std::os::unix::fs::symlink(&outside, allowed.join("escape")).unwrap();
     let sentinel = outside.join("sentinel.txt");
     std::fs::write(&sentinel, b"preserve").unwrap();
     let absolute_record = temp.path().join("absolute-child.txt");
     let parent_record = temp.path().join("parent-child.txt");
+    let symlink_record = temp.path().join("symlink-child.txt");
     let allowed_record = temp.path().join("allowed-child.txt");
     let quote = |text: &str| text.replace('\\', "\\\\").replace('"', "\\\"");
     let command = |cwd: &str, record: &std::path::Path| {
@@ -7705,6 +7737,7 @@ fn scalar_run_denies_outside_and_parent_escape_cwd_before_child_start() {
     for (cwd, record) in [
         (outside.to_string_lossy().to_string(), &absolute_record),
         ("../outside".to_string(), &parent_record),
+        ("escape".to_string(), &symlink_record),
     ] {
         let denied = match engine.eval::<Map>(&command(&cwd, record)) {
             Err(denied) => denied,
@@ -7732,10 +7765,11 @@ fn scalar_run_denies_outside_and_parent_escape_cwd_before_child_start() {
     let pid: libc::pid_t = record.trim().strip_prefix("child-pid=").expect("child PID prefix").parse().expect("child PID");
     assert_eq!(unsafe { libc::kill(pid, 0) }, -1, "allowed child {pid} is still present");
     assert_eq!(std::io::Error::last_os_error().raw_os_error(), Some(libc::ESRCH));
-    eprintln!("p11_run absolute_denied_child_absent={} parent_denied_child_absent={} sentinel_preserved=true allowed_child_pid={pid} allowed_child_reaped=true", !absolute_record.exists(), !parent_record.exists());
+    eprintln!("p11_run absolute_denied_child_absent={} parent_denied_child_absent={} symlink_denied_child_absent={} sentinel_preserved=true allowed_child_pid={pid} allowed_child_reaped=true", !absolute_record.exists(), !parent_record.exists(), !symlink_record.exists());
     let wrong = std::env::var("RHAI_P11_RUN_WRONG_EXPECTATION").ok();
     assert_eq!(!absolute_record.exists(), wrong.as_deref() != Some("absolute"), "P11 run absolute outside cwd child record");
     assert_eq!(!parent_record.exists(), wrong.as_deref() != Some("parent"), "P11 run parent escape cwd child record");
+    assert_eq!(!symlink_record.exists(), wrong.as_deref() != Some("symlink"), "P11 run symlink escape cwd child record");
 }
 
 /// A spawned child cannot escape a filesystem grant through any cwd spelling.
