@@ -2704,7 +2704,7 @@ paths. X34 deadline/output-limit/fault breadth, Windows, excluded `no_index`
 and `no_float` paths, other profiles/toolchains, Package C, Ticket 03,
 A–F and release remain open.
 
-### Current native Darwin core Rust 1.66 gate (2026-11-30)
+### Current native POSIX core Rust 1.66 gates (2026-11-30)
 
 The infrastructure split changed `Cargo.msrv.lock` at `5b8a8bb74`, so the
 earlier Darwin core proof could not certify the current lock. A curated
@@ -2723,8 +2723,20 @@ the example, ran its own same-binary RED/GREEN, and retired the exact private
 runtime and empty scope. Original status, source/lock/toolchain/host, archive
 comparison, cleanup and one combined independent PASS are bound at
 `../.scratch/all-tickets/core-msrv-current-20261130/proof.md`. No product
-source changed. Other core tests/platforms, optional-package MSRV, native
-Windows, Ticket 03 and release remain open.
+source changed.
+
+Workhorse Linux x86_64 used the same reviewed 441-file archive, generated
+Engine example and current core lock. The exact CI core check and native
+default library target passed under Rust/Cargo 1.66.0; one unit test passed.
+The same Linux binary rejected wrong 43 after evaluating 42 (status 101)
+and passed restored 42 (status 0). Its scoped runner returned zero; the
+private runtime and exact empty own scope were retired after export.
+The independently reviewed original logs, source/lock/host/toolchain,
+status and cleanup records are bound at
+`../.scratch/all-tickets/core-msrv-linux-current-20261130/proof.md`.
+
+Other core tests and Windows, optional-package MSRV, other release feature
+rows, Ticket 03 and full release remain open.
 
 ## Appendix A: precedents, condensed
 

@@ -8,7 +8,7 @@
   Use lowercase `hoppworks <daniel@hoppworks.de>`; never write upstream or touch dirty project-main/foreign worktrees.
 - Infrastructure separation at `5b8a8bb74` was checked; contributor entry is Cargo, hosted Actions unobserved.
   `Cargo.msrv.lock` serves core1.66, `Cargo.sys-msrv.lock` optional1.77.2.
-  Current Darwin core check/lib/Engine PASS: `core-msrv-current-20261130/`.
+  Current Darwin+Workhorse Linux core check/lib/Engine PASS: `core-msrv-*-20261130/`.
 
 ## Accepted named evidence and remaining scope
 
