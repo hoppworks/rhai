@@ -2820,6 +2820,25 @@ exact cleanup. The extra compiler errors make the rejection noisy; a
 clean single-error diagnostic is not claimed. These are compiler gates,
 not runtime behavior, Windows/WASM or whole release acceptance.
 
+### Current native POSIX package-alone runtime profiles (2026-11-30)
+
+The current source and optional lock also pass real public-Engine
+package-alone behavior on Darwin and Workhorse Linux/Rust 1.77.2. Each
+host ran three intentional wrong-expectation controls followed by the
+restored selected targets: `testing-environ,sys` (host file and real
+child, 139/0/2 Darwin and 146/0/3 Linux), `testing-environ,net`
+(independent TCP peer, 30/0/0 each) and
+`testing-environ,net,no_object` (explicit-handle script and TCP peer,
+3/0/0 each). All six REDs returned 101 at the intended assertion after
+host observation; all six full target commands and the two private
+scoped runners returned 0. The source/lock, original manifests,
+readbacks, watchdogs and exact cleanup passed one independent combined
+Standards/Spec review; see
+[`package-alone-runtime-current-20261130/proof.md`](../.scratch/all-tickets/package-alone-runtime-current-20261130/proof.md).
+The macOS F19 fixture skipped its invalid-UTF8 assertion on APFS; that
+criterion and native Windows, other profiles, full Tickets 02/03 and
+release remain open.
+
 ### Current native POSIX X36 setup-failure profiles (2026-11-30)
 
 The four public-Engine managed setup selectors now pass on native Darwin

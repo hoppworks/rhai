@@ -79,7 +79,7 @@
 - Darwin1.77.2 pending-stdin BrokenPipe accepts base/`sync`/`unchecked`/`sync,unchecked`
   with live fd-0, typed error, cleanup and review; see `darwin-stdin-unchecked-20261130/`,
   `darwin-stdin-sync-unchecked-20261130/`, `darwin-sync-process-pair-20261130/`.
-- Package A/E, 12 Unix R5 rows and 16 POSIX package/negative compiler cells are accepted (`posix-r5-*-20261130/`, `package-negative-current-20261130/`); B/C/D/F, whole X21/Ticket 03/A–F/release, Windows and remaining feature matrix are open; production approval is separate.
+- Package A/E, 12 Unix R5 rows, 16 POSIX compiler and six package-alone runtime cells accepted (`posix-r5-*-20261130/`, `package-negative-current-20261130/`, `package-alone-runtime-current-20261130/`); B/C/D/F, whole X21/Ticket 03/A–F/release, Windows and remaining matrix open; production approval separate.
 
 ## Custody, causes and boundaries
 
