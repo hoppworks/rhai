@@ -2,7 +2,7 @@
 
 ## Decision and next action — 2026-11-30
 
-- Continue all tickets: POSIX X22–X31, 16 X27/X34/X37/X38, 14 more X34, eight X35 and 16 X36 rows accepted;
+- Continue all tickets: six POSIX R5, X22–X31, 16 X27/X34/X37/X38, 14 more X34, eight X35 and 16 X36 rows accepted;
   next B/C/F criterion; Windows login and macOS F19 remain open.
 - Fork `https://github.com/hoppworks/rhai.git` has only remote `main`; verify HEAD before atomic push.
   Use lowercase `hoppworks <daniel@hoppworks.de>`; never write upstream or touch dirty project-main/foreign worktrees.
@@ -79,7 +79,7 @@
 - Darwin1.77.2 pending-stdin BrokenPipe accepts base/`sync`/`unchecked`/`sync,unchecked`
   with live fd-0, typed error, cleanup and review; see `darwin-stdin-unchecked-20261130/`,
   `darwin-stdin-sync-unchecked-20261130/`, `darwin-sync-process-pair-20261130/`.
-- Package A cause and E metadata/docs slices are accepted; B/C/D/F, whole X21/Ticket 03/A–F/release, Windows process/CWD and feature/MSRV matrix remain open; production approval is separate. See `docs/sys-package-plan.md`.
+- Package A/E and six Unix R5 rows (`posix-r5-child-type-20261130/`) are accepted; B/C/D/F, whole X21/Ticket 03/A–F/release, Windows and feature/MSRV matrix remain open; production approval is separate.
 
 ## Custody, causes and boundaries
 

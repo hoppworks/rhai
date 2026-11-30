@@ -2847,6 +2847,22 @@ see `../.scratch/all-tickets/posix-x34-current-reuse-20261130/proof.md` for
 source/lock/feature binding, original receipts, review and limits. Full X34,
 Ticket 03, B/C/F, Windows and release remain open.
 
+### Current native POSIX R5 public Child type (2026-11-30)
+
+The new public-Engine `type_of(child)` regression now proves the literal
+`"Child"` under native Darwin and Workhorse Linux at Rust/Cargo 1.77.2,
+each in the base, `no_index+sync+metadata+net` and `only_i32+no_float`
+profiles. A real child wrote its PID; the public handle matched it and
+bounded wait/reaping left it absent. A private wrong-type assertion failed
+on each host after those readbacks; restored targeted GREENs passed all six
+profile rows. The first Darwin compile failure and the initial independent
+review's unbounded-wait BLOCK remain recorded. The focused test correction
+and renewed RED/GREEN packet received Standards and Spec PASS. See
+`../.scratch/all-tickets/posix-r5-child-type-20261130/proof.md` for original
+source/lock binding, reviews and cleanup. The timeout failure branch was not
+exercised. Native Windows, other feature rows, full R5/Ticket 06 and release
+remain open.
+
 ## Appendix A: precedents, condensed
 
 What each reference contributed to sections 3 and 4. Nothing was copied; each row was

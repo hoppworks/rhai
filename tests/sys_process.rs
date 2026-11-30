@@ -7453,3 +7453,40 @@ fn run_without_arguments_works_and_array_overloads_are_absent() {
     );
     eprintln!("no-index array-taking run overload absent=true");
 }
+
+/// The public Child type name is stable even when array indexing is disabled.
+#[test]
+fn spawned_child_has_public_type_name_and_is_reaped() {
+    let temp = TempDir::new();
+    let record_path = temp.path().join("child-type-record.txt");
+    let record = record_path.to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
+    let engine = engine(SysConfig::permissive());
+    let script = format!(
+        r#"let child = spawn("/bin/sh", #{{
+            env_clear: true,
+            env: #{{ RECORD: "{record}" }},
+            stdin: "printf 'child-pid=%s\\n' \"$$\" > \"$RECORD\"; exit 0"
+        }});
+        type_of(child)"#
+    );
+    let mut scope = Scope::new();
+    let kind = engine.eval_with_scope::<String>(&mut scope, &script).expect("public spawn/type_of");
+    let pid = engine.eval_with_scope::<rhai::INT>(&mut scope, "child.id").expect("public Child PID") as libc::pid_t;
+    let wait_arg = if cfg!(feature = "no_float") { "5" } else { "5.0" };
+    let outcome = engine.eval_with_scope::<Dynamic>(&mut scope, &format!("child.wait({wait_arg})")).expect("bounded public Child wait");
+    if outcome.is_unit() {
+        let cleanup = engine.eval_with_scope::<Dynamic>(&mut scope, &format!("child.kill(); child.wait({wait_arg})"));
+        let record = std::fs::read_to_string(&record_path).ok();
+        panic!("Child {pid} did not finish within five seconds; bounded kill/wait result={cleanup:?}; child record={record:?}");
+    }
+    let result = outcome.try_cast::<Map>().expect("terminal Child result map");
+    let record_text = std::fs::read_to_string(&record_path).expect("child-written PID record");
+    let recorded_pid: libc::pid_t = record_text.trim().strip_prefix("child-pid=").expect("child PID prefix").parse().expect("child PID");
+    assert_eq!(pid, recorded_pid, "public Child PID must match the real child");
+    assert!(result["success"].as_bool().expect("child success"));
+    assert_eq!(result["code"].as_int().expect("child exit code"), 0);
+    assert_eq!(unsafe { libc::kill(pid, 0) }, -1, "Child {pid} is still present after wait");
+    assert_eq!(std::io::Error::last_os_error().raw_os_error(), Some(libc::ESRCH));
+    eprintln!("child_type_name kind={kind} pid={pid} recorded_pid={recorded_pid} reaped=true");
+    assert_eq!(kind, "Child", "public type_of(Child)");
+}
