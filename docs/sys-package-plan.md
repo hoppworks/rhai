@@ -885,6 +885,16 @@ Standards/Spec follow-up review found no remaining issue. This is one Darwin
 Package B/C/F row; other profiles, Windows,
 Ticket 03 and release acceptance remain open.
 
+Native Darwin arm64/kernel 27.2.0, Rust/Cargo 1.77.2 additionally accepts
+the same public `spawn` pending-stdin BrokenPipe selector under
+`testing-environ,sys,sync,unchecked`; see
+`.scratch/all-tickets/darwin-stdin-sync-unchecked-20261130/proof.md`.
+The current test body is byte-identical to the accepted unchecked body. In
+one private scope, the wrong final sentinel assertion failed 101 after live
+fd-0 absence, typed error, cached result and cleanup observations; restored
+GREEN passed 1/1 and the combined review passed. Cached errors are compared
+as rendered text. This closes only the named Darwin feature row.
+
 The native Windows Rust/Cargo 1.77.2 MSVC toolchain prerequisite is accepted
 under `../.scratch/all-tickets/windows-rhai-native-20261028/msrv-bootstrap-20261028/proof.md`.
 The bounded native Job verified both exact versions, original COM1 files and

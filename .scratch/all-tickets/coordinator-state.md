@@ -3,13 +3,13 @@
 ## Decision and next action — 2026-11-30
 
 - Continue the authorized all-tickets implementation. The next adjacent native
-  Darwin gap is the pending-stdin BrokenPipe process row under
-  `testing-environ,sys,sync,unchecked`: check the existing proof/source binding
-  first, then run a targeted public-Engine RED/GREEN only if still uncovered.
-  Keep the owned build scope and original readback evidence; do not repeat
-  accepted rows only because the session or plan changed.
+  Linux gap is the pending-stdin BrokenPipe process row under
+  `testing-environ,sys,sync,unchecked`: check existing proof/source binding and
+  Workhorse capacity first, then run a targeted public-Engine RED/GREEN only
+  if still uncovered. Retain original readback evidence and exact cleanup;
+  do not repeat accepted rows merely because the session or plan changed.
 - The fork `https://github.com/hoppworks/rhai.git` has only remote `main`.
-  Its latest readback was `ebff5c3ae945fd5d14de58c111ae1032ace1e29c`
+  Its latest readback was `0490487c50222ac5a67a5e64318ef3f9067ffbe0`
   before the current evidence-only change. Commit and push atomically to that
   fork only, with author/committer exactly lowercase `hoppworks
   <daniel@hoppworks.de>`; never write to the public original or touch the dirty
@@ -35,6 +35,10 @@
   `linux-spawn-stdin-unchecked-20261113/proof.md`. The earlier Linux X21
   zero-cap nine-profile evidence and reviews remain applicable at their exact
   source, lock, toolchain and host bindings.
+- Native Darwin 1.77.2 pending-stdin BrokenPipe accepts base, `unchecked` and
+  `sync,unchecked` named rows with real live fd-0 readback, typed error,
+  bounded cleanup and combined review; see `darwin-stdin-unchecked-20261130/`
+  and `darwin-stdin-sync-unchecked-20261130/`.
 - Package A's committed-cause slice and Package E's API metadata/docs slice
   are marked accepted in `docs/sys-package-plan.md`. Packages B/C/D/F and
   whole X21, Ticket 03 and A–F/release closure remain open. Other accepted
