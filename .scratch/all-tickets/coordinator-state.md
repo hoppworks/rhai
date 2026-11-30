@@ -85,7 +85,7 @@
   Own builds use unique absolute `TMPDIR` under `~/.local/share/agent-builds/rhai/`
   for `tools/run_scoped.py`, with `CARGO_HOME`/target under `AGENT_RUNTIME_DIR`.
   Export/checksum proof, then exact cleanup; preserve foreign resources.
-- Windows current-lock cross-target compiler preflight passes 11/11 profiles
+- Windows current-lock cross-check passes 11/11 library and 3/3 test profiles
   (`windows-cross-current-20261130/`); native guest behavior remains open.
 - Own Workhorse VM `rhai-codex-20261130-7fdd1744` runs with disk/NVRAM at
   `/var/lib/libvirt/images/rhai-codex-20261130-7fdd1744/`; owner scope is

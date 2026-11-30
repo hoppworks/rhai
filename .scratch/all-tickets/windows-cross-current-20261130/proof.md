@@ -73,6 +73,43 @@ it was checked after export. A separate read-only filesystem check found the
 exact private runtime and owned session path absent after the scoped run. No
 native Windows guest, foreign VM, or existing build was modified.
 
+## Current Windows integration-test target addendum
+
+At the same fork-main source and optional lock, a later owned Darwin scope ran
+`cargo +1.77.2 check --locked --target x86_64-pc-windows-msvc --tests` for
+three exact profiles: `testing-environ,sys,net`,
+`testing-environ,sys,net,no_index,sync,metadata,unchecked,no_float`, and
+`testing-environ,net,no_object`. Each Cargo status is 0, with a completed
+target check and no compiler error. `--tests` checks the test targets enabled
+by each profile, including their Windows-gated source, but executes no test.
+It does not prove a Windows process, file, socket or guest readback.
+
+The source archive and current Unix overlay above were reused. The only test
+files changed since the archive commit were overlaid from fork main:
+`tests/sys_process.rs` SHA-256
+`bdce4d6526dfcade2d762b2cf456e40db8e8c0f91fdb3fcd2a4e5314c90cc8b5`,
+`tests/sys_process_darwin_zombie.rs`
+`c06c6cd3003f0c076f1418eb0905b41277d4a016482480472ce6a5e104254c72`,
+and `tests/sys_process_natural_echild.rs`
+`66e1027d0967e6529112f22c93b815587684b5d78c10fc55338235ad0e086f2a`.
+These three files are Unix/macOS gated; the Windows-specific test files and
+`tests/sys_support/mod.rs` match the source archive. The current lock and
+Rust/Cargo 1.77.2 pins are unchanged. `commands.log` records the extracted
+source CWD and exact three feature strings; `inputs.sha256` records all
+overlays, Cargo inputs and the shared test helper.
+
+Original test-target logs, statuses, script, source overlays and
+`cleanup-readback.txt` are at
+`/Users/hoppworks/projects/rhai-dev-infra/verification-20261130-windows-test-cross-current/`.
+The separate 22-file SHA-256 manifest is
+`130ca5de9262cc6bb4144dc8293001bae2f3e87a13cdd47726152a1bd25f363a`.
+It validates after export. The exact runtime and session directories are
+absent. As in the earlier library preflight, the original outer runner status
+was not exported separately; this addendum relies on the three original Cargo
+status files and logs. Independent combined review of this addendum returned
+Standards **PASS** / Spec **PASS**; see
+[combined-review.md](combined-review.md). The reviewer made no edits or builds.
+
 ## Review and next dependency
 
 The [single combined review and focused recheck](combined-review.md) first
@@ -81,8 +118,8 @@ the eleven compiler checks were supported, but the prior proof and plan
 overclaimed an exported outer runner status. This proof now states the missing
 receipt and uses the original Cargo statuses. Focused recheck returned
 Standards **PASS** / Spec **PASS** without another build or edit by the reviewer.
-The next native Windows
-release step still needs a usable owned RhaiTest guest session, then current
+The next native Windows release step still needs a usable owned RhaiTest guest
+session, then current
 source/lock runtime checks with actual Windows Engine, filesystem, TCP and
 process effects plus independent guest/host readback. The password-expiry
 access issue is unresolved; this compiler preflight does not close it.

@@ -16,3 +16,15 @@ compiler statuses/logs and manifest without editing files or running builds.
 This accepts only the compiler preflight for the named source, optional lock,
 target, toolchain and feature profiles. It does not accept Windows guest
 execution, Engine/OS behavior, or release closure.
+
+## Integration-test target addendum
+
+The same reviewer separately checked the three current-lock Windows MSVC
+`cargo check --tests` profiles from the 22-file original export. **Standards
+PASS / Spec PASS.** The curated archive plus current Unix source and three
+Unix/macOS-gated test overlays match the recorded hashes; no Windows test or
+shared helper change was omitted. The commands, Cargo status-0 files,
+installed target, Rust/Cargo 1.77.2, optional lock and exact runtime/session
+absence receipt validate. This compiles the enabled test targets without
+executing any native Windows test. The earlier eleven-profile library review
+is unchanged. The reviewer made no edits, builds or test runs.

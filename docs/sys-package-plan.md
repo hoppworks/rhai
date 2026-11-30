@@ -3350,6 +3350,16 @@ current lock. This cross-target check does not
 run a Windows guest or close any Engine/OS behavior, Windows runtime matrix
 or release gate.
 
+A same-source, same-lock follow-up also ran `cargo +1.77.2 check --locked
+--target x86_64-pc-windows-msvc --tests --features <profile>` for default `sys+net`, the combined
+`no_index,sync,metadata,unchecked,no_float` profile, and `net,no_object`.
+All three exact Cargo statuses are 0. The changed Unix-only test files were
+overlaid; Windows test sources match the curated archive. The separate
+22-file original manifest and exact scope-absence readback are linked from
+the same proof. The independent combined Standards/Spec review **passed**.
+This compiles enabled
+test targets but does not execute them or replace native guest acceptance.
+
 ### Current native POSIX package-alone runtime profiles (2026-11-30)
 
 The current source and optional lock also pass real public-Engine
