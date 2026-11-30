@@ -96,5 +96,5 @@
   `/root/.local/share/agent-builds/rhai/rhai-windows-fresh-20261130-7fdd1744/`.
   Retire by 2026-12-01T12:00+01. Login needs password change; originals off,
   CWD candidate foreign. Preserve both original VMs and all foreign work.
-- macOS F19 remains open: APFS `EILSEQ`, own HFS+ `%FF` listing; probe/export preserved, exact image removed.
+- Linux F19 (2) and POSIX F22 (8) current rows PASS (`posix-f19-f22-current-reuse-20261130/`); macOS F19 still APFS `EILSEQ`/HFS+ `%FF`, own probe retired.
 - Prior attempts/causes/proofs/limits: `.scratch/all-tickets/`, `docs/sys-package-plan.md`, `git show ebff5c3:.scratch/all-tickets/coordinator-state.md`; no budget/approval reset.
