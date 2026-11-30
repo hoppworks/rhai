@@ -54,10 +54,10 @@
   base+three profiles with RED101/review/cleanup; see `posix-e4-raw-env-20261130/proof.md`.
 - POSIX P11/X7 cwd base/sync+unchecked PASS (`posix-p11-x7-cwd-20261130/`; first BLOCK retained);
   P14/F23 current f32+metadata/serde add eight RED/GREEN rows (`posix-p14-f23-current-20261130/`).
-- POSIX X1/X3/X12/X15 capture accepts Darwin/Linux1.77.2 base/sync+unchecked,
-  four REDs/host, distinct raw/text child records and combined review; see `posix-process-capture-20261130/`.
-- POSIX X14/X16/X17 I/O accepts Darwin/Linux1.77.2 base/sync+unchecked,
-  three REDs/host, three GREENs/profile and combined PASS; see `posix-process-io-20261130/`.
+- POSIX X1/X3/X12/X15 capture and X14/X16/X17 I/O accept Darwin/Linux1.77.2 base/sync+unchecked
+  with RED/GREEN/readback/review; see `posix-process-capture-20261130/`, `posix-process-io-20261130/`.
+- Current Darwin/Workhorse f32+metadata/serde full process targets accept 48 named rows after focused controls;
+  first review 36 PASS/12 BLOCK, then all PASS; see `posix-current-process-delta-20261130/`.
 - POSIX X18 accepts 14 recorded-source 1.77.2 Darwin/Linux rows by old RED plus native GREEN/reaping reuse; see `posix-x18-reuse-20261130/`.
 - POSIX X19/X20 accepts Darwin/Linux1.77.2 base/sync+unchecked with RED/GREEN,
   child ESRCH and bounded X19 watchdog; see `posix-process-deadline-20261130/` (first review BLOCK retained).

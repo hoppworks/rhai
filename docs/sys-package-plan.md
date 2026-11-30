@@ -2806,6 +2806,31 @@ The earlier broad-suite logs predate these two assertions and were not
 used for their acceptance. Full P14/F23, Ticket 02, Windows and release
 remain open.
 
+### Current native POSIX process-target delta (2026-11-30)
+
+The earlier large `f32_float` and `metadata,serde` suites predated changes
+to `tests/sys_process.rs`, so they could not certify the strengthened
+process assertions. A current-source full `sys_process` target now passes
+on native Darwin arm64 and Workhorse Linux x86_64 at Rust/Cargo 1.77.2
+under both profiles: Darwin 58/0/2 and 57/0/2, Linux 66/0/3 and 65/0/3
+(passed/failed/ignored). Twelve selected public-process selectors ran
+in every suite, covering kill/cache, capture, argv/environment, no-start,
+stdin/I/O, exact stream caps, deadline and opened-root cwd.
+
+The independent combined review initially accepted 36 of 48 exact
+selector/host/profile cells. It blocked four Linux selectors for lack of
+native Linux wrong-expectation controls and the new 256-KiB exact-cap
+selector on both hosts for lack of its own assertion control. A focused
+native follow-up ran eight Linux RED101 controls, plus a private
+post-child-readback exact-cap RED101 and restored targeted GREEN0 on
+both hosts. The source archive, optional lock, statuses, exact input
+restoration and cleanup bind the phases. The focused read-only review
+accepted the remaining twelve cells: **48 PASS / 0 BLOCK**. The original
+BLOCK decision and later correction remain separate at
+`../.scratch/all-tickets/posix-current-process-delta-20261130/proof.md`.
+No product source changed, and the four broad GREENs were not repeated.
+Whole Ticket 03, B/C/F, Windows and release remain open.
+
 ## Appendix A: precedents, condensed
 
 What each reference contributed to sections 3 and 4. Nothing was copied; each row was
