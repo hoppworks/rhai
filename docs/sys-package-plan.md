@@ -2383,6 +2383,15 @@ its `NotUtf8` assertion did not run. Thus macOS F19, native Windows and
 other feature/toolchain and broader ticket/release rows remain open. The
 earlier Linux F19/F22 proof keeps its original source/lock scope.
 
+An additional owned 64 MiB writable HFS+ image preflight on native macOS
+created a byte name containing `0xFF`, but the host's directory listing
+returned the printable `%FF` spelling. It therefore did not provide an
+invalid-UTF-8 `read_dir` entry and cannot close F19. The image was detached
+and removed after exporting the raw create/list/readback and exact cleanup
+records to
+`/Users/hoppworks/projects/rhai-dev-infra/verification-20261130-f19-hfs-probe/`.
+This is a filesystem-fixture limitation, not a product `NotUtf8` result.
+
 ### Native POSIX E4 result (2026-11-30)
 
 At clean fork-main base `d34858c2c84a65cb7950cb9f3719d58c4cd77ad8`,
@@ -2399,6 +2408,23 @@ three missing profiles, each with runner 0. The
 record original hashes, exact cleanup and limits. The README documents the
 existing non-UTF-8 behavior. This accepts those four POSIX profile rows only;
 the remaining Ticket 02, native Windows, macOS F19 and release gates stay open.
+
+### Native POSIX sync/unchecked integration (2026-11-30)
+
+Current fork-main `fa4248cd116b9470dde067c5f7e1e70adf38a652` has native
+Darwin/Linux Rust 1.77.2 proof for `testing-environ,sys,net,sync,unchecked`
+and `testing-environ,sys,net,no_index,sync,metadata,unchecked`. Each host and
+profile produced a deliberate Cargo 101 at the fresh host-file readback,
+followed by Cargo 0 for all ten affected integration targets. Restored
+top-level results were Darwin 164/0/2 and 105/0/0, Linux 171/0/3 and
+103/0/0. The combined GREEN uses a real Rhai Engine, host file and independent
+TCP peer; the E4 child also passed. The initial source-inventory typo stopped
+both first runners before Cargo, with no product assertion; the corrected
+scoped runners returned 0 and cleaned their exact private resources. The
+[bound proof, combined review and focused wording recheck](../.scratch/all-tickets/posix-current-sync-unchecked-20261130/proof.md)
+preserve the originals and limits. `no_index` excludes many tests, and macOS
+F19 still skips on APFS. These four profile rows do not close native Windows,
+other feature/MSRV paths, Ticket 02/03, A–F or release.
 
 ## Appendix A: precedents, condensed
 

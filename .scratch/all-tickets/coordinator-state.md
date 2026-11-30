@@ -2,9 +2,8 @@
 
 ## Decision and next action — 2026-11-30
 
-- Continue all tickets. Reviewed: current POSIX default, no_index/sync/metadata,
-  unchecked, numeric, metadata/serde, sync, X21/X30, Darwin F22, POSIX E4.
-  Next inspect Linux P14/F23 gaps; defer Windows while foreign heavy work runs.
+- Continue all tickets. Reviewed current POSIX profiles, X21/X30, Darwin F22
+  and E4; next bind Linux X21 sync+unchecked cause control. Windows awaits login.
 - Fork `https://github.com/hoppworks/rhai.git` has only remote `main`; verify
   HEAD before atomic push. Use lowercase `hoppworks <daniel@hoppworks.de>`;
   never write upstream or touch dirty project-main/foreign worktrees.
@@ -60,13 +59,14 @@
 - Current `metadata,serde` Darwin/Linux passes 192/0/2 and 199/0/3;
   `sync` passes 169/0/2 and 176/0/3, with three REDs per host, exact cleanup,
   33-file manifests and combined review; see `posix-current-metadata-sync-20261130/`.
+  Current combined sync+unchecked passes 164/171; no_index/sync/metadata/unchecked
+  passes 105/103 with four REDs and review; see `posix-current-sync-unchecked-20261130/`.
 - POSIX E4 raw OS bytes, `env_var` unit and `env_vars` omission pass Darwin/Linux
   base+three profiles with RED101, review and cleanup; see `posix-e4-raw-env-20261130/proof.md`.
-- Native Darwin and LLLM Linux/Rust 1.77.2 X30 accept 200 public `run` calls
-  with FD endpoint counts stable under base, `unchecked` and six sync/no_float
-  interactions. Two `posix-x30-*-20261130/proof.md` records bind wrong-count
-  REDs, GREENs, independent FD censuses, reviews and exact cleanup. They do
-  not claim individual child reaping or Windows handles.
+- Darwin/Linux 1.77.2 X30 accept 200 public `run` calls with stable FD counts
+  under base, unchecked and six sync/no_float interactions; two
+  `posix-x30-*-20261130/proof.md` bind RED/GREEN, census, review and cleanup,
+  without claiming individual reaping or Windows handles.
 - Native Darwin 1.77.2 pending-stdin BrokenPipe accepts base, `sync`,
   `unchecked` and `sync,unchecked` named rows with real live fd-0 readback, typed error,
   bounded cleanup and combined review; see `darwin-stdin-unchecked-20261130/`
@@ -84,17 +84,17 @@
   independent file/peer/child readback; bind source, lock, features, toolchain
   and environment. For expected RED, require Cargo status plus the intended
   assertion and test result, even when `--nocapture` splits output lines.
-- Inspect actual CPU/RAM/disk and foreign work before heavy launches; there is
-  no inherited machine-wide run slot. New owned builds use a unique session
-  under `~/.local/share/agent-builds/rhai/` as absolute `TMPDIR` for
-  `tools/run_scoped.py`, with private `CARGO_HOME`/target under
-  `AGENT_RUNTIME_DIR`. Export and checksum evidence before exact own cleanup.
-  Preserve foreign sessions and builds.
-- Workhorse Windows quality and CWD guests were shut off at last readback.
-  The CWD candidate is in foreign work; the earlier RhaiTest login had an
-  expired-password gate. Continue independent tickets; preserve foreign VMs.
-- Prior consumed attempts, root causes, accepted evidence and human limits
-  remain in `.scratch/all-tickets/`, `docs/sys-package-plan.md`, and the
-  historical state at commit `ebff5c3` (`git show
-  ebff5c3:.scratch/all-tickets/coordinator-state.md`). No budget or approval
-  resets are inferred from this compact state.
+- Inspect CPU/RAM/disk and foreign work before heavy runs; no fixed slot.
+  Own builds use unique absolute `TMPDIR` under `~/.local/share/agent-builds/rhai/`
+  for `tools/run_scoped.py`, with `CARGO_HOME`/target under `AGENT_RUNTIME_DIR`.
+  Export/checksum proof, then exact cleanup; preserve foreign resources.
+- Own Workhorse VM `rhai-codex-20261130-7fdd1744` runs with disk/NVRAM at
+  `/var/lib/libvirt/images/rhai-codex-20261130-7fdd1744/`; owner scope is
+  `/root/.local/share/agent-builds/rhai/rhai-windows-fresh-20261130-7fdd1744/`.
+  Retire by 2026-12-01T12:00+01. Login needs password change; originals off,
+  CWD candidate foreign. Preserve both original VMs and all foreign work.
+- macOS F19 remains open: APFS gave `EILSEQ`; own writable HFS+ returned a
+  percent-escaped `%FF` listing. Probe/export preserved; exact image removed.
+- Prior attempts, causes, proofs and limits stay in `.scratch/all-tickets/`,
+  `docs/sys-package-plan.md` and `git show ebff5c3:.scratch/all-tickets/coordinator-state.md`;
+  this state resets neither budgets nor approvals.
