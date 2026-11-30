@@ -1824,6 +1824,23 @@ Linux passed the same controls and 11-target suite (167/0/3 ignored) in one
 scope. Independent combined review returned PASS for the named paths.
 Other f32 values, Windows, other combinations and full release remain open.
 
+At clean fork-main `5fbc738f1110a68216c6634aab67fea719f6dcd1`, native
+Darwin arm64 and LLLM Linux x86_64/Rust-Cargo 1.77.2 now also accept the
+current-source `testing-environ,sys,net,f32_float` and
+`testing-environ,sys,net,only_i32,no_float` combined profile slices with the
+pinned optional lock. Each host's `f32_float` run had intended host-file,
+TCP-timeout and process-output assertion REDs; `only_i32,no_float` had an
+intended host-file RED. Restored ten-target suites passed 166/0/2 and
+142/0/2 on Darwin, and 173/0/3 and 141/0/2 on Linux. The saved
+1,800-second launches, 35 original hashes per host, exact scope cleanup and
+applicable public Engine/OS readbacks passed one combined independent
+Standards/Spec review. See
+`.scratch/all-tickets/posix-current-numeric-20261130/proof.md`. Prior X21
+numeric overlap proof supplies matching-source process cap/deadline sensitivity
+for `only_i32,no_float`; it does not establish every integer boundary.
+Historical profile evidence retains its own source/lock binding. Windows,
+omitted paths, Ticket 03, A–F and release acceptance remain open.
+
 A native Windows guest inventory on 2026-10-28 ran `rustup toolchain list` in
 the existing `RhaiTest` session and showed only the default MSVC1.93.0
 toolchain; the screenshot and exact host-stage cleanup are recorded in

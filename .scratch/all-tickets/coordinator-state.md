@@ -3,11 +3,10 @@
 ## Decision and next action — 2026-11-30
 
 - Continue authorized all-tickets implementation. Current POSIX default,
-  `no_index+sync+metadata` and `unchecked` integration, X21 numeric overlap
-  and X30 FD profiles have reviewed slices. Next check current-source numeric
-  integration needs against accepted source/lock bindings before new runs.
+  `no_index+sync+metadata`, `unchecked`, numeric, X21 overlap and X30 FD
+  profiles have reviewed slices. Next inspect remaining metadata/serde inputs
+  and Windows guest readiness without repeating accepted rows.
 - The fork `https://github.com/hoppworks/rhai.git` has only remote `main`.
-  Its source HEAD before this `unchecked` proof was `6c2ee5655`.
   Verify remote HEAD before each atomic commit/push to that
   fork only, with author/committer exactly lowercase `hoppworks
   <daniel@hoppworks.de>`; never write to the public original or touch the dirty
@@ -57,6 +56,10 @@
 - Current Darwin/Linux `no_index+sync+metadata` accepts three REDs and
   110/0/0 versus 108/0/0 suites; `unchecked` accepts five REDs and 159/0/2
   versus 166/0/3. Two `posix-current-*-20261130/` proofs bind lock and review.
+- Current numeric integration at source `5fbc738f1` accepts four REDs per
+  host and ten-target suites: `f32_float` Darwin 166/0/2, Linux 173/0/3;
+  `only_i32,no_float` Darwin 142/0/2, Linux 141/0/2. The
+  `posix-current-numeric-20261130/` proof binds original hashes and review.
 - Native Darwin and LLLM Linux/Rust 1.77.2 X30 accept 200 public `run` calls
   with FD endpoint counts stable under base, `unchecked` and six sync/no_float
   interactions. The two `posix-x30-*-20261130/proof.md` records bind
@@ -90,9 +93,6 @@
   The separate CWD candidate is in foreign work; the earlier RhaiTest login
   had an expired-password gate. User directed independent tickets while the
   native guest is unavailable. Do not touch a shared VM or foreign session.
-- The Linux `sync,unchecked` process row and four live fd-0 rows are accepted
-  on LLLM. The prior Workhorse Tauron build observation is historical;
-  inspect current capacity before any new heavy run on either machine.
 - Prior consumed attempts, root causes, accepted evidence and human limits
   remain in `.scratch/all-tickets/`, `docs/sys-package-plan.md`, and the
   historical state at commit `ebff5c3` (`git show
