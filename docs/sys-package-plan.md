@@ -2655,6 +2655,25 @@ different runtime hash and is excluded. No new build was performed;
 Windows, `no_index`, other profiles/toolchains, full Ticket 03, Package C
 and A–F/release remain open.
 
+### Native POSIX X31 combined `sync` wait entry (2026-11-30)
+
+Four additional native Darwin/Workhorse Linux Rust/Cargo 1.77.2 rows now
+accept the exact public-Engine X31 wait-entry contract under
+`testing-environ,sys,sync,unchecked` and the same profile with `no_float`.
+Each has a reversed wait-entry assertion RED 101 after nonterminal child
+readback and exact cleanup, then restored GREEN 0 with actual Condvar
+entry, public cancellation/wakeup and child ESRCH. The first Darwin
+runner stopped after a valid RED because its shell case label was
+overwritten; the corrected runner reused that RED and ran only the
+missing GREEN plus the other profile. Workhorse ran both pairs in one
+scope while foreign LLLM Cargo work was left alone. [The X31
+proof](../.scratch/all-tickets/posix-x31-sync-combined-20261130/proof.md)
+binds original logs, source/lock/features, combined PASS and exact
+cleanup. Bounded completion does not prove one particular notification
+caused wakeup. Earlier accepted base X31 rows retain their scope;
+other profiles, Windows, `no_index`, Ticket 03, Package C and
+A–F/release remain open.
+
 ## Appendix A: precedents, condensed
 
 What each reference contributed to sections 3 and 4. Nothing was copied; each row was
