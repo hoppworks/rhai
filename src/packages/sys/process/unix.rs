@@ -5322,7 +5322,7 @@ mod tests {
     }
 
     #[cfg(not(feature = "no_float"))]
-    fn run_inner_wait_failure_case(cause_mode: &str) {
+    fn run_inner_wait_failure_case(cause_mode: &str, managed: bool) {
         let output_first = match cause_mode {
             "timeout" => false,
             "output" => true,
@@ -5331,36 +5331,81 @@ mod tests {
         let record = PathBuf::from(std::env::var_os("RHAI_TEST_OWNER_RECORD").unwrap());
         let returned = PathBuf::from(std::env::var_os("RHAI_TEST_OWNER_RETURNED").unwrap());
         let release = PathBuf::from(std::env::var_os("RHAI_TEST_OWNER_RELEASE").unwrap());
+        let ack = PathBuf::from(std::env::var_os("RHAI_TEST_OWNER_ACK").unwrap());
+        let skip_ack = managed
+            && std::env::var("RHAI_TEST_OWNER_SKIP_ACK").ok().as_deref() == Some("1");
         let (retired, service_gate) = fail_cleanup_wait_for_next_execution();
+        struct ReleaseServiceGate(Arc<AtomicBool>);
+        impl Drop for ReleaseServiceGate {
+            fn drop(&mut self) {
+                self.0.store(true, Ordering::Release);
+            }
+        }
+        let _release_service_gate = ReleaseServiceGate(Arc::clone(&service_gate));
         let mut engine = Engine::new();
-        let package = SysPackage::new(
-            SysConfig::default()
-                .programs(ProgramPolicy::Any)
-                .max_output(1024),
-        )
-        .unwrap();
+        let mut config = SysConfig::default()
+            .programs(ProgramPolicy::Any)
+            .max_output(1024);
+        if managed {
+            config = config.process_scope(ProcessScope::Managed);
+        }
+        let package = SysPackage::new(config).unwrap();
         package.register_into_engine(&mut engine);
 
+        let identity_observer = managed.then(|| {
+            let record = record.clone();
+            let ack = ack.clone();
+            thread::spawn(move || {
+                let deadline = Instant::now() + Duration::from_secs(2);
+                let pid = loop {
+                    if let Ok(pid) = record_pid(&record) {
+                        break pid;
+                    }
+                    assert!(Instant::now() < deadline, "managed child readiness record missing");
+                    thread::sleep(Duration::from_millis(2));
+                };
+                // SAFETY: this is a read-only query of the exact child PID from its own record.
+                let group = unsafe { libc::getpgid(pid) };
+                assert_eq!(group, pid, "managed child did not lead its own process group");
+                // SAFETY: this is a read-only query of the test host's group.
+                assert_ne!(group, unsafe { libc::getpgrp() }, "managed group selected the host group");
+                if !skip_ack {
+                    let temporary = ack.with_extension("tmp");
+                    fs::write(&temporary, b"native child identity validated\n").unwrap();
+                    fs::rename(&temporary, &ack).unwrap();
+                }
+                (pid, group)
+            })
+        });
         let output = if output_first {
             "i=0; while [ \"$i\" -lt 1025 ]; do printf x; i=$((i + 1)); done; "
         } else {
             ""
         };
+        let before_output = if managed {
+            "ack_wait=0; while [ ! -f \"$RHAI_TEST_OWNER_ACK\" ]; do ack_wait=$((ack_wait + 1)); [ \"$ack_wait\" -lt 50 ] || exit 92; sleep 0.01; done; "
+        } else {
+            ""
+        };
         let shell = format!(
-            "tmp=\"$RHAI_TEST_OWNER_RECORD.tmp\"; printf 'child-pid=%s child-ready=1\\n' \"$$\" > \"$tmp\"; mv \"$tmp\" \"$RHAI_TEST_OWNER_RECORD\"; {output}IFS= read -r value < \"$RHAI_TEST_OWNER_RELEASE\""
+            "tmp=\"$RHAI_TEST_OWNER_RECORD.tmp\"; printf 'child-pid=%s child-ready=1\\n' \"$$\" > \"$tmp\"; mv \"$tmp\" \"$RHAI_TEST_OWNER_RECORD\"; {before_output}{output}IFS= read -r value < \"$RHAI_TEST_OWNER_RELEASE\""
         );
-        let timeout = if output_first { "2.0" } else { "0.1" };
+        let timeout = if managed { "3.0" } else if output_first { "2.0" } else { "0.1" };
         let script = format!(
-            "run(\"/bin/sh\", #{{ stdin: {}, timeout: {timeout}, max_output: 1024, env: #{{ \"RHAI_TEST_OWNER_RECORD\": {}, \"RHAI_TEST_OWNER_RELEASE\": {} }} }})",
+            "run(\"/bin/sh\", #{{ stdin: {}, timeout: {timeout}, max_output: 1024, env: #{{ \"RHAI_TEST_OWNER_RECORD\": {}, \"RHAI_TEST_OWNER_RELEASE\": {}, \"RHAI_TEST_OWNER_ACK\": {} }} }})",
             quote_rhai(&shell),
             quote_rhai(record.to_str().unwrap()),
             quote_rhai(release.to_str().unwrap()),
+            quote_rhai(ack.to_str().unwrap()),
         );
         let started = Instant::now();
         let result = engine.eval::<crate::Map>(&script);
+        let observed_group = identity_observer.map(|observer| {
+            observer.join().expect("native managed identity observer completed")
+        });
         assert!(
-            started.elapsed() < Duration::from_secs(2),
-            "public run blocked after a non-consuming wait failure"
+            started.elapsed() < Duration::from_secs(if skip_ack { 3 } else { 2 }),
+            "public run blocked after a non-consuming wait failure or missing identity ACK"
         );
         let marker_tmp = returned.with_extension("tmp");
         fs::write(&marker_tmp, b"public-returned\n").unwrap();
@@ -5376,6 +5421,27 @@ mod tests {
             );
             thread::sleep(Duration::from_millis(5));
         };
+        if let Some((observed_pid, group)) = observed_group {
+            assert_eq!(child_pid, observed_pid, "post-return record changed child identity");
+            println!("retained-owner-wait managed=true child_pid={child_pid} pgid={group} native_identity_before_trigger=true");
+        }
+        if skip_ack {
+            let (_, group) = observed_group.expect("managed fallback has a native group");
+            assert_pid_reaped(child_pid);
+            // SAFETY: signal zero only queries the child-led group observed before its exit.
+            assert_eq!(unsafe { libc::kill(-group, 0) }, -1);
+            assert_eq!(io::Error::last_os_error().raw_os_error(), Some(libc::ESRCH));
+            let map = result.expect("missing identity ACK must exit before the public deadline");
+            assert_eq!(map_int(&map, "code"), 92, "bounded missing-ACK exit code");
+            assert!(!map_bool(&map, "timed_out"), "missing ACK must not consume the public deadline");
+            println!("managed-ack-fallback child_pid={child_pid} group={group} code=92 timed_out=false reap=ESRCH");
+            if std::env::var_os("RHAI_MANAGED_ACK_WRONG_EXPECTATION").is_some() {
+                assert_eq!(map_int(&map, "code"), 93, "deliberately wrong bounded ACK-fallback expectation");
+            }
+            drop(engine);
+            drop(package);
+            return;
+        }
         let error = result.expect_err("primary cause must return an incomplete-cleanup error");
         let sys_error = match error.as_ref() {
             EvalAltResult::ErrorRuntime(value, _) => value.clone().try_cast::<SysError>().unwrap(),
@@ -5431,6 +5497,12 @@ mod tests {
             "service did not reap and retire the child"
         );
         assert_pid_reaped(child_pid);
+        if let Some((_, group)) = observed_group {
+            // SAFETY: signal zero only queries the exact child-led group observed before output.
+            assert_eq!(unsafe { libc::kill(-group, 0) }, -1);
+            assert_eq!(io::Error::last_os_error().raw_os_error(), Some(libc::ESRCH));
+            println!("retained-owner-wait managed=true group={group} reap=ESRCH");
+        }
         match &sys_error {
             SysError::Process { cause, report } => {
                 assert_eq!(
@@ -5626,11 +5698,11 @@ mod tests {
     }
 
     #[cfg(not(feature = "no_float"))]
-    fn wait_failure_contract(cause_mode: &str, test_name: &str) {
+    fn wait_failure_contract(cause_mode: &str, test_name: &str, managed: bool, skip_ack: bool) {
         const CHILD_ROLE: &str = "RHAI_TEST_OWNER_WAIT_CHILD_ROLE";
 
         if std::env::var_os(CHILD_ROLE).is_some() {
-            run_inner_wait_failure_case(cause_mode);
+            run_inner_wait_failure_case(cause_mode, managed);
             return;
         }
 
@@ -5639,12 +5711,15 @@ mod tests {
         let returned = fixture.0.join("public-returned");
         let release = fixture.0.join("release.fifo");
         create_fifo(&release);
+        let ack = fixture.0.join("identity-ack");
         let nested = Command::new(std::env::current_exe().unwrap())
             .args(["--exact", test_name, "--nocapture"])
             .env(CHILD_ROLE, "inner")
             .env("RHAI_TEST_OWNER_RECORD", &record)
             .env("RHAI_TEST_OWNER_RETURNED", &returned)
             .env("RHAI_TEST_OWNER_RELEASE", &release)
+            .env("RHAI_TEST_OWNER_ACK", &ack)
+            .env("RHAI_TEST_OWNER_SKIP_ACK", if skip_ack { "1" } else { "0" })
             .stdout(Stdio::inherit())
             .stderr(Stdio::inherit())
             .spawn()
@@ -5685,6 +5760,11 @@ mod tests {
                 record.display()
             );
             wait_for_pid_reaped(pid);
+            if managed {
+                // SAFETY: signal zero only queries the exact child-led group recorded by the observer.
+                assert_eq!(unsafe { libc::kill(-pid, 0) }, -1);
+                assert_eq!(io::Error::last_os_error().raw_os_error(), Some(libc::ESRCH));
+            }
             println!("retained-owner-wait mode={cause_mode} child_pid={pid} reap=ESRCH");
         }
         assert!(
@@ -5703,6 +5783,8 @@ mod tests {
         wait_failure_contract(
             "timeout",
             "packages::sys::process::unix::tests::non_consuming_cleanup_wait_failure_publishes_frozen_snapshot",
+            false,
+            false,
         );
     }
 
@@ -5712,6 +5794,30 @@ mod tests {
         wait_failure_contract(
             "output",
             "packages::sys::process::unix::tests::output_limit_cause_survives_secondary_cleanup_wait_failure",
+            false,
+            false,
+        );
+    }
+
+    #[cfg(not(feature = "no_float"))]
+    #[test]
+    fn managed_output_limit_survives_cleanup_wait_failure_and_closes_group() {
+        wait_failure_contract(
+            "output",
+            "packages::sys::process::unix::tests::managed_output_limit_survives_cleanup_wait_failure_and_closes_group",
+            true,
+            false,
+        );
+    }
+
+    #[cfg(not(feature = "no_float"))]
+    #[test]
+    fn managed_missing_identity_ack_exits_before_deadline_and_reaps_group() {
+        wait_failure_contract(
+            "output",
+            "packages::sys::process::unix::tests::managed_missing_identity_ack_exits_before_deadline_and_reaps_group",
+            true,
+            true,
         );
     }
 

@@ -2,7 +2,7 @@
 
 ## Decision and next action — 2026-11-30
 
-- Next: X34 fault breadth; Windows password pending.
+- Next: X34 descendant faults; Windows password pending.
 - Fork `https://github.com/hoppworks/rhai.git` has only remote `main`; verify HEAD before push.
   Use lowercase `hoppworks <daniel@hoppworks.de>`; never write upstream or touch dirty project-main/foreign worktrees.
 - Infrastructure split `5b8a8bb74` and Agent Skills `d602442`+retirement checked; contributor entry Cargo.
@@ -73,7 +73,7 @@
 - Darwin1.77.2 pending-stdin BrokenPipe accepts base/`sync`/`unchecked`/`sync,unchecked`
   with live fd-0, typed error, cleanup and review; see `darwin-stdin-unchecked-20261130/`,
   `darwin-stdin-sync-unchecked-20261130/`, `darwin-sync-process-pair-20261130/`.
-- First-cause and primary OutputLimit after injected cleanup-wait and kill-refusal faults pass Darwin/Linux base+combined, with RED/GREEN/review/cleanup (`posix-first-cause-20261130/`, `posix-primary-cleanup-fault-20261130/`, `posix-primary-kill-fault-20261130/`). The wait-fault review first BLOCKed command custody, then focused PASS without rerun. E, B Child.wait and 32 fault rows retain proofs (`posix-process-faults-20261130/`). R6/R5 and compiler/package proofs remain source-bound. B/C/D/F, Ticket 03/release, Windows and matrix remain open; production separate.
+- First-cause and Direct primary fault proofs remain accepted (`posix-first-cause-20261130/`, `posix-primary-*-20261130/`). Managed single-leader wait-fault and ACK fail-safe pass Darwin/Linux base+combined: two RED/eight GREEN each, ten PIDs/six groups ESRCH per host, combined review PASS (`posix-managed-wait-fault-20261130/`). E, B Child.wait and 32 fault rows retain proofs (`posix-process-faults-20261130/`). R6/R5/compiler proofs remain source-bound. B/C/D/F, Ticket 03/release, Windows and matrix remain open; production separate.
 
 ## Custody, causes and boundaries
 

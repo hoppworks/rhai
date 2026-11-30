@@ -2992,6 +2992,25 @@ retains scripts, commands, manifests and exact cleanup; combined
 Standards/Spec review PASS. These are named native X34 rows only, not whole X34/Package C,
 Windows, Ticket 03 or release acceptance.
 
+A current-source native Darwin and Workhorse Linux/Rust 1.77.2 public `run`
+test adds X34 Managed single-leader behavior under an injected non-consuming
+cleanup-wait failure. Before the output cap triggers, an independent observer
+confirms the child's separate process group; the error retains primary
+`OutputLimit`, its exact prefix and frozen incomplete report while custody is
+held. After service release, exact child and group `ESRCH` are checked. A
+paired missing-ACK test proves the fixture exits with code 92 before the
+public deadline and closes its exact group. Each host has two post-cleanup
+wrong-expectation RED 101 controls and eight GREEN 0 results across base and
+`sync,unchecked,no_index,metadata,net`, including the two affected DirectChild
+regressions. A separate host readback found ten child PIDs and six child-led
+groups absent per host. The first Darwin archive lacked an include fixture;
+the initial FIFO ACK design then failed independent review, and its first
+file-ACK correction ran too near the deadline. The final bounded design,
+original outcomes, exact cleanup and combined Standards/Spec **PASS** are in
+[the source-bound proof](../.scratch/all-tickets/posix-managed-wait-fault-20261130/proof.md).
+The named fault subset has no descendant, natural kernel-fault or Windows
+claim; whole X34, Package C, Ticket 03 and release remain open.
+
 ### Current native POSIX core Rust 1.66 gates (2026-11-30)
 
 The infrastructure split changed `Cargo.msrv.lock` at `5b8a8bb74`, so the
