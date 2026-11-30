@@ -2498,6 +2498,19 @@ exact cleanup and combined PASS are in [the process no-start proof](../.scratch/
 The earlier Linux baseline remains accepted at its recorded revision.
 Windows, other profiles, Ticket 03 and A–F/release remain open.
 
+### Native Darwin X4–X6/X11 argv and environment contract (2026-11-30)
+
+Native Darwin/Rust 1.77.2 now accepts exact argv bytes for spaces, quotes,
+literal shell metacharacters and a trailing empty argument, plus real-child
+`PATH` removal with an inherited-value control. Public-Engine `run` calls,
+independent host records, child reaping and four separate wrong-expectation
+RED 101 controls precede four restored GREEN results under
+`testing-environ,sys` and `testing-environ,sys,sync,unchecked`.
+[The bound proof](../.scratch/all-tickets/darwin-process-argv-env-20261130/proof.md)
+records source/lock, original logs, exact cleanup and combined PASS. Prior
+Linux acceptance keeps its historical scope. Windows, other profiles,
+Ticket 03 and A–F/release remain open.
+
 ## Appendix A: precedents, condensed
 
 What each reference contributed to sections 3 and 4. Nothing was copied; each row was

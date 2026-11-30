@@ -5005,6 +5005,16 @@ fn run_preserves_argv_boundaries_without_shell_interpolation() {
     assert_child_record(&child_record, 0);
     assert!(!marker.exists(), "shell interpreted an argv value as command text");
     assert_eq!(observed, expected, "child received different argv boundaries or bytes");
+    eprintln!(
+        "x4_x6_argv observed={observed:?} shell_marker_absent=true child_record={:?} direct_child_reaped=ESRCH",
+        std::fs::read_to_string(&child_record).unwrap().trim()
+    );
+    match std::env::var("RHAI_PROCESS_ARGV_WRONG_EXPECTATION").ok().as_deref() {
+        Some("spaces") => assert!(!observed.starts_with(b"value with spaces\0"), "X4 deliberate wrong argv expectation"),
+        Some("metachar") => assert!(marker.exists(), "X5 deliberate wrong shell-marker expectation"),
+        Some("empty") => assert!(!observed.ends_with(&[0, 0]), "X6 deliberate wrong empty-argument expectation"),
+        _ => {}
+    }
 }
 
 #[test]
@@ -5057,6 +5067,9 @@ fn run_removes_inherited_environment_variable_from_public_child() {
         std::fs::read_to_string(records.path().join("control-child.txt")).unwrap().trim(),
         control_record.trim(),
     );
+    if std::env::var_os("RHAI_PROCESS_ENV_REMOVE_WRONG_EXPECTATION").is_some() {
+        assert_eq!(removed_record, "variable=PATH present=true\n", "X11 deliberate wrong env_remove expectation");
+    }
 }
 
 #[test]

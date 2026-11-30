@@ -2,8 +2,8 @@
 
 ## Decision and next action — 2026-11-30
 
-- Continue all tickets. POSIX X13/P14/F23 and Darwin P2/P10/X2/X8 slices accepted.
-  Next: native Darwin argv/env process rows; Windows login and macOS F19 remain open.
+- Continue all tickets. POSIX X13/P14/F23 and Darwin P2/P10/X2/X4–X6/X8/X11
+  slices accepted. Next: inspect Darwin scalar cwd/env rows; Windows/F19 open.
 - Fork `https://github.com/hoppworks/rhai.git` has only remote `main`; verify
   HEAD before atomic push. Use lowercase `hoppworks <daniel@hoppworks.de>`;
   never write upstream or touch dirty project-main/foreign worktrees.
@@ -63,12 +63,12 @@
   passes 105/103 with four REDs and review; see `posix-current-sync-unchecked-20261130/`.
 - POSIX E4 raw OS bytes, `env_var` unit and `env_vars` omission pass Darwin/Linux
   base+three profiles with RED101, review and cleanup; see `posix-e4-raw-env-20261130/proof.md`.
-- Darwin1.77.2 base and sync+unchecked P2/P10/X2/X8 no-start accept four REDs,
-  four GREENs, child records/ESRCH and combined review; see `darwin-process-no-start-20261130/`.
-- Darwin/Linux 1.77.2 X30 accept 200 public `run` calls with stable FD counts
-  under base, unchecked and six sync/no_float interactions; two
-  `posix-x30-*-20261130/proof.md` bind RED/GREEN, census, review and cleanup,
-  without claiming individual reaping or Windows handles.
+- Darwin1.77.2 base/sync+unchecked P2/P10/X2/X8 and X4–X6/X11 accept eight
+  REDs/eight GREENs, child readbacks/ESRCH and two combined reviews; see
+  `darwin-process-no-start-20261130/`, `darwin-process-argv-env-20261130/`.
+- Darwin/Linux1.77.2 X30: 200 public `run` calls, stable FDs in base,
+  unchecked and six sync/no_float profiles; `posix-x30-*-20261130/proof.md`
+  binds RED/GREEN, census, review, cleanup; no reaping/Windows claim.
 - Darwin1.77.2 pending-stdin BrokenPipe accepts base, `sync`, `unchecked`
   and `sync,unchecked` with live fd-0 readback, typed error, cleanup and review;
   see `darwin-stdin-unchecked-20261130/`, `darwin-stdin-sync-unchecked-20261130/`
