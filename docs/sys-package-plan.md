@@ -1979,6 +1979,21 @@ One combined independent review passed. See
 This closes the executed Linux feature-interaction slice only; omitted cfg
 cases, other criteria and full release acceptance remain open.
 
+At clean fork-main `4a745f8687e8badcd13423b771a916308799afad`, native
+Darwin arm64 and LLLM Linux x86_64/Rust-Cargo 1.77.2 now accept a
+current-source `testing-environ,sys,net,no_index,sync,metadata` slice with
+the pinned optional lock. Three exact public Engine controls per host failed
+as intended at independent host-file bytes, scalar process exit code and
+TCP peer EOF assertions (Cargo 101 each). The restored eleven targets passed
+110/0/0 on Darwin and 108/0/0 on Linux, including real file/TCP readback,
+the scalar child's PID/reap and captured CWD, metadata, sync and changed
+environment/TCP fixtures. The 26/22 original export hashes, runner 0 and
+later exact own-session absence checks are recorded in
+`.scratch/all-tickets/posix-current-noindex-sync-metadata-20261130/proof.md`.
+One combined independent review and a focused proof-wording follow-up passed
+without rerunning tests. Earlier profile rows retain their original bindings;
+the Windows current-source and cfg-excluded collection paths remain open.
+
 Native Windows Rust/Cargo 1.77.2 now also has separate
 `testing-environ,sys` and `testing-environ,net` package runs against all 448
 source files matching fork-main `1fae293e` and the same locked dependencies.

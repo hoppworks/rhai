@@ -1,0 +1,11 @@
+## Standards: FAIL
+
+[proof.md:79](/Users/hoppworks/.codex/worktrees/rhai-x14-zero-cap-20261113/.scratch/all-tickets/posix-current-noindex-sync-metadata-20261130/proof.md:79) says both outer sessions were “read back absent.” The original cleanup records report removal of the exact empty sessions, but do not record a subsequent absence check. The Linux [launch script](/Users/hoppworks/projects/rhai-dev-infra/verification-20261130-noindex-sync-metadata-linux-lllm/launch.sh:10) supports its `rmdir` claim; the Darwin original records removal. I independently observed the recorded Darwin path absent now, but could not independently inspect the original Linux host. Qualify the readback claim or supply its original evidence.
+
+## Spec: FAIL
+
+[proof.md:60](/Users/hoppworks/.codex/worktrees/rhai-x14-zero-cap-20261113/.scratch/all-tickets/posix-current-noindex-sync-metadata-20261130/proof.md:60) calls the child-written file a PID/CWD record. The [test](/Users/hoppworks/.codex/worktrees/rhai-x14-zero-cap-20261113/tests/sys_process.rs:7020) writes the PID to that file; it checks CWD through captured `pwd` stdout against the canonical directory. The process evidence remains useful, but its description should distinguish those readbacks.
+
+Both original manifests recomputed successfully: 26 Darwin and 22 Linux entries. The archive hashes, recorded revision, checkout file contents, optional lock, pre/post lock hashes, and recorded Rust/Cargo versions matched. On each host all three controls exited 101 at the intended assertion with a top-level one-test failure; all eleven GREEN targets passed, totaling 110 Darwin and 108 Linux tests. The tests provide real Engine and OS file, TCP, process, metadata and isolated environment checks.
+
+This review did not run tests or verify live Linux cleanup. The evidence covers the stated POSIX feature combination, not cfg-excluded collection APIs; historical rows retain their original source and lock scope. It does not establish current-source native Windows acceptance or completion of Ticket 03, A–F, or release gates.

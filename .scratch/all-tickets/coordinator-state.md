@@ -3,11 +3,11 @@
 ## Decision and next action — 2026-11-30
 
 - Continue authorized all-tickets implementation. POSIX X21 numeric overlap,
-  X30 FD profiles and current Darwin `sys,net` are accepted below. Next check
-  affected current-source `no_index+sync+metadata` POSIX Engine targets with
-  the new optional lock. Reuse historical rows at their original bindings.
+  X30 FD profiles, current Darwin `sys,net` and POSIX `no_index+sync+metadata`
+  are accepted. Next inspect affected `unchecked` resource-bound POSIX checks
+  at the optional lock; run changed targets and retain valid historical proof.
 - The fork `https://github.com/hoppworks/rhai.git` has only remote `main`.
-  Its source HEAD before this X21 numeric proof was `4d148b956`.
+  Its source HEAD before this feature proof was `4a745f868`.
   Verify remote HEAD before each atomic commit/push to that
   fork only, with author/committer exactly lowercase `hoppworks
   <daniel@hoppworks.de>`; never write to the public original or touch the dirty
@@ -54,6 +54,9 @@
   Both bind Engine file/peer/child readbacks, optional lock, scoped cleanup
   and combined review. See `linux-current-sys-net-20261130/` and
   `darwin-current-sys-net-20261130/`. Dedicated measurements remain separate.
+- Current Darwin/Linux `no_index+sync+metadata` accepts three assertion REDs
+  and 110/0/0 versus 108/0/0 restored suites with the optional lock. See
+  `posix-current-noindex-sync-metadata-20261130/` for independent review.
 - Native Darwin and LLLM Linux/Rust 1.77.2 X30 accept 200 public `run` calls
   with FD endpoint counts stable under base, `unchecked` and six sync/no_float
   interactions. The two `posix-x30-*-20261130/proof.md` records bind

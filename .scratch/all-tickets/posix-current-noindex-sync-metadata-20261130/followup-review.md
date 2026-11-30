@@ -1,0 +1,6 @@
+Both previous findings are resolved, and the prior evidence verdict can be **PASS at the same narrow POSIX feature scope**.
+
+- **Standards:** The revised [proof](/Users/hoppworks/.codex/worktrees/rhai-x14-zero-cap-20261113/.scratch/all-tickets/posix-current-noindex-sync-metadata-20261130/proof.md:79) distinguishes the cleanup records from the later absence checks and states that the readbacks are outside the original manifests. Both saved readbacks have the SHA-256 hashes stated in the proof, report `absent=true`, and name exactly the session paths in their respective `session-dir.txt` and `cleanup.txt`.
+- **Spec:** The proof now accurately distinguishes the child-written PID record from the captured `pwd` stdout compared with the canonical CWD, matching the [scalar test](/Users/hoppworks/.codex/worktrees/rhai-x14-zero-cap-20261113/tests/sys_process.rs:7004).
+
+The saved readbacks document later checks; they do not establish that absence was checked during the original runs. The earlier scope limits remain: this verdict does not establish current-source native Windows acceptance, excluded collection APIs, or completion of the broader release gates.
