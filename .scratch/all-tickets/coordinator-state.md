@@ -2,8 +2,8 @@
 
 ## Decision and next action — 2026-11-30
 
-- Continue all tickets. Reviewed current POSIX profiles, X21/X30, Darwin F22
-  and E4; next bind Linux X21 sync+unchecked cause control. Windows awaits login.
+- Continue all tickets. Reviewed POSIX profiles, X21/X30, Darwin F22 and E4;
+  Linux X21 sync+unchecked is accepted. Next check F19 NFS viability; Windows awaits login.
 - Fork `https://github.com/hoppworks/rhai.git` has only remote `main`; verify
   HEAD before atomic push. Use lowercase `hoppworks <daniel@hoppworks.de>`;
   never write upstream or touch dirty project-main/foreign worktrees.

@@ -1641,6 +1641,20 @@ assertion. All three restored GREEN commands passed under the tracked optional
 MSRV lock, and the independent combined review passed. This closes only the
 named feature/platform behavior row; X21, Ticket 03 and release stay open.
 
+Native LLLM Linux x86_64/Rust-Cargo 1.77.2 now accepts the corresponding
+`testing-environ,sys,net,sync,unchecked` controlled X21 same-step
+overflow/deadline and public cap/timeout companion row at
+[`linux-x21-sync-unchecked-20261130/proof.md`](../.scratch/all-tickets/linux-x21-sync-unchecked-20261130/proof.md).
+The private wrong-cause DirectChild/Managed control failed 0/2 only after
+real child readiness, expired/readable poll, overflow, owner-closure and
+reaping observations. Private wrong cap/timeout controls each failed 0/1
+after their child readbacks. Restored library/cap/timeout selectors passed
+2/2, 1/1 and 1/1. The previous current-source native Linux ten-target
+`sync,unchecked` GREEN 171/0/3 is reused at matching executable inputs,
+features and lock. The combined independent review passed after a focused
+capacity-wording correction, without another build. Linux Managed group
+absence, other profiles, all of X21/Ticket 03 and release remain open.
+
 Native Darwin arm64 and LLLM Linux x86_64/Rust-Cargo 1.77.2 now also accept
 the controlled X21 same-step overflow/deadline precedence under
 `testing-environ,sys,no_float` and `testing-environ,sys,sync,no_float`.

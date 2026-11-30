@@ -1,0 +1,11 @@
+**BLOCKED — one proof-wording correction is needed; no new build is required.**
+
+**Standards finding:** [proof.md:80](</Users/hoppworks/.codex/worktrees/rhai-x14-zero-cap-20261113/.scratch/all-tickets/linux-x21-sync-unchecked-20261130/proof.md:80>) says the preflight measured **231 GiB** available on the output filesystem. The saved `capacity-before.txt` reports **233G** for both displayed filesystem entries. Correct the proof to reproduce the recorded value and units. The recorded capacity still exceeds the stated reserve and provisional estimate. I found no other Standards finding in the reviewed scope.
+
+**Spec findings:** No additional blocker found for the named Linux same-step criterion. The controlled library selector synchronizes readable stdout with an expired deadline and, in both DirectChild and Managed modes, records overflow and owner closure. The wrong-cause control fails with `OutputLimit` versus expected `Timeout`; restored tests pass and check the retained byte and `timed_out=false`.
+
+The public controls have the narrower reach described in the packet: the cap RED stops at stdout and the timeout RED at `run_raw`; their restored GREENs cover both streams and both API forms respectively. They do not force the same-step interleaving.
+
+**Applicability and evidence:** The local exports’ 40-file and prior 37-file manifests verify, with the documented manifest hashes. The archive and overlay hashes match; the saved executable diff matches the current base-to-HEAD diff, and the six current inputs match the restored hashes, including the optional MSRV lock. The recorded host is native Linux x86_64 with Rust/Cargo 1.77.2 and exactly `testing-environ,sys,net,sync,unchecked`. The three RED statuses are 101 and three GREEN statuses are 0, with the intended assertions and selectors visible. The prior ten-target **171 passed, 0 failed, 3 ignored** suite is applicable companion evidence for the same executable inputs and profile.
+
+The saved runner records a 1,800-second bound, private runtime, successful return, and exact outer-session removal and absence readback. This review did not run builds or tests or modify files. It does not establish Linux Managed group `ESRCH`, every scheduler interleaving, Windows behavior, whole X21, or release acceptance.
