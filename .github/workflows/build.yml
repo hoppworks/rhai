@@ -26,15 +26,12 @@ jobs:
             target
           key: "${{ runner.os }}-cargo-build-msrv-${{ hashFiles('**/Cargo.lock') }}"
       - run: cp Cargo.msrv.lock Cargo.lock
-      - uses: actions-rs/toolchain@v1
-        with:
-          profile: minimal
-          toolchain: ${{ env.RUST_MSRV }}
-          override: true
-      - uses: actions-rs/cargo@v1
-        with:
-          command: check
-          args: "--features decimal,metadata,serde,debugging,grain"
+      - name: Install core MSRV
+        shell: bash
+        run: rustup toolchain install ${{ env.RUST_MSRV }} --profile minimal
+      - name: Check core MSRV
+        shell: bash
+        run: cargo +${{ env.RUST_MSRV }} check --locked --features decimal,metadata,serde,debugging,grain
 
   sys_net_msrv:
     name: Sys/Net MSRV
@@ -112,15 +109,11 @@ jobs:
     - name: Checkout
       uses: actions/checkout@v4
     - name: Setup Toolchain
-      uses: actions-rs/toolchain@v1
-      with:
-        toolchain: ${{matrix.toolchain}}
-        override: true
+      shell: bash
+      run: rustup toolchain install ${{matrix.toolchain}} --profile minimal
     - name: Test
-      uses: actions-rs/cargo@v1
-      with:
-        command: test
-        args: ${{matrix.flags}}
+      shell: bash
+      run: cargo +${{matrix.toolchain}} test ${{matrix.flags}}
 
   # no-std builds are a bit more extensive to test
   no_std_build:
@@ -137,15 +130,11 @@ jobs:
     - name: Checkout
       uses: actions/checkout@v4
     - name: Setup Toolchain
-      uses: actions-rs/toolchain@v1
-      with:
-        toolchain: nightly
-        override: true
+      shell: bash
+      run: rustup toolchain install nightly --profile minimal
     - name: Build Project
-      uses: actions-rs/cargo@v1
-      with:
-        command: build
-        args: --manifest-path=no_std/no_std_test/Cargo.toml ${{matrix.flags}}
+      shell: bash
+      run: cargo +nightly build --manifest-path=no_std/no_std_test/Cargo.toml ${{matrix.flags}}
 
   wasm:
     name: Check Wasm build
@@ -163,23 +152,14 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Setup Generic Wasm Toolchain
-        uses: actions-rs/toolchain@v1
-        with:
-          toolchain: stable
-          override: true
-          target: wasm32-unknown-unknown
-      - name: Setup Wasi Toolchain
-        uses: actions-rs/toolchain@v1
-        with:
-          toolchain: stable
-          override: true
-          target: wasm32-wasip1
+      - name: Setup Wasm toolchain and targets
+        shell: bash
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup target add --toolchain stable wasm32-unknown-unknown wasm32-wasip1
       - name: Build
-        uses: actions-rs/cargo@v1
-        with:
-          command: build
-          args: ${{matrix.flags}}
+        shell: bash
+        run: cargo +stable build ${{matrix.flags}}
 
   no-ast:
     name: Check no_ast build
@@ -195,15 +175,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
       - name: Setup Toolchain
-        uses: actions-rs/toolchain@v1
-        with:
-          toolchain: stable
-          override: true
+        shell: bash
+        run: rustup toolchain install stable --profile minimal
       - name: Build
-        uses: actions-rs/cargo@v1
-        with:
-          command: build
-          args: ${{matrix.flags}}
+        shell: bash
+        run: cargo +stable build ${{matrix.flags}}
 
   rustfmt:
     name: Check Formatting
@@ -213,21 +189,14 @@ jobs:
     - name: Checkout
       uses: actions/checkout@v4
     - name: Setup Toolchain
-      uses: actions-rs/toolchain@v1
-      with:
-        toolchain: nightly
-        override: true
-        components: rustfmt, clippy
+      shell: bash
+      run: rustup toolchain install nightly --profile default
     - name: Run Rustfmt
-      uses: actions-rs/cargo@v1
-      with:
-        command: fmt
-        args: --all -- --check
+      shell: bash
+      run: cargo +nightly fmt --all -- --check
     - name: Run Clippy
-      uses: actions-rs/cargo@v1
-      with:
-        command: clippy
-        args: --all -- -Aclippy::all -Dclippy::perf -Dclippy::correctness -Dclippy::suspicious
+      shell: bash
+      run: cargo +nightly clippy --all -- -Aclippy::all -Dclippy::perf -Dclippy::correctness -Dclippy::suspicious
 
   codegen_build:
     name: Codegen Build
@@ -242,20 +211,14 @@ jobs:
     - name: Checkout
       uses: actions/checkout@v4
     - name: Setup Toolchain
-      uses: actions-rs/toolchain@v1
-      with:
-        toolchain: ${{matrix.toolchain}}
-        override: true
+      shell: bash
+      run: rustup toolchain install ${{matrix.toolchain}} --profile minimal
     - name: Build Project
-      uses: actions-rs/cargo@v1
-      with:
-        command: test
-        args: --manifest-path=codegen/Cargo.toml ${{matrix.flags}}
+      shell: bash
+      run: cargo +${{matrix.toolchain}} test --manifest-path=codegen/Cargo.toml ${{matrix.flags}}
     - name: Build Project
-      uses: actions-rs/cargo@v1
-      with:
-        command: test
-        args: --manifest-path=codegen/tests/custom_root/Cargo.toml ${{matrix.flags}}
+      shell: bash
+      run: cargo +${{matrix.toolchain}} test --manifest-path=codegen/tests/custom_root/Cargo.toml ${{matrix.flags}}
 
   # Security audit: check dependencies for known CVEs
   audit:
@@ -275,17 +238,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions-rs/toolchain@v1
-        with:
-          toolchain: stable
-          override: true
+      - name: Setup Toolchain
+        shell: bash
+        run: rustup toolchain install stable --profile minimal
       - name: Build docs
-        uses: actions-rs/cargo@v1
+        shell: bash
         env:
           RUSTDOCFLAGS: "-D warnings"
-        with:
-          command: doc
-          args: --no-deps --features document-features,metadata,serde,internals,decimal,debugging,grain
+        run: cargo +stable doc --no-deps --features document-features,metadata,serde,internals,decimal,debugging,grain
 
   # 32-bit Linux: catch pointer/size assumptions for embedded targets
   cross_32bit:
@@ -293,18 +253,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions-rs/toolchain@v1
-        with:
-          toolchain: stable
-          override: true
-          target: i686-unknown-linux-gnu
+      - name: Setup 32-bit target
+        shell: bash
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup target add --toolchain stable i686-unknown-linux-gnu
       - name: Install 32-bit libc
         run: sudo apt-get update && sudo apt-get install -y gcc-multilib
       - name: Build (32-bit)
-        uses: actions-rs/cargo@v1
-        with:
-          command: build
-          args: --target i686-unknown-linux-gnu --features testing-environ,serde,metadata,internals,debugging
+        shell: bash
+        run: cargo +stable build --target i686-unknown-linux-gnu --features testing-environ,serde,metadata,internals,debugging
 
   # ARM64 cross-compile: common deployment target for embedded Rhai
   cross_arm64:
@@ -312,20 +270,18 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions-rs/toolchain@v1
-        with:
-          toolchain: stable
-          override: true
-          target: aarch64-unknown-linux-gnu
+      - name: Setup ARM64 target
+        shell: bash
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup target add --toolchain stable aarch64-unknown-linux-gnu
       - name: Install cross-linker
         run: sudo apt-get update && sudo apt-get install -y gcc-aarch64-linux-gnu
       - name: Build (ARM64)
-        uses: actions-rs/cargo@v1
+        shell: bash
         env:
           CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: aarch64-linux-gnu-gcc
-        with:
-          command: build
-          args: --target aarch64-unknown-linux-gnu --features testing-environ,serde,metadata,internals,debugging
+        run: cargo +stable build --target aarch64-unknown-linux-gnu --features testing-environ,serde,metadata,internals,debugging
 
   miri:
     name: MIRI
@@ -334,12 +290,11 @@ jobs:
     continue-on-error: true
     steps:
       - uses: actions/checkout@v4
-      - uses: actions-rs/toolchain@v1
-        with:
-          toolchain: nightly
-          override: true
-          components: miri
+      - name: Setup Miri toolchain
+        shell: bash
+        run: rustup toolchain install nightly --profile minimal --component miri
       - name: Run MIRI
+        shell: bash
         env:
           MIRIFLAGS: "-Zmiri-strict-provenance"
-        run: cargo miri test --features testing-environ -- --test-threads=1
+        run: cargo +nightly miri test --features testing-environ -- --test-threads=1

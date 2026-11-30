@@ -4534,27 +4534,6 @@ mod tests {
     }
 
     #[cfg(all(target_os = "linux", not(feature = "no_float")))]
-    fn record_field_string(path: &Path, field: &str) -> io::Result<String> {
-        let record = fs::read_to_string(path)?;
-        let prefix = format!("{field}=");
-        record
-            .split_whitespace()
-            .find_map(|part| part.strip_prefix(&prefix))
-            .map(str::to_owned)
-            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "invalid string record"))
-    }
-
-    #[cfg(all(target_os = "linux", not(feature = "no_float")))]
-    fn decode_hex(value: &str) -> Vec<u8> {
-        assert_eq!(value.len() % 2, 0, "malformed observed command-line hex");
-        value.as_bytes().chunks_exact(2).map(|pair| {
-            let high = (pair[0] as char).to_digit(16).expect("hex high nibble");
-            let low = (pair[1] as char).to_digit(16).expect("hex low nibble");
-            ((high << 4) | low) as u8
-        }).collect()
-    }
-
-    #[cfg(all(target_os = "linux", not(feature = "no_float")))]
     fn record_field_ticks(path: &Path, field: &str) -> io::Result<u64> {
         let record = fs::read_to_string(path)?;
         let prefix = format!("{field}=");
@@ -4799,7 +4778,8 @@ mod tests {
         .unwrap();
         package.register_into_engine(&mut engine);
         let script = format!(
-            "run(\"/bin/sh\", [\"-c\", \"tmp=\\\"$RHAI_TEST_OVERLAP_READY.tmp\\\"; printf 'xy'; python3 -c 'import pathlib,sys; raw=pathlib.Path(\\\"/proc/\\\"+sys.argv[1]+\\\"/stat\\\").read_text(); fields=raw[raw.rfind(\\\")\\\")+2:].split(); print(\\\"child-pid=\\\"+sys.argv[1]+\\\" child-pgid=\\\"+fields[2]+\\\" child-start=\\\"+fields[19]+\\\" ready=1\\\")' \\\"$$\\\" > \\\"$tmp\\\"; mv \\\"$tmp\\\" \\\"$RHAI_TEST_OVERLAP_READY\\\"; exec /bin/sleep 30\"], #{{ timeout: 0.1, max_output: 1, env: #{{ \"RHAI_TEST_OVERLAP_READY\": {} }} }})",
+            "run(\"/bin/sh\", [\"-c\", {}], #{{ timeout: 0.1, max_output: 1, env: #{{ \"RHAI_TEST_CHILD_MODE\": \"overlap\", \"RHAI_TEST_OVERLAP_READY\": {} }} }})",
+            quote_rhai(include_str!("../../../../tests/fixtures/sys_process_linux_child.sh")),
             quote_rhai(readiness.to_str().unwrap()),
         );
 
@@ -4907,21 +4887,9 @@ mod tests {
         let gate = fixture.0.join("stderr-gate");
         let identity_ack = fixture.0.join("identity-confirmed");
         let stderr_overflow = fixture.0.join("stderr-overflow");
-        let child_script = concat!(
-            "import os,pathlib,sys,time\n",
-            "def atomic(path,data):\n",
-            " p=pathlib.Path(path); t=p.with_suffix(p.suffix+'.tmp'); t.write_bytes(data); t.replace(p)\n",
-            "pid=os.getpid(); proc=pathlib.Path('/proc/'+str(pid)); raw=proc.joinpath('stat').read_text(); fields=raw[raw.rfind(')')+2:].split(); cmd=proc.joinpath('cmdline').read_bytes().hex()\n",
-            "atomic(os.environ['RHAI_FIRST_ID'],f'child-pid={pid} child-pgid={os.getpgrp()} child-start={fields[19]} child-cmdline-hex={cmd}\\n'.encode())\n",
-            "os.write(1,b'\\xff'*513); atomic(os.environ['RHAI_FIRST_OUT_ACK'],b'child-stdout-write-acknowledged\\n')\n",
-            "gate=pathlib.Path(os.environ['RHAI_FIRST_GATE']); deadline=time.monotonic()+10\n",
-            "while not gate.exists() and time.monotonic()<deadline: time.sleep(.002)\n",
-            "os.write(2,b'\\xfe'*513); atomic(os.environ['RHAI_FIRST_ERR_ACK'],b'child-stderr-write-acknowledged\\n')\n",
-            "identity_gate=pathlib.Path(os.environ['RHAI_FIRST_IDENTITY_ACK']); deadline=time.monotonic()+30\n",
-            "while not identity_gate.exists() and time.monotonic()<deadline: time.sleep(.002)\n"
-        );
-        fs::write(fixture.0.join("child.py"), child_script).unwrap();
-        let child_code = "exec(open(__import__('os').environ['RHAI_FIRST_SCRIPT']).read())";
+        let child_script = include_str!("../../../../tests/fixtures/sys_process_linux_child.sh");
+        let child_script_path = fixture.0.join("child.sh");
+        fs::write(&child_script_path, child_script).unwrap();
         let mut engine = Engine::new();
         #[cfg(not(feature = "unchecked"))]
         engine.set_max_string_size(LIMIT);
@@ -4941,14 +4909,13 @@ mod tests {
             stderr_overflow.clone(),
         );
         let script = format!(
-            "spawn(\"/usr/bin/python3\", [\"-c\", {}], #{{ env: #{{ \"RHAI_FIRST_ID\": {}, \"RHAI_FIRST_OUT_ACK\": {}, \"RHAI_FIRST_ERR_ACK\": {}, \"RHAI_FIRST_GATE\": {}, \"RHAI_FIRST_IDENTITY_ACK\": {}, \"RHAI_FIRST_SCRIPT\": {} }} }})",
-            quote_rhai(child_code),
+            "spawn(\"/bin/sh\", [{}], #{{ env: #{{ \"RHAI_TEST_CHILD_MODE\": \"first-cause\", \"RHAI_FIRST_ID\": {}, \"RHAI_FIRST_OUT_ACK\": {}, \"RHAI_FIRST_ERR_ACK\": {}, \"RHAI_FIRST_GATE\": {}, \"RHAI_FIRST_IDENTITY_ACK\": {} }} }})",
+            quote_rhai(child_script_path.to_str().unwrap()),
             quote_rhai(identity.to_str().unwrap()),
             quote_rhai(stdout_ack.to_str().unwrap()),
             quote_rhai(stderr_ack.to_str().unwrap()),
             quote_rhai(gate.to_str().unwrap()),
             quote_rhai(identity_ack.to_str().unwrap()),
-            quote_rhai(fixture.0.join("child.py").to_str().unwrap()),
         );
         let child = engine
             .eval::<crate::Dynamic>(&script)
@@ -4963,7 +4930,6 @@ mod tests {
         let child_pid = record_field_pid(&identity, "child-pid").unwrap();
         let child_pgid = record_field_pid(&identity, "child-pgid").unwrap();
         let child_start = record_field_ticks(&identity, "child-start").unwrap();
-        let child_cmdline_hex = record_field_string(&identity, "child-cmdline-hex").unwrap();
         let stderr_deadline = Instant::now() + Duration::from_secs(3);
         while !stderr_ack.exists() && Instant::now() < stderr_deadline {
             thread::sleep(Duration::from_millis(2));
@@ -4977,6 +4943,8 @@ mod tests {
         assert_eq!(fields[2].parse::<i32>().unwrap(), child_pgid, "child PGID changed");
         assert_eq!(fields[19].parse::<u64>().unwrap(), child_start, "child start ticks changed");
         assert_ne!(fields[0], "Z", "child must remain live at the identity gate");
+        let observed_cmdline = fs::read(format!("/proc/{child_pid}/cmdline"))
+            .expect("read live fixture command line independently");
         if scope == crate::packages::sys::ProcessScope::Managed {
             assert_eq!(child_pid, child_pgid, "Managed child must own its process group");
         }
@@ -5017,13 +4985,12 @@ mod tests {
             b"acknowledged\n",
             "test adapter must wait for the main test's live-child identity readback"
         );
-        let observed_cmdline = decode_hex(&child_cmdline_hex);
-        let mut expected_cmdline = b"/usr/bin/python3\0-c\0".to_vec();
-        expected_cmdline.extend_from_slice(child_code.as_bytes());
+        let mut expected_cmdline = b"/bin/sh\0".to_vec();
+        expected_cmdline.extend_from_slice(child_script_path.as_os_str().as_bytes());
         expected_cmdline.push(0);
         assert_eq!(observed_cmdline, expected_cmdline, "observed child argv differs from checked spawn argv");
         println!(
-            "first-cause mode={name} child_pid={child_pid} child_start_ticks={child_start} child_pgid={child_pgid} expected_program=/usr/bin/python3 expected_argv_count=3 child_cmdline_hex={child_cmdline_hex} identity_confirmed=true identity_gate_released=true identity_wait=acknowledged stdout_write=acknowledged stdout_committed=true stderr_write=acknowledged stderr_overflow=observed reap=ESRCH group_closed={}",
+            "first-cause mode={name} child_pid={child_pid} child_start_ticks={child_start} child_pgid={child_pgid} expected_program=/bin/sh expected_argv_count=2 child_cmdline_readback=true identity_confirmed=true identity_gate_released=true identity_wait=acknowledged stdout_write=acknowledged stdout_committed=true stderr_write=acknowledged stderr_overflow=observed reap=ESRCH group_closed={}",
             scope == crate::packages::sys::ProcessScope::Managed
         );
 
@@ -5036,7 +5003,7 @@ mod tests {
         assert_eq!(
             cause,
             &ProcessCause::OutputLimit(format!(
-                "stdout for `/usr/bin/python3` exceeded max_output of {LIMIT} bytes"
+                "stdout for `/bin/sh` exceeded max_output of {LIMIT} bytes"
             )),
             "the first committed stdout overflow must remain the public cause"
         );
@@ -6002,20 +5969,6 @@ mod tests {
             PathBuf::from(std::env::var_os("RHAI_TEST_OWNER_HOLDER_RESULT").unwrap());
         let stdout_probe = PathBuf::from(std::env::var_os("RHAI_TEST_OWNER_STDOUT_PROBE").unwrap());
         let stderr_probe = PathBuf::from(std::env::var_os("RHAI_TEST_OWNER_STDERR_PROBE").unwrap());
-        let probe_script = r#"import os, sys
-fd = 1 if sys.argv[1] == "stdout" else 2
-payload = b"x" if fd == 1 else b"y"
-try:
-    os.write(fd, payload)
-    result = "write-ok"
-except OSError as exc:
-    result = f"errno={exc.errno}"
-tmp = sys.argv[2] + ".tmp"
-out = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-os.write(out, (result + "\n").encode())
-os.close(out)
-os.replace(tmp, sys.argv[2])
-"#;
         let release = PathBuf::from(std::env::var_os("RHAI_TEST_OWNER_RELEASE").unwrap());
         let api_started = PathBuf::from(std::env::var_os("RHAI_TEST_OWNER_API_STARTED").unwrap());
         let api_returned = PathBuf::from(std::env::var_os("RHAI_TEST_OWNER_API_RETURNED").unwrap());
@@ -6031,8 +5984,10 @@ os.replace(tmp, sys.argv[2])
             "after:*) nonce=\"${command#*:}\"; tmp=\"$RHAI_TEST_OWNER_AFTER_ACK.tmp\"; printf 'after:%s\\n' \"$nonce\" > \"$tmp\"; mv \"$tmp\" \"$RHAI_TEST_OWNER_AFTER_ACK\" ;; ",
             "release) break ;; ",
             "esac; done; ",
-            "/usr/bin/python3 -c \"$RHAI_TEST_OWNER_PROBE_SCRIPT\" stdout \"$RHAI_TEST_OWNER_STDOUT_PROBE\"; ",
-            "/usr/bin/python3 -c \"$RHAI_TEST_OWNER_PROBE_SCRIPT\" stderr \"$RHAI_TEST_OWNER_STDERR_PROBE\"; ",
+            "if /bin/dd if=/dev/zero bs=1 count=1 2>/dev/null; then outcome=write-ok; else outcome=write-failed; fi; ",
+            "tmp=\"$RHAI_TEST_OWNER_STDOUT_PROBE.tmp\"; printf '%s\\n' \"$outcome\" > \"$tmp\"; mv \"$tmp\" \"$RHAI_TEST_OWNER_STDOUT_PROBE\"; ",
+            "if /bin/dd if=/dev/zero bs=1 count=1 1>&2 2>/dev/null; then outcome=write-ok; else outcome=write-failed; fi; ",
+            "tmp=\"$RHAI_TEST_OWNER_STDERR_PROBE.tmp\"; printf '%s\\n' \"$outcome\" > \"$tmp\"; mv \"$tmp\" \"$RHAI_TEST_OWNER_STDERR_PROBE\"; ",
             "tmp=\"$RHAI_TEST_OWNER_HOLDER_RESULT.tmp\"; ",
             "printf 'probes-complete\\n' > \"$tmp\"; ",
             "mv \"$tmp\" \"$RHAI_TEST_OWNER_HOLDER_RESULT\""
@@ -6054,7 +6009,7 @@ os.replace(tmp, sys.argv[2])
         .unwrap();
         package.register_into_engine(&mut engine);
         let script = format!(
-            "run(\"/bin/sh\", [\"-c\", {}], #{{ timeout: 2.0, max_output: 1024, env: #{{ \"RHAI_TEST_OWNER_RECORD\": {}, \"RHAI_TEST_OWNER_HOLDER_RECORD\": {}, \"RHAI_TEST_OWNER_BEFORE_ACK\": {}, \"RHAI_TEST_OWNER_AFTER_ACK\": {}, \"RHAI_TEST_OWNER_HOLDER_RESULT\": {}, \"RHAI_TEST_OWNER_STDOUT_PROBE\": {}, \"RHAI_TEST_OWNER_STDERR_PROBE\": {}, \"RHAI_TEST_OWNER_PROBE_SCRIPT\": {}, \"RHAI_TEST_OWNER_RELEASE\": {}, \"RHAI_TEST_OWNER_HOLDER_SCRIPT\": {} }} }})",
+            "run(\"/bin/sh\", [\"-c\", {}], #{{ timeout: 2.0, max_output: 1024, env: #{{ \"RHAI_TEST_OWNER_RECORD\": {}, \"RHAI_TEST_OWNER_HOLDER_RECORD\": {}, \"RHAI_TEST_OWNER_BEFORE_ACK\": {}, \"RHAI_TEST_OWNER_AFTER_ACK\": {}, \"RHAI_TEST_OWNER_HOLDER_RESULT\": {}, \"RHAI_TEST_OWNER_STDOUT_PROBE\": {}, \"RHAI_TEST_OWNER_STDERR_PROBE\": {}, \"RHAI_TEST_OWNER_RELEASE\": {}, \"RHAI_TEST_OWNER_HOLDER_SCRIPT\": {} }} }})",
             quote_rhai(shell),
             quote_rhai(child_record.to_str().unwrap()),
             quote_rhai(holder_record.to_str().unwrap()),
@@ -6063,7 +6018,6 @@ os.replace(tmp, sys.argv[2])
             quote_rhai(holder_result.to_str().unwrap()),
             quote_rhai(stdout_probe.to_str().unwrap()),
             quote_rhai(stderr_probe.to_str().unwrap()),
-            quote_rhai(probe_script),
             quote_rhai(release.to_str().unwrap()),
             quote_rhai(holder_script),
         );
@@ -6072,8 +6026,8 @@ os.replace(tmp, sys.argv[2])
             "Rhai string quoting must escape control characters in fixture values"
         );
         assert!(
-            script.contains("import os, sys\\nfd = 1"),
-            "multiline helper must survive Rhai string quoting"
+            script.contains("if /bin/dd if=/dev/zero bs=1 count=1"),
+            "shell probe must survive Rhai string quoting"
         );
         fs::write(&api_started, b"api-started\n").unwrap();
         let started = Instant::now();
@@ -6153,7 +6107,7 @@ os.replace(tmp, sys.argv[2])
         wait_for_pid_reaped(holder_pid);
         println!("inherited-pipe holder_pid={holder_pid} probe={pipe_probe:?} reap=ESRCH");
         assert_eq!(
-            pipe_probe, "stdout=errno=32 stderr=errno=32\n",
+            pipe_probe, "stdout=write-failed stderr=write-failed\n",
             "public run must cancel both local pipe read endpoints before returning"
         );
     }

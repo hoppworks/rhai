@@ -42,12 +42,16 @@ Copy-Item -LiteralPath Cargo.sys-msrv.lock -Destination Cargo.lock -ErrorAction 
 cargo +1.77.2 test --locked --features testing-environ,sys,net --test sys_policy --test sys_env --test sys_fs --test combined_sys_net --test net_connect --test net_listen
 ```
 
-The separate
-`Cargo.msrv.lock` serves the core Rust 1.66.0 CI check and does not resolve
-the optional `sys` dependencies under `--locked`.
+The separate, current `Cargo.msrv.lock` serves the core Rust 1.66.0 CI check
+with `--locked`. The optional Rust 1.77.2 entry above uses its own verified
+`Cargo.sys-msrv.lock`.
 
 Run `cargo test --features testing-environ,sys` for the full `sys` test suite.
 The `sys`/`net` fixtures use scoped temporary files, sockets, and child processes.
+Linux process regressions use `/bin/sh` and `/proc`; the Unix pipe fixture also
+uses `/bin/dd`. One Windows argument regression uses the platform's PowerShell
+executable. Python, C# and a VM are
+not required by the contributor test commands above.
 The repository's GitHub Actions build workflow defines Cargo jobs for Linux,
 macOS and Windows, including an optional Rust 1.77.2 `sys`/`net` compiler gate.
 Native release and feature-matrix acceptance has additional gates; these
