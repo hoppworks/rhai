@@ -4,8 +4,9 @@
 
 Three existing injected fault-path selectors pass on native Darwin arm64
 (kernel 27.2.0) and Workhorse Linux x86_64 (kernel 7.3.5), each under
-Rust/Cargo 1.77.2 and `testing-environ,sys,net`. This is six host/selector
-rows, not acceptance of every process fault, Package B, Windows, or release.
+Rust/Cargo 1.77.2 and `testing-environ,sys,net`. These are the initial six
+host/selector rows, not acceptance of every process fault, Package B, Windows,
+or release.
 The selected current `src/packages/sys/process/unix.rs` SHA-256 is
 `d821d9543f919622eedd33a388f7fb5486afeca43852d3c1b35a7596ffec0f71`;
 the optional `Cargo.sys-msrv.lock` SHA-256 is
@@ -70,7 +71,37 @@ The [combined independent review](independent-review.md) returned Standards
 PASS and Spec PASS for these six narrow rows, while retaining the original
 checker failure and source/environment limitations.
 
-These tests inject the faults through existing seams while exercising real
-public Rhai `run` calls and child processes. They do not show a kernel
+## `unchecked` and `sync,unchecked` expansion
+
+The same three selectors add 12 native host/profile/selector rows under
+`testing-environ,sys,net,unchecked` and
+`testing-environ,sys,net,sync,unchecked`, on the same Darwin and Workhorse
+Linux hosts with Rust/Cargo 1.77.2. The source archive, relevant source files
+and optional lock hashes above still apply. Each host ran both profiles in
+one bounded private build scope with the same exact selector command, except
+for its `--features` value. In each profile, the same three private
+assertion-only mutations produced three RED Cargo 101 outcomes with intended
+panic text, final `0 passed / 1 failed` and child/`ESRCH` readback. Byte-exact
+restoration produced three GREEN Cargo 0 outcomes with final
+`1 passed / 0 failed` and child/`ESRCH` readback. Both outer runners exited 0;
+pre/post inputs match and the exact own scopes were removed after export.
+
+Original logs, statuses, feature names, source checks, runner scripts and
+cleanup records are under
+`/Users/hoppworks/projects/rhai-dev-infra/verification-20261130-posix-process-faults-unchecked-darwin/`
+and `/root/projects/rhai-dev-infra/verification-20261130-posix-process-faults-unchecked-workhorse/`.
+The Linux original is mirrored at
+`/Users/hoppworks/projects/rhai-dev-infra/verification-20261130-posix-process-faults-unchecked-linux-mirror/`.
+The Darwin and Linux manifest hashes are
+`2f3d2724f750498181bd0a16d7ed9ee3771516593d95773270566af8d6889032`
+and `981126e424a06e028228109c486de6b8c84a3ee946b1ab2dba0b49b6c52b7dc8`.
+A later live readback of the Workhorse original verified that manifest and
+exact scope absence; the saved readback SHA-256 is
+`24c85020657c9a2b1abedcf12d00b7c293ab342dae4742c46ccd3dce5e082486`.
+The [combined expansion review](unchecked-independent-review.md) returned
+Standards PASS and Spec PASS, zero findings, for the 12 additional rows.
+
+All 18 accepted rows inject faults through existing seams while exercising
+real public Rhai `run` calls and child processes. They do not show a kernel
 independently produced those failures. Other feature profiles, Windows,
 remaining Package B semantics, full Ticket 03 and release remain open.

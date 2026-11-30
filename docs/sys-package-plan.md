@@ -939,8 +939,14 @@ wrong post-cleanup assertions in private extracted test source, restored the
 original source, and passed both outer runners. The [fault-path proof](../.scratch/all-tickets/posix-process-faults-20261130/proof.md)
 and combined Standards/Spec PASS bind the six narrow host/selector rows.
 The faults are injected, not observed as independently occurring kernel
-failures. Other cleanup faults, `unchecked`, Windows and whole Package B remain
-open.
+failures. The same three selectors add 12 native Darwin/Linux rows under
+`unchecked` and `sync,unchecked` with `testing-environ,sys,net`, Rust/Cargo
+1.77.2: 12 intended RED101 controls, 12 restored GREEN0 results, child/ESRCH
+readback and exact scoped cleanup. Both outer runners exited 0; one combined
+Standards/Spec review passed without findings. The same
+[fault-path proof](../.scratch/all-tickets/posix-process-faults-20261130/proof.md)
+binds these rows. Other cleanup faults, feature profiles, Windows and whole
+Package B remain open.
 
 The native Darwin arm64/macOS 27.2.1, Rust/Cargo 1.77.2
 `testing-environ,sys,unchecked` pending-stdin BrokenPipe selector now has a
