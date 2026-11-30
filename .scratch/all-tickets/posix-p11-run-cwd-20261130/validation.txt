@@ -1,0 +1,12 @@
+darwin absolute RED101 intended assertion after denial, sentinel, allowed-child ESRCH
+darwin parent RED101 intended assertion after denial, sentinel, allowed-child ESRCH
+darwin combined GREEN0 one test passed, denial/child/readback
+darwin base GREEN0 one test passed, denial/child/readback
+darwin integer GREEN0 one test passed, denial/child/readback
+darwin source_test=cbd09a089cf2ee2dd63736a879e6fe5eb32789b9b64b12eb7c3792be9c429ee6 source_unix=778e7a52ac2066b9e594b2a51493ce4712235d912730c327577a2a197cfddb2b runner0 scope_removed=true
+workhorse-mirror absolute RED101 intended assertion after denial, sentinel, allowed-child ESRCH
+workhorse-mirror parent RED101 intended assertion after denial, sentinel, allowed-child ESRCH
+workhorse-mirror combined GREEN0 one test passed, denial/child/readback
+workhorse-mirror base GREEN0 one test passed, denial/child/readback
+workhorse-mirror integer GREEN0 one test passed, denial/child/readback
+workhorse-mirror source_test=cbd09a089cf2ee2dd63736a879e6fe5eb32789b9b64b12eb7c3792be9c429ee6 source_unix=778e7a52ac2066b9e594b2a51493ce4712235d912730c327577a2a197cfddb2b runner0 scope_removed=true

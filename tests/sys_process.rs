@@ -7633,9 +7633,9 @@ fn spawned_child_has_public_type_name_and_is_reaped() {
     assert_eq!(kind, "Child", "public type_of(Child)");
 }
 
-/// An absolute cwd outside the host's filesystem grant cannot start a child.
+/// Neither an absolute nor a parent-escaping cwd can start a child outside the grant.
 #[test]
-fn scalar_run_denies_absolute_cwd_outside_root_before_child_start() {
+fn scalar_run_denies_outside_and_parent_escape_cwd_before_child_start() {
     let temp = TempDir::new();
     let allowed = temp.path().join("allowed");
     let outside = temp.path().join("outside");
@@ -7643,12 +7643,13 @@ fn scalar_run_denies_absolute_cwd_outside_root_before_child_start() {
     std::fs::create_dir_all(&outside).unwrap();
     let sentinel = outside.join("sentinel.txt");
     std::fs::write(&sentinel, b"preserve").unwrap();
-    let denied_record = temp.path().join("denied-child.txt");
+    let absolute_record = temp.path().join("absolute-child.txt");
+    let parent_record = temp.path().join("parent-child.txt");
     let allowed_record = temp.path().join("allowed-child.txt");
-    let quote = |path: &std::path::Path| path.to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
-    let command = |cwd: &std::path::Path, record: &std::path::Path| {
+    let quote = |text: &str| text.replace('\\', "\\\\").replace('"', "\\\"");
+    let command = |cwd: &str, record: &std::path::Path| {
         let cwd = quote(cwd);
-        let record = quote(record);
+        let record = quote(&record.to_string_lossy());
         format!(
             r#"run("/bin/sh", #{{
                 cwd: "{cwd}", timeout: 5, env_clear: true,
@@ -7662,14 +7663,29 @@ fn scalar_run_denies_absolute_cwd_outside_root_before_child_start() {
             .fs_root(&allowed, FsAccess::Read)
             .programs(ProgramPolicy::AllowList(vec!["/bin/sh".into()])),
     );
-    let denied = engine.eval::<Map>(&command(&outside, &denied_record)).unwrap_err();
-    assert!(
-        matches!(denied.as_ref(), EvalAltResult::ErrorRuntime(value, _) if matches!(value.clone().try_cast::<SysError>(), Some(SysError::Denied(_)))),
-        "absolute cwd outside the granted root must be denied: {denied:?}"
-    );
+    for (cwd, record) in [
+        (outside.to_string_lossy().to_string(), &absolute_record),
+        ("../outside".to_string(), &parent_record),
+    ] {
+        let denied = match engine.eval::<Map>(&command(&cwd, record)) {
+            Err(denied) => denied,
+            Ok(result) => {
+                let child_record = std::fs::read_to_string(record).ok();
+                let reaped = child_record.as_deref().and_then(|text| text.trim().strip_prefix("child-pid="))
+                    .and_then(|text| text.parse::<libc::pid_t>().ok())
+                    .map(|pid| (unsafe { libc::kill(pid, 0) }) == -1
+                        && std::io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH));
+                panic!("run unexpectedly accepted cwd {cwd}; result={result:?}; child_record={child_record:?}; reaped={reaped:?}");
+            }
+        };
+        assert!(
+            matches!(denied.as_ref(), EvalAltResult::ErrorRuntime(value, _) if matches!(value.clone().try_cast::<SysError>(), Some(SysError::Denied(_)))),
+            "run cwd outside the granted root must be denied ({cwd}): {denied:?}"
+        );
+    }
     assert_eq!(std::fs::read(&sentinel).unwrap().as_slice(), b"preserve", "outside sentinel changed after denial");
 
-    let allowed_result = engine.eval::<Map>(&command(&allowed, &allowed_record)).expect("allowed cwd control run");
+    let allowed_result = engine.eval::<Map>(&command(&allowed.to_string_lossy(), &allowed_record)).expect("allowed cwd control run");
     assert!(allowed_result["success"].as_bool().unwrap());
     assert_eq!(allowed_result["code"].as_int().unwrap(), 0);
     assert_eq!(allowed_result["stdout"].as_immutable_string_ref().unwrap().as_str(), "ok\n");
@@ -7677,8 +7693,10 @@ fn scalar_run_denies_absolute_cwd_outside_root_before_child_start() {
     let pid: libc::pid_t = record.trim().strip_prefix("child-pid=").expect("child PID prefix").parse().expect("child PID");
     assert_eq!(unsafe { libc::kill(pid, 0) }, -1, "allowed child {pid} is still present");
     assert_eq!(std::io::Error::last_os_error().raw_os_error(), Some(libc::ESRCH));
-    eprintln!("absolute_cwd_denial denied=true denied_child_absent={} sentinel_preserved=true allowed_child_pid={pid} allowed_child_reaped=true", !denied_record.exists());
-    assert!(!denied_record.exists(), "P11 absolute outside cwd started a child");
+    eprintln!("p11_run absolute_denied_child_absent={} parent_denied_child_absent={} sentinel_preserved=true allowed_child_pid={pid} allowed_child_reaped=true", !absolute_record.exists(), !parent_record.exists());
+    let wrong = std::env::var("RHAI_P11_RUN_WRONG_EXPECTATION").ok();
+    assert_eq!(!absolute_record.exists(), wrong.as_deref() != Some("absolute"), "P11 run absolute outside cwd child record");
+    assert_eq!(!parent_record.exists(), wrong.as_deref() != Some("parent"), "P11 run parent escape cwd child record");
 }
 
 /// A spawned child cannot escape a filesystem grant through either cwd spelling.

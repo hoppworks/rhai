@@ -1,0 +1,8 @@
+dcf4bb1c81e6659f830c999c07658fa07662a009f84845dc038e8eb419af1812  /root/projects/rhai-dev-infra/verification-20261130-p11-run-cwd/workhorse/SHA256SUMS
+scope_absent=true
+0
+81859becc3e7ffabee4e555e92650da6d619ea0119ad2d982ba35b84a6e83ac8  /root/projects/rhai-dev-infra/verification-20261130-p11-run-cwd/workhorse/absolute-red.log
+745ae3209d94a99a66300d499fc344cf7cc95cbbda89d7a1dbca2f09e53da2ad  /root/projects/rhai-dev-infra/verification-20261130-p11-run-cwd/workhorse/parent-red.log
+4cc9e676d92382fbde5b4258fd36270a31a2011a57b6b689136d3d1dbe840aa5  /root/projects/rhai-dev-infra/verification-20261130-p11-run-cwd/workhorse/combined-green.log
+2e2f1efe32d93054466237c7da67b169e02cce0f4307748300e15514377ab2d8  /root/projects/rhai-dev-infra/verification-20261130-p11-run-cwd/workhorse/base-green.log
+b2c2d43d9754e1f02e7efae9a258828d8460d82be50f6291370af52f5bd6fcf2  /root/projects/rhai-dev-infra/verification-20261130-p11-run-cwd/workhorse/integer-green.log
