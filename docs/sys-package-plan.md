@@ -1797,6 +1797,21 @@ and the affected `net_reads` target passed 7/7 on each OS. The combined review
 then returned PASS. The original one-shot cap result is superseded. Other
 unchecked bounds, Windows and full release acceptance remain open.
 
+At clean fork-main `6c2ee565535b1d864f274aeacf2e785ba5dc26a7`, native
+Darwin arm64 and LLLM Linux x86_64/Rust-Cargo 1.77.2 also accept a
+current-source `testing-environ,sys,net,unchecked` slice with the pinned
+optional lock. Each host's five public Engine controls failed as intended
+at host-file bytes, capped file read, EOF-driven TCP cap, widened TCP cap
+counterexample and peer-observed Blob write (Cargo 101 each). The restored
+ten-target suites passed 159/0/2 on Darwin and 166/0/3 on Linux, including
+real file/TCP/process readbacks and enforced host limits under `unchecked`.
+The 31/27 original export hashes, runner 0 and exact own cleanup passed one
+combined independent review and a focused proof-wording follow-up. See
+`.scratch/all-tickets/posix-current-unchecked-20261130/proof.md`. The Linux
+30-minute runner bound is recorded; Darwin's original launch command did
+not preserve that timeout parameter. Other bounds, Windows and full release
+acceptance remain open; the historical profile proof retains its own binding.
+
 Native macOS 27.2 arm64 and Workhorse Linux 7.2.11 x86_64/Rust-Cargo 1.77.2
 also accept the named combined `testing-environ,sys,net,f32_float` duration
 and host-bound cases at `.scratch/all-tickets/release-matrix-20261028/posix-f32-float-proof.md`.

@@ -1,0 +1,5 @@
+**Standards: the previous finding is resolved.** The revised [proof wording](/Users/hoppworks/.codex/worktrees/rhai-x14-zero-cap-20261113/.scratch/all-tickets/posix-current-unchecked-20261130/proof.md:71) limits the recorded 30-minute timeout to Linux and explicitly says the Darwin originals do not establish its timeout parameter. Both runner status files record exit 0; the cleanup and independent readback records support removal of the recorded outer sessions.
+
+**Spec: the earlier PASS remains at its narrow scope** for the named POSIX slice. This wording correction does not change that assessment or extend it to Windows, other feature profiles, all resource limits, whole Ticket 03, A–F, or release acceptance.
+
+This was a read-only follow-up. I did not edit, build, run tests, access the network, delegate, or perform a duplicate run.
