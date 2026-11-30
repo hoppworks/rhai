@@ -3244,6 +3244,22 @@ were rechecked offline; only the missing combined profile was rebuilt. The
 single independent combined Standards/Spec review **passed** without findings.
 Other faults, Windows, B/C, Ticket 03 and release acceptance remain open.
 
+### Native POSIX Timeout before natural ECHILD (2026-11-30)
+
+The same real-OS public-Engine boundary now also accepts `run` Timeout before
+natural `ECHILD` under DirectChild and Managed on Darwin and Workhorse Linux,
+Rust/Cargo 1.77.2. The observer confirmed a live child and its parent/group,
+withheld release until the deadline, then checked no voluntary-exit record,
+exact PID `ESRCH` and Managed-group `ESRCH`. The typed report retained the
+first Timeout cause, no observed exit, `timed_out=false` because cleanup
+custody was lost, and an explicit diagnostic. Each host's base and combined
+profiles passed two wrong-cause RED 101 controls and a restored full 12/0/0
+target. The first Darwin attempt stopped at a fixture stdout assumption and
+is excluded. The [source-bound originals and cleanup proof](../.scratch/all-tickets/posix-natural-echild-timeout-overlap-20261130/proof.md)
+passed one independent combined Standards/Spec review. `Child.wait` has no
+automatic cancellation deadline; no such case is claimed. Other faults,
+Windows, Package B/Ticket 03 and release remain open.
+
 ### Current native POSIX core Rust 1.66 gates (2026-11-30)
 
 The infrastructure split changed `Cargo.msrv.lock` at `5b8a8bb74`, so the
