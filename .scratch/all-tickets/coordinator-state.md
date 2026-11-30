@@ -1,5 +1,13 @@
 # Current Rhai implementation state
 
+## Update — 2026-11-30
+
+- Native Darwin 1.77.2 X21 cap+1 under `unchecked`: bound RED101/GREEN0,
+  combined review PASS. See `darwin-x21-cap1-unchecked-20261130/proof.md`.
+  Only this named row closes.
+- Next: continue uncovered Unix/process and Windows source criteria; retain
+  existing evidence and keep full X21/Ticket 03 open.
+
 ## Update — 2026-11-29
 
 - The X21 zero-cap candidate received an independent Standards/Spec review.

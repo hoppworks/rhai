@@ -6496,8 +6496,9 @@ fn process_output_limit_is_primary_and_retains_each_stream_prefix_at_n_plus_one(
         } else {
             vec![b'e'; CAP]
         };
-        assert_output_limit_error(error, stream, &expected_prefix);
         assert_io_stress_record(&record_path, INPUT_BYTES, false);
+        eprintln!("x21_cap_plus_one stream={stream} child_record_valid=true child_reaped=true");
+        assert_output_limit_error(error, stream, &expected_prefix);
     }
 }
 
