@@ -2567,6 +2567,21 @@ RED-control directory cited by the 1.93.0 Darwin proof is absent, so this
 package uses fresh controls. Other profiles, Windows, Ticket 03 and
 A–F/release remain open.
 
+### Native POSIX X18 current integration evidence reuse (2026-11-30)
+
+The original Darwin X18 attempt02 RED and attempt03 GREEN remain accepted at
+their recorded 1.93.0 source, lock and base profile; the parser error in
+attempt02 did not invalidate its actual failing assertion. The X18 test
+body and the child's stdin-reading branch are byte-identical to those
+originals. Fourteen already reviewed native Darwin/Linux Rust 1.77.2
+integration GREEN rows across seven feature profiles run the unchanged test
+and reach its child record and reaping assertions. Their original logs,
+statuses, source/lock bindings and manifests were rechecked. The old RED
+transfers only assertion sensitivity; each distinct behavior row relies on
+its own native GREEN. [The X18 reuse proof](../.scratch/all-tickets/posix-x18-reuse-20261130/proof.md)
+records the exact profiles and the combined PASS. No new build was needed.
+Windows, `no_index`, other profiles, Ticket 03 and A–F/release remain open.
+
 ## Appendix A: precedents, condensed
 
 What each reference contributed to sections 3 and 4. Nothing was copied; each row was

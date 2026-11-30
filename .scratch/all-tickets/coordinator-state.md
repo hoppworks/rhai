@@ -2,8 +2,8 @@
 
 ## Decision and next action — 2026-11-30
 
-- Continue all tickets. POSIX X1/X3/X7/X9/X10/X12–X17/P11/P14/F23 and Darwin P2/P10/X2/X4–X6/X8/X11 accepted.
-  Next inspect X18 current-source proof; Windows login and macOS F19 remain open.
+- Continue all tickets. POSIX X1/X3/X7/X9/X10/X12–X18/P11/P14/F23 and Darwin P2/P10/X2/X4–X6/X8/X11 accepted.
+  Next inspect X19/X20 current-source proof; Windows login and macOS F19 remain open.
 - Fork `https://github.com/hoppworks/rhai.git` has only remote `main`; verify
   HEAD before atomic push. Use lowercase `hoppworks <daniel@hoppworks.de>`;
   never write upstream or touch dirty project-main/foreign worktrees.
@@ -66,6 +66,8 @@
   four REDs/host, distinct raw/text child records and combined review; see `posix-process-capture-20261130/`.
 - POSIX X14/X16/X17 I/O accepts Darwin/Linux1.77.2 base/sync+unchecked,
   three REDs/host, three GREENs/profile and combined PASS; see `posix-process-io-20261130/`.
+- POSIX X18 accepts 14 recorded-source 1.77.2 Darwin/Linux integration rows
+  by exact old RED assertion plus native GREEN/reaping reuse; see `posix-x18-reuse-20261130/`.
 - POSIX X9/X10 exact override and only-explicit-keys `env_clear` accept Darwin/Linux1.77.2
   base/sync+unchecked with two REDs/host, child census/reap and focused PASS; see `posix-process-env-20261130/`.
 - Darwin1.77.2 base/sync+unchecked P2/P10/X2/X8 and X4–X6/X11 accept eight REDs/eight GREENs,
@@ -94,7 +96,5 @@
   `/root/.local/share/agent-builds/rhai/rhai-windows-fresh-20261130-7fdd1744/`.
   Retire by 2026-12-01T12:00+01. Login needs password change; originals off,
   CWD candidate foreign. Preserve both original VMs and all foreign work.
-- macOS F19 remains open: APFS gave `EILSEQ`; own writable HFS+ returned a
-  percent-escaped `%FF` listing. Probe/export preserved; exact image removed.
-- Prior attempts, causes, proofs and limits: `.scratch/all-tickets/`,
-  `docs/sys-package-plan.md`, `git show ebff5c3:.scratch/all-tickets/coordinator-state.md`; no budget/approval reset.
+- macOS F19 remains open: APFS `EILSEQ`, own HFS+ `%FF` listing; probe/export preserved, exact image removed.
+- Prior attempts/causes/proofs/limits: `.scratch/all-tickets/`, `docs/sys-package-plan.md`, `git show ebff5c3:.scratch/all-tickets/coordinator-state.md`; no budget/approval reset.
