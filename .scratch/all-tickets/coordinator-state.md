@@ -18,7 +18,7 @@
   `posix-x21-*-overlap-20261130/` binds RED/GREEN/review/cleanup. First Darwin launcher exit unrecorded.
 - Current Darwin/LLLM1.77.2 X21 metadata/serde+sync accepts four same-step/cap and four reused deadline rows:
   16 RED101/GREEN0 Cargo results, child/owner readbacks and follow-up PASS after fixture-transfer BLOCK; see `posix-x21-metadata-sync-reuse-20261130/`.
-- Current Darwin/Workhorse1.77.2 zero cap accepts `no_index` scalar Direct+Managed in three profiles (24 RED, six 8/0/0 targets) and `run_raw` Direct+Managed base/sync+unchecked (24 RED, four full targets GREEN). PID/PGID/ESRCH and combined reviews PASS; see `posix-x21-noindex-*-20261130/`, `posix-x21-raw-zero-20261130/`. Darwin raw runner numeric exit unrecorded.
+- Darwin/Workhorse1.77.2 X21 zero cap accepts `no_index` scalar in three profiles (24 RED, six 8/0/0 targets) and `run_raw` Direct+Managed in six profiles (32 RED, twelve full GREENs). PID/PGID/ESRCH and reviews PASS; see `posix-x21-noindex-*-20261130/`, `posix-x21-raw-zero-20261130/`. First Darwin raw runner exit unrecorded.
 - Linux 1.77.2 pending-stdin BrokenPipe `unchecked` accepts the named public
   process row by reused assertion RED, GREEN and combined review. Historical
   Cargo-home isolation and live fd-0 absence are unproven; see

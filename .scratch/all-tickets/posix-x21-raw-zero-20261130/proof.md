@@ -1,8 +1,8 @@
 # Native POSIX `run_raw` zero-output-cap contract
 
-Status: accepted for DirectChild and Managed under two exact feature profiles on
-native Darwin arm64 and Workhorse Linux x86_64, Rust/Cargo 1.77.2. The single
-combined independent review returned Standards PASS and Spec PASS. This is a
+Status: accepted for DirectChild and Managed under six exact feature profiles on
+native Darwin arm64 and Workhorse Linux x86_64, Rust/Cargo 1.77.2. Combined
+independent reviews returned Standards PASS and Spec PASS. This is a
 named X21 process-path slice, not all of X21, Ticket 03, Windows, or release.
 
 ## Source and public behavior
@@ -76,3 +76,58 @@ report stream, and its Managed fixture proves group absence for one leader,
 not closure of a surviving descendant. Existing separate X34/X35 evidence
 covers descendant behavior at its own source/profile binding. Other X21
 paths, feature combinations, macOS F19 and native Windows remain open.
+
+## Current-source metadata and numeric profile extension
+
+At fork-main `4474d89dd1f564a6a0a8547376594f32350f197d`, both hosts reused
+the immutable final R6 source archive (SHA-256
+`b11578d96392377d367ba4016ab916ade1f612be2922b84a91890d204d9e46b5`)
+and the same pinned optional lock. All 515 archive regular files match this
+revision except the later `docs/sys-package-plan.md` updates; relevant code,
+test, manifest and lock inputs are unchanged. Each private build scope used
+Rust/Cargo 1.77.2, its own Cargo home and target, three jobs and a 30-minute
+scoped runner. The exact commands are in each exported `run.sh`.
+
+| Features after `testing-environ,sys,net` | Darwin full target | Workhorse Linux full target |
+|---|---:|---:|
+| `metadata,serde` | 61/0/2 | 69/0/3 |
+| `f32_float,metadata,serde` | 62/0/2 | 70/0/3 |
+| `only_i32,no_float,metadata,serde` | 39/0/2 | 39/0/2 |
+| `sync,metadata,serde,unchecked` | 60/0/2 | 68/0/3 |
+
+Each host/profile first ran the public selector with a deliberately wrong
+DirectChild/stdout retained-prefix expectation. All eight controls exited
+Cargo 101 with the named `raw stdout prefix` assertion and top-level libtest
+0/1, after the child's PID/PGID and absence were observed. The restored full
+`sys_process` target then exited Cargo 0 with the counts above and zero
+filtered tests. Every GREEN logged six distinct DirectChild/Managed ×
+silent/stdout/stderr cases, child absence, and Managed group absence. The test
+checks silent empty Blobs and typed `OutputLimit`, empty retained prefix and
+incomplete overflowing stream. The one RED per profile calibrates one
+assertion; it is not an independent sensitivity control for every stream.
+
+Darwin originals are at
+`/Users/hoppworks/projects/rhai-dev-infra/verification-20261130-x21-raw-zero-feature-matrix-darwin/`,
+with original `SHA256SUMS` hash
+`e1ae3f17d0dd6ec259f2f510ba74df55795c95107904c400c33feac54b995012`.
+Workhorse originals are at
+`/root/projects/rhai-dev-infra/verification-20261130-x21-raw-zero-feature-matrix-workhorse/`,
+mirrored and hash-checked at
+`/Users/hoppworks/projects/rhai-dev-infra/verification-20261130-x21-raw-zero-feature-matrix-linux-mirror/`,
+with original manifest hash
+`b345197cca6cedb2e8bce35e7abd00a6e81748d4a61ab75bac5ae847b643f612`.
+Pre/post selected input hashes match. Both outer runners returned 0; the
+private runtime and exact outer session on each host are absent. A later
+read-only Workhorse check reconfirmed original hashes, the source archive and
+exact scope absence in the Darwin folder's `remote-live-readback.txt`.
+
+The feature-extension independent combined review in the Darwin folder,
+SHA-256 `b99ed153709dc3ea8e97d3ee5567e30fc0179f19d9a12bc10cfeb0eff8722e03`,
+returned Standards PASS / Spec PASS for these four additional profiles on
+each host. Its attempted parallel code-review workflow could not load its
+sub-agent thread context, so the same reviewer performed both axes; no
+acceptance was inferred from that failed dispatch. The earlier proof's
+unaffected-stream and surviving-descendant limits remain. If an absence
+assertion fails, the test alone does not clean up the remaining child/group;
+the successful scoped runs recorded no such failure. Windows, other X21
+paths/profiles, whole Ticket 03 and release remain open.

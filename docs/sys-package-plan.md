@@ -1597,13 +1597,15 @@ review. These additions do not close X23-X31 or A-F beyond the named Linux rows.
 | X37 | Managed group/sentinel tests; accepted Linux managed proofs; linux-x37-managed-drop-unchecked-20261015/proof.md; linux-x37-managed-drop-base-20261015/proof.md | Partial. Accepted named Linux x86_64/Bazzite 44, Rust/Cargo 1.77.2 final-clone-drop rows under testing-environ,sys; testing-environ,sys,unchecked; testing-environ,sys,sync,unchecked; and checked testing-environ,sys,sync (linux-x37-sync-20261015/proof.md). Rows prove nonfinal drop preserves leader/worker/leaf, final drop yields exact absence while the separate sentinel remains live, and explicit sentinel cleanup. Earlier base/sync+unchecked runner parser statuses and their evidence caveats remain documented in their proof folders. Windows Job membership and broader native/feature rows remain open. Native Darwin1.77.2 base is reused from X27's identical managed final-clone-drop proof; checked sync/base unchecked/sync+unchecked now pass fresh GREEN/readbacks with combined review (`.scratch/all-tickets/darwin-lifecycle-profiles-20261025/`). This closes only that named host/sentinel selector at these profiles. |
 | X38 | Linux and Darwin escaped-pipe proof packets | Partial. Accepted Linux x86_64/Bazzite 44, Rust/Cargo 1.77.2: named deadline/escaped-reader, kill-capture and post-reap-cancel rows under `testing-environ,sys` and `testing-environ,sys,unchecked`; the unchecked outer runner status 127 remains unexplained and is not claimed successful. The two named kill-capture/post-reap selectors also pass checked and unchecked sync profiles with combined review (`.scratch/all-tickets/linux-x38-escaped-sync-20261015/`). Darwin arm64/macOS 27.0.1: the earlier Rust/Cargo 1.93.0 assertion-sensitivity slice remains accepted; the two named selectors now pass at base `testing-environ,sys` on Rust/Cargo 1.77.2, reusing function-hash-bound REDs and current-candidate GREENs with exact-identity fixture cleanup and independent PID readback (`.scratch/all-tickets/darwin-escaped-capture-cleanup-20261025/proof.md`; combined review PASS). All other selectors, OS, feature and MSRV rows remain open. Both named native Darwin1.77.2 capture selectors additionally pass checked sync/base unchecked/sync+unchecked with combined review (`.scratch/all-tickets/darwin-lifecycle-profiles-20261025/`), reusing the accepted base source/control packet; six new GREENs, no repeated base controls. |
 
-The current native POSIX `run_raw` zero-output-cap path now has a separate
+The current native POSIX `run_raw` zero-output-cap path has separate
 DirectChild/Managed public-Engine proof on Darwin and Workhorse Linux at Rust
-1.77.2 under base `testing-environ,sys,net` and `sync,unchecked`: 24 intended
-assertion REDs, four full affected targets GREEN, independent PID/PGID absence
-and combined Standards/Spec PASS. The scoped result and Darwin outer-wrapper
-exit limitation are recorded in
-`.scratch/all-tickets/posix-x21-raw-zero-20261130/proof.md`. Other X21,
+1.77.2 under base `testing-environ,sys,net`, `sync,unchecked`, and four
+additional metadata/numeric/combined profiles. The base pair has 24 intended
+assertion REDs and four full affected targets GREEN; the extension adds eight
+intended REDs and eight full targets GREEN. Every restored profile checks
+PID/PGID absence, and combined Standards/Spec reviews passed. The exact
+profiles, scope cleanup and original Darwin outer-wrapper exit limitation are
+in `.scratch/all-tickets/posix-x21-raw-zero-20261130/proof.md`. Other X21,
 native Windows and release criteria remain open.
 
 A further native Darwin 27.2.1/Rust 1.93.0 `testing-environ,sys` row for
