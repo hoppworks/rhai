@@ -2485,6 +2485,19 @@ lock, original logs and exact cleanup are in [the F23 proof](../.scratch/all-tic
 The combined review passed. This is one alias/canonical spelling slice;
 other F23 paths, Windows, Ticket 02 and release remain open.
 
+### Native Darwin P2/P10/X2/X8 process no-start contract (2026-11-30)
+
+At Rust/Cargo 1.77.2, native Darwin public-Engine `run` tests now accept
+default-policy and nonmatching allow-list denial, missing executable and
+missing cwd under `testing-environ,sys` and `testing-environ,sys,sync,unchecked`.
+Denied and failed starts leave child records absent; exact allow-list and
+valid-executable controls write independent records and are reaped. Four
+wrong-marker base RED controls exited 101 after host readbacks; two selectors
+passed under each profile. Source, optional lock, commands, original logs,
+exact cleanup and combined PASS are in [the process no-start proof](../.scratch/all-tickets/darwin-process-no-start-20261130/proof.md).
+The earlier Linux baseline remains accepted at its recorded revision.
+Windows, other profiles, Ticket 03 and A–F/release remain open.
+
 ## Appendix A: precedents, condensed
 
 What each reference contributed to sections 3 and 4. Nothing was copied; each row was

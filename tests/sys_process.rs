@@ -5102,6 +5102,11 @@ fn default_and_nonmatching_process_policies_deny_public_run_without_starting_chi
         !mismatch_record.exists(),
         control_record_contents.trim()
     );
+    match std::env::var("RHAI_PROCESS_NO_START_WRONG_EXPECTATION").ok().as_deref() {
+        Some("default") => assert!(default_record.exists(), "P2 deliberate wrong no-start expectation"),
+        Some("allowlist") => assert!(mismatch_record.exists(), "P10 deliberate wrong no-start expectation"),
+        _ => {}
+    }
 }
 
 #[test]
@@ -5164,6 +5169,11 @@ fn missing_program_and_cwd_report_not_found_without_starting_child() {
     }
     assert!(!missing_cwd_record.exists(), "missing working directory started the child fixture");
     eprintln!("x8_missing_cwd io_kind=NotFound child_record_absent=true");
+    match std::env::var("RHAI_PROCESS_NO_START_WRONG_EXPECTATION").ok().as_deref() {
+        Some("program") => assert!(missing_program_record.exists(), "X2 deliberate wrong no-start expectation"),
+        Some("cwd") => assert!(missing_cwd_record.exists(), "X8 deliberate wrong no-start expectation"),
+        _ => {}
+    }
 }
 
 #[cfg(not(feature = "no_index"))]
