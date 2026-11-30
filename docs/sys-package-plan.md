@@ -3080,6 +3080,20 @@ review **passed**.
 Natural wait faults, held-zombie boundaries, Windows Jobs and whole X34
 remain open.
 
+The same native Darwin/Workhorse Linux/Rust 1.77.2 fixture now also tests a
+real deadline while its Managed leader, worker and leaf remain live in their
+verified group. The leader flushes one output byte before the two-second
+deadline; an injected non-consuming cleanup wait failure leaves the primary
+`Timeout` cause and exact partial output in an immutable incomplete report.
+Each host passed one post-cleanup wrong-expectation RED 101, then four GREEN 0
+cases for the new timeout and affected OutputLimit selectors under base and
+`net,no_index,sync,metadata,unchecked,no_float`. Independent host readback
+found 15 exact PIDs and five groups `ESRCH` per host; Linux recorded ten
+adopted-child waits. The [source-bound proof](../.scratch/all-tickets/posix-managed-desc-timeout-fault-20261130/proof.md)
+retains original results, source/lock binding and scoped cleanup. Combined
+Standards/Spec review **passed**. Natural kernel faults, held-zombie boundaries,
+Windows Jobs and full X34/Package B/Ticket 03/release remain open.
+
 ### Current native POSIX core Rust 1.66 gates (2026-11-30)
 
 The infrastructure split changed `Cargo.msrv.lock` at `5b8a8bb74`, so the

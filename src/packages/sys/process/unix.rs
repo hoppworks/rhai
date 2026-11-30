@@ -6145,9 +6145,19 @@ mod tests {
                 .expect("reap worker after missing identity ACK");
             return;
         }
-        std::io::stdout()
-            .write_all(&vec![b'X'; 8192])
-            .expect("write real output overflow");
+        let timeout_mode = std::env::var("RHAI_MANAGED_DESC_CAUSE")
+            .ok()
+            .as_deref()
+            == Some("timeout");
+        if timeout_mode {
+            std::io::stdout()
+                .write_all(b"T")
+                .expect("write real partial output before deadline");
+        } else {
+            std::io::stdout()
+                .write_all(&vec![b'X'; 8192])
+                .expect("write real output overflow");
+        }
         std::io::stdout().flush().unwrap();
         assert!(
             managed_desc_wait(&root.join("release"), Duration::from_secs(15)),
@@ -6157,9 +6167,12 @@ mod tests {
     }
 
     #[cfg(any(target_os = "linux", target_os = "macos"))]
-    #[test]
-    fn managed_output_limit_wait_fault_closes_leader_worker_and_leaf() {
-        const SELF: &str = "packages::sys::process::unix::tests::managed_output_limit_wait_fault_closes_leader_worker_and_leaf";
+    fn managed_wait_fault_closes_descendants(cause_mode: &str, test_name: &str) {
+        let timeout_mode = match cause_mode {
+            "timeout" => true,
+            "output" => false,
+            other => panic!("unknown managed descendant cause mode: {other}"),
+        };
         if std::env::var("RHAI_MANAGED_DESC_CONTROLLER")
             .ok()
             .as_deref()
@@ -6215,12 +6228,12 @@ mod tests {
             package.register_into_engine(&mut engine);
             let root_literal = quote_rhai(root.to_str().unwrap());
             let timeout = if cfg!(feature = "no_float") {
-                "6"
+                if timeout_mode { "2" } else { "6" }
             } else {
-                "6.0"
+                if timeout_mode { "2.0" } else { "6.0" }
             };
             let options = format!(
-                "#{{ env_clear: true, env: #{{ \"RHAI_MANAGED_DESC_ROLE\": \"leader\", \"RHAI_MANAGED_DESC_ROOT\": {root_literal} }}, timeout: {timeout}, max_output: 4096 }}"
+                "#{{ env_clear: true, env: #{{ \"RHAI_MANAGED_DESC_ROLE\": \"leader\", \"RHAI_MANAGED_DESC_ROOT\": {root_literal}, \"RHAI_MANAGED_DESC_CAUSE\": \"{cause_mode}\" }}, timeout: {timeout}, max_output: 4096 }}"
             );
             #[cfg(feature = "no_index")]
             let script = format!("run({}, {options})", quote_rhai(&program));
@@ -6239,7 +6252,7 @@ mod tests {
                 .join()
                 .expect("native descendant observer completed");
             fs::write(root.join("api-returned"), b"public run returned\n").unwrap();
-            let error = result.expect_err("injected wait fault after output overflow must error");
+            let error = result.expect_err("injected wait fault after cancellation must error");
             let sys_error = match error.as_ref() {
                 EvalAltResult::ErrorRuntime(value, _) => {
                     value.clone().try_cast::<SysError>().unwrap()
@@ -6283,19 +6296,29 @@ mod tests {
                 "managed descendant survived cleanup"
             );
             assert_eq!((group_probe, group_errno), (-1, Some(libc::ESRCH)));
-            assert!(
-                matches!(cause, ProcessCause::OutputLimit(_)),
-                "primary overflow cause changed: {cause:?}"
-            );
-            assert_eq!(report.stdout_bytes().len(), 4096);
+            if timeout_mode {
+                assert!(
+                    matches!(cause, ProcessCause::Timeout(_)),
+                    "primary deadline cause changed: {cause:?}"
+                );
+                assert_eq!(report.stdout_bytes(), b"\nrunning 1 test\nT");
+            } else {
+                assert!(
+                    matches!(cause, ProcessCause::OutputLimit(_)),
+                    "primary overflow cause changed: {cause:?}"
+                );
+                assert_eq!(report.stdout_bytes().len(), 4096);
+            }
             let harness_prefix = b"\nrunning 1 test\n";
             assert!(report.stdout_bytes().starts_with(harness_prefix));
-            assert!(
-                report.stdout_bytes()[harness_prefix.len()..]
-                    .iter()
-                    .all(|byte| *byte == b'X'),
-                "the captured prefix changed after the libtest header"
-            );
+            if !timeout_mode {
+                assert!(
+                    report.stdout_bytes()[harness_prefix.len()..]
+                        .iter()
+                        .all(|byte| *byte == b'X'),
+                    "the captured prefix changed after the libtest header"
+                );
+            }
             assert!(!report.stdout_complete() && !report.timed_out());
             assert!(report.cleanup_diagnostics().iter().any(|diagnostic| {
                 diagnostic.operation() == "reap child"
@@ -6314,8 +6337,8 @@ mod tests {
                     "published process error changed after service cleanup"
                 );
             }
-            eprintln!("managed_desc_fault_result leader={} worker={} leaf={} group={} primary=OutputLimit report_frozen=true cleanup=ESRCH",
-                members[0].pid, members[1].pid, members[2].pid, members[0].group);
+            eprintln!("managed_desc_fault_result leader={} worker={} leaf={} group={} primary={} report_frozen=true cleanup=ESRCH",
+                members[0].pid, members[1].pid, members[2].pid, members[0].group, if timeout_mode { "Timeout" } else { "OutputLimit" });
             if std::env::var_os("RHAI_MANAGED_DESC_WRONG_EXPECTATION").is_some() {
                 assert!(
                     !absent[1],
@@ -6330,7 +6353,7 @@ mod tests {
         let fixture = FixtureDir::new();
         let release = fixture.0.join("release");
         let nested = Command::new(std::env::current_exe().unwrap())
-            .args(["--exact", SELF, "--nocapture"])
+            .args(["--exact", test_name, "--nocapture"])
             .env("RHAI_MANAGED_DESC_CONTROLLER", "inner")
             .env("RHAI_MANAGED_DESC_ROOT", &fixture.0)
             .stdout(Stdio::inherit())
@@ -6379,6 +6402,24 @@ mod tests {
         assert!(
             status.success(),
             "managed descendant contract failed: {status}"
+        );
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[test]
+    fn managed_output_limit_wait_fault_closes_leader_worker_and_leaf() {
+        managed_wait_fault_closes_descendants(
+            "output",
+            "packages::sys::process::unix::tests::managed_output_limit_wait_fault_closes_leader_worker_and_leaf",
+        );
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[test]
+    fn managed_timeout_wait_fault_closes_leader_worker_and_leaf() {
+        managed_wait_fault_closes_descendants(
+            "timeout",
+            "packages::sys::process::unix::tests::managed_timeout_wait_fault_closes_leader_worker_and_leaf",
         );
     }
 
