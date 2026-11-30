@@ -45,8 +45,8 @@
   combined review; see `posix-current-metadata-sync-20261130/`.
   Current combined sync+unchecked passes 164/171; no_index/sync/metadata/unchecked
   passes 105/103 with four REDs and review; see `posix-current-sync-unchecked-20261130/`.
-- POSIX E4 raw OS bytes and `env_var`/`env_vars` omission pass Darwin/Linux
-  base+three profiles with RED101/review/cleanup; see `posix-e4-raw-env-20261130/proof.md`.
+- POSIX E4 Darwin/Linux base+three PASS (`posix-e4-raw-env-20261130/`);
+  named env-parent isolation Darwin/Linux PASS (`env-parent-isolation-20261130/`).
 - P11/X7 POSIX cwd: named Darwin/Linux absolute/parent/symlink denials and opened-root `run_raw`/`spawn`, latest two RED/seven GREEN per host, review PASS (`posix-p11-cwd-completion-20261130/`). Earlier `posix-p11-*`/R5 proofs retain failures.
   P14/F23 current f32+metadata/serde add eight RED/GREEN rows (`posix-p14-f23-current-20261130/`).
 - POSIX X1/X3/X12/X15 capture and X14/X16/X17 I/O accept Darwin/Linux1.77.2 base/sync+unchecked

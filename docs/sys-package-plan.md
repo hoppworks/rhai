@@ -1873,8 +1873,15 @@ run. Native Darwin arm64/macOS 27.2.1, Rust/Cargo 1.77.2 passed the full
 `testing-environ,sys,metadata` `sys_env` target and the affected `sys_policy`
 selector after a deliberately wrong parent-variable expectation failed at its
 intended assertion. The [bound proof](../.scratch/all-tickets/env-parent-isolation-20261130/proof.md)
-closes the inherited parent-mutation concern for these callers; other
-platforms and unrelated `sys` regressions remain open.
+closes the inherited parent-mutation concern for these callers on Darwin.
+The same helper and caller bodies at clean source `49cb2536` passed
+`sys_env` (10/0) and `sys_policy` (25/0) under native Workhorse Linux/Rust
+1.77.2 `testing-environ,sys`. Their accepted original manifest was
+revalidated; an independent combined applicability review transferred only
+the Mac wrong-parent assertion control and accepted the named Linux GREEN
+without another build. The [same proof](../.scratch/all-tickets/env-parent-isolation-20261130/proof.md)
+records the source/lock binding and limits. Other profiles, Windows and
+unrelated `sys` regressions remain open.
 
 The optional `sys`/`net` Rust 1.77.2 Cargo entry now has a tracked
 `Cargo.sys-msrv.lock`, separate from the core Rust 1.66.0 lock. The

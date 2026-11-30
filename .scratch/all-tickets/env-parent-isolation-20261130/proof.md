@@ -44,3 +44,34 @@ The independent combined Standards/Spec review found no open issue in this
 bounded package. It confirmed the current helper callers, exact parent
 readbacks, control failure, restored results, source/lock hashes and scope
 cleanup.
+
+## Workhorse Linux applicability — 2026-11-30
+
+The earlier accepted [package-alone runtime proof](../package-alone-runtime-current-20261130/proof.md)
+contains a native Workhorse Linux/Rust 1.77.2 `testing-environ,sys` Cargo 0
+run at clean source `49cb2536f0c98a02a1a514ef14c1280e0eda1caf` and the
+same optional lock SHA-256
+`0b18f344792b1ee3fb22de5da918c4bec0b911c3d6a5f12800879d1848adceff`.
+Its original `sys-green.log` records `sys_env` 10/0 and `sys_policy` 25/0,
+including `test_env_var_set_and_unset` and `test_env_allow_list`; the runner
+returned zero and removed its empty owned scope. The Workhorse original and
+Mac mirror both validate against manifest SHA-256
+`116c869536b34194d46934e80740d7d510229b91accb26219bf90ec6b3c325a8`.
+
+`git show 49cb2536:tests/sys_support/mod.rs` has SHA-256
+`316c7cc75590b2a0a37dec8a7eed664ac43268d9f9e07159c56d29149f57a811`,
+equal to this proof's restored Mac helper and the current helper. The
+`test_env_var_set_and_unset` and `test_env_allow_list` bodies are also
+unchanged between the Mac control, Linux run and current checkout. The
+helper's exact-child selection and post-child reread of requested parent
+keys, selector keys and cwd are unconditional across the Mac `metadata`
+profile and Linux base profile. The Mac status-101 wrong-parent assertion is
+reused only as an assertion-sensitivity control; **no Linux RED is claimed**.
+The Linux GREEN itself executed the parent reread in the successful callers.
+
+An independent combined Standards/Spec applicability review returned
+**PASS/PASS** for this named Linux row without another build or edit. The
+source archive used by the earlier Linux run has been retired; its accepted
+commit provenance and validated original manifest support this narrow reuse,
+not wholesale current-tree or all-variable acceptance. Other feature
+profiles, unrelated regressions and Windows remain open.
