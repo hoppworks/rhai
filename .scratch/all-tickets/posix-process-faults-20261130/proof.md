@@ -7,7 +7,7 @@ Three existing injected fault-path selectors pass on native Darwin arm64
 Rust/Cargo 1.77.2 and `testing-environ,sys,net`. These are the initial six
 host/selector rows, not acceptance of every process fault, Package B, Windows,
 or release.
-The selected current `src/packages/sys/process/unix.rs` SHA-256 is
+The initially selected `src/packages/sys/process/unix.rs` SHA-256 was
 `d821d9543f919622eedd33a388f7fb5486afeca43852d3c1b35a7596ffec0f71`;
 the optional `Cargo.sys-msrv.lock` SHA-256 is
 `0b18f344792b1ee3fb22de5da918c4bec0b911c3d6a5f12800879d1848adceff`.
@@ -167,9 +167,65 @@ A later live Workhorse original-manifest/scope readback has SHA-256
 The [combined numeric review](numeric-independent-review.md) returned
 Standards PASS and Spec PASS, zero findings, for these eight rows.
 
-All 30 accepted rows use injected fault seams with real public Rhai `run`
-calls and child processes. The ECHILD operation-count assertion covers an
-observed post-quarantine worker traversal, not unlimited future time. The
-`ESRCH` readback establishes PID absence at that point, not which actor
-reaped it. Independently occurring kernel faults, other profiles, Windows,
-remaining Package B semantics, full Ticket 03 and release remain open.
+## `no_index` pipe-setup fixture repair
+
+The original post-spawn pipe-setup selector under
+`testing-environ,sys,net,no_index,sync,metadata,unchecked` failed on native
+Darwin before child startup: Cargo 101 reported
+`ErrorParsing(BadInput(UnexpectedInput("[")))` for the test fixture's array
+literal. The outer diagnostic runner exited 0 because it recorded that Cargo
+failure; it did not claim acceptance. Its exact private scope was removed.
+The original diagnostic manifest SHA-256 is
+`04f4d07d41b573fd9ba52e65a36e708a540e4f51bf08ec80117d03c4e69dece5`.
+
+The fixture now creates a `0700` shell script beside its child record under
+the unique temporary directory when `no_index` is enabled. It invokes that
+program through scalar public `run`, so the child executes independently of
+the injected pipe-configuration failure. Other profiles construct the same
+Rhai `run("/bin/sh", ["-c", ...], options)` call as before. No product code
+changed. The patch SHA-256 is
+`d8217d80a0a5e9480a6ebb692c8ea873b85911592bc7b97f73940761dfe877c1`;
+applying it to the pinned original archive yielded the current test-source
+SHA-256 `778e7a52ac2066b9e594b2a51493ce4712235d912730c327577a2a197cfddb2b`.
+A preflight applied the patch to that archive source and compared it
+byte-for-byte with the worktree.
+
+On each native host, the new `no_index,sync,metadata,unchecked` and base
+profiles each produced an intentional post-reap wrong-cause RED (Cargo 101,
+`0 passed / 1 failed`) and a restored GREEN (Cargo 0,
+`1 passed / 0 failed`). The four other affected prior profiles—`unchecked`,
+`sync,unchecked`, `only_i32,no_float`, `f32_float,metadata,serde`—each passed
+a current-source GREEN. Every saved outcome includes a real child marker and
+exact-PID `reap=ESRCH` readback. Both successful outer runners exited 0;
+pre/post input hashes match and the exact own build scopes are absent. This
+adds two `no_index` host rows and revalidates ten earlier post-spawn rows at
+the current source. The unaffected fault selectors retain their previous
+source-bound evidence; their test bodies and production behavior did not
+change. Rust/Cargo 1.77.2 and the optional lock above apply throughout.
+
+Darwin used the verified patch with the immutable source archive. Workhorse
+attempt 01 stopped **before Cargo** with outer exit 127 because `patch` is
+unavailable there; its exact scope was removed and its manifest SHA-256 is
+`e48b44702f95748d3f56877bb7341c578dcef17dba0fb2ef7657ea7000dfd329`.
+Attempt 02 overlaid the byte-identical current Rust test file and passed; no
+package installation occurred. The successful Darwin and Linux manifest
+hashes are `7eb1e1440819c29238dbed5268c081ed3405ac1bba4da90d5a6dedf070be9a30`
+and `3bf3d558af7f97421929d70f127a308f5bad5173cf4070e7d841917e33fa4741`.
+Their original files are at
+`/Users/hoppworks/projects/rhai-dev-infra/verification-20261130-noindex-pipe-setup-fix-darwin/`
+and `/root/projects/rhai-dev-infra/verification-20261130-noindex-pipe-setup-fix-workhorse-attempt02/`;
+the Linux attempt 01/02 mirrors are under
+`/Users/hoppworks/projects/rhai-dev-infra/verification-20261130-noindex-pipe-setup-fix-linux-attempt01-mirror/`
+and `/Users/hoppworks/projects/rhai-dev-infra/verification-20261130-noindex-pipe-setup-fix-linux-attempt02-mirror/`.
+A later live original-manifest and scope readback has SHA-256
+`715e07355aa8d5f9ea782a7e7bcc7262758e11156181e51e5f5f9c96b7a148bb`.
+The [combined fixture review](noindex-fix-independent-review.md) returned
+Standards PASS and Spec PASS, with no further rerun required for the affected
+post-spawn rows.
+
+The 32 accepted named rows use injected fault seams with real public Rhai
+`run` calls and child processes. The ECHILD operation-count assertion covers
+an observed post-quarantine worker traversal, not unlimited future time.
+`ESRCH` establishes PID absence at readback, not which actor reaped it.
+Independently occurring kernel faults, other profiles, Windows, remaining
+Package B semantics, full Ticket 03 and release remain open.

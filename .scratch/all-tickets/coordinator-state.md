@@ -5,7 +5,7 @@
 - Next: B/C/F; Windows password pending; macOS F19 open.
 - Fork `https://github.com/hoppworks/rhai.git` has only remote `main`; verify HEAD before atomic push.
   Use lowercase `hoppworks <daniel@hoppworks.de>`; never write upstream or touch dirty project-main/foreign worktrees.
-- Infrastructure separation `5b8a8bb74` checked; Agent Skills `d602442` and uncommitted retirement read; remote unchanged. Contributor entry is Cargo.
+- Infrastructure split `5b8a8bb74` and Agent Skills `d602442`+retirement checked; contributor entry Cargo.
   Workhorse runner: `/var/home/workhorse/projects/agent-skills/`; same revision/hash.
   `Cargo.msrv.lock` serves core1.66, `Cargo.sys-msrv.lock` optional1.77.2.
   Current POSIX Core1.66 check/lib/Engine and default 379/0/1 suite PASS; optional1.77.2 sys+net check PASS: `core-msrv-*-20261130/`, `core-msrv-full-suite-20261130/`, `sysnet-msrv-current-20261130/`.
@@ -77,7 +77,7 @@
 - Darwin1.77.2 pending-stdin BrokenPipe accepts base/`sync`/`unchecked`/`sync,unchecked`
   with live fd-0, typed error, cleanup and review; see `darwin-stdin-unchecked-20261130/`,
   `darwin-stdin-sync-unchecked-20261130/`, `darwin-sync-process-pair-20261130/`.
-- Package A/E, B Child.wait (six rows), and 30 POSIX fault rows accepted (`posix-process-faults-20261130/`; base/unchecked/sync+unchecked, ECHILD/no_index, numeric RED/GREEN/review PASS; initial checker failure retained). R6 baseline plus five profiles/host, R5, 16 compiler and six package-alone cells accepted (`posix-r6-all-metadata-20261130/`, `posix-r5-*-20261130/`, `package-negative-current-20261130/`, `package-alone-runtime-current-20261130/`). B/C/D/F, Ticket 03/release, Windows and remaining matrix open; production separate.
+- Package A/E, B Child.wait (six rows), and 32 POSIX fault rows accepted (`posix-process-faults-20261130/`; base/unchecked/sync+unchecked, ECHILD/no_index, numeric and repaired no-index pipe RED/GREEN/review PASS; checker/patch failures retained). R6 baseline plus five profiles/host, R5, 16 compiler and six package-alone cells accepted (`posix-r6-all-metadata-20261130/`, `posix-r5-*-20261130/`, `package-negative-current-20261130/`, `package-alone-runtime-current-20261130/`). B/C/D/F, Ticket 03/release, Windows and remaining matrix open; production separate.
 
 ## Custody, causes and boundaries
 

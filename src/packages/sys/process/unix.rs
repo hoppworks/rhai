@@ -3389,6 +3389,8 @@ mod tests {
     use std::os::fd::{AsRawFd, RawFd};
     use std::os::unix::ffi::OsStrExt;
     use std::os::unix::fs::OpenOptionsExt;
+    #[cfg(feature = "no_index")]
+    use std::os::unix::fs::PermissionsExt;
     use std::panic::{catch_unwind, AssertUnwindSafe};
     use std::path::{Path, PathBuf};
     use std::process::{Child, Command, Stdio};
@@ -5608,9 +5610,21 @@ mod tests {
         let shell = format!(
             "tmp=\"$RHAI_TEST_OWNER_RECORD.tmp\"; printf 'child-pid=%s child-ready=1\\n' \"$$\" > \"$tmp\"; mv \"$tmp\" \"$RHAI_TEST_OWNER_RECORD\"; IFS= read -r value < \"$RHAI_TEST_OWNER_RELEASE\""
         );
+        #[cfg(feature = "no_index")]
+        let program = {
+            let path = record.with_file_name("child-script.sh");
+            fs::write(&path, format!("#!/bin/sh\n{shell}\n")).unwrap();
+            fs::set_permissions(&path, fs::Permissions::from_mode(0o700)).unwrap();
+            quote_rhai(path.to_str().unwrap())
+        };
+        #[cfg(not(feature = "no_index"))]
+        let program = quote_rhai("/bin/sh");
+        #[cfg(feature = "no_index")]
+        let args = String::new();
+        #[cfg(not(feature = "no_index"))]
+        let args = format!(", [\"-c\", {}]", quote_rhai(&shell));
         let script = format!(
-            "run(\"/bin/sh\", [\"-c\", {}], #{{ env: #{{ \"RHAI_TEST_OWNER_RECORD\": {}, \"RHAI_TEST_OWNER_RELEASE\": {} }} }})",
-            quote_rhai(&shell),
+            "run({program}{args}, #{{ env: #{{ \"RHAI_TEST_OWNER_RECORD\": {}, \"RHAI_TEST_OWNER_RELEASE\": {} }} }})",
             quote_rhai(record.to_str().unwrap()),
             quote_rhai(release.to_str().unwrap()),
         );

@@ -960,6 +960,20 @@ Standards/Spec PASS. The two other selectors are cfg-excluded under
 `no_float`. Other cleanup faults, feature profiles, Windows and whole Package
 B remain open.
 
+The current `no_index` post-spawn pipe-setup fixture uses a private `0700`
+shell script and scalar `run`, avoiding the array literal that previously
+failed during Rhai parsing before child startup. The non-`no_index` call is
+byte-equivalent to the old fixture. Native Darwin/Workhorse Linux Rust/Cargo
+1.77.2 each passed wrong-cause RED and restored GREEN under the combined
+`no_index,sync,metadata,unchecked` profile and base, then GREEN in the four
+other affected profiles. Each result includes child/ESRCH readback. The first
+Workhorse attempt stopped before Cargo because `patch` was absent; its
+byte-exact overlay follow-up passed without installation. The
+[same fault-path proof](../.scratch/all-tickets/posix-process-faults-20261130/proof.md)
+and combined Standards/Spec PASS add two no-index host rows and revalidate
+the ten earlier post-spawn rows at the changed test source. Other Ticket 03,
+Windows and release requirements remain open.
+
 The native Darwin arm64/macOS 27.2.1, Rust/Cargo 1.77.2
 `testing-environ,sys,unchecked` pending-stdin BrokenPipe selector now has a
 source/lock-bound wrong-expectation RED101 and restored GREEN0. The existing
