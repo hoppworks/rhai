@@ -2636,6 +2636,25 @@ binds both reviews, attempts, source and lock hashes, original logs and
 exact scoped cleanup. Other profiles, Windows, `no_index`, managed
 behavior, Ticket 03, Package C and A–F/release remain open.
 
+### Native POSIX X27–X29 current-source lifecycle reuse (2026-11-30)
+
+Thirteen preserved native Darwin/LLLM Linux Rust/Cargo 1.77.2 full-suite
+GREENs now also accept their exact X27 final true-policy child drop,
+shared X28 false-policy retention/reaping and X29 live-child script throw
+rows. Eleven additionally execute the direct X28 capture/retention test;
+that test is `cfg`-excluded in two `only_i32,no_float` rows. The shared
+fixture and direct X28 function are unchanged at their relevant source
+seams; the selected Unix runtime and optional lock are pinned. Prior
+meaningful controls calibrate X27/X28 and the stronger X29 gate, with
+each native GREEN supplying its own child/controller/watchdog readback.
+One combined independent Standards/Spec review passed this bounded
+reuse after checking the original logs and nine manifests. [The lifecycle
+reuse proof](../.scratch/all-tickets/posix-lifecycle-reuse-20261130/proof.md)
+lists every host/profile and original. The older Linux base suite has a
+different runtime hash and is excluded. No new build was performed;
+Windows, `no_index`, other profiles/toolchains, full Ticket 03, Package C
+and A–F/release remain open.
+
 ## Appendix A: precedents, condensed
 
 What each reference contributed to sections 3 and 4. Nothing was copied; each row was

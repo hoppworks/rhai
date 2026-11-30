@@ -2,8 +2,8 @@
 
 ## Decision and next action — 2026-11-30
 
-- Continue all tickets. Prior named rows retain acceptance; X22–X26 add six
-  native rows each. Next inspect X27–X29; Windows login and macOS F19 remain open.
+- Continue all tickets. Prior rows retain acceptance; named POSIX X22–X29
+  advanced. Next inspect X31/matrix; Windows login and macOS F19 remain open.
 - Fork `https://github.com/hoppworks/rhai.git` has only remote `main`; verify
   HEAD before atomic push. Use lowercase `hoppworks <daniel@hoppworks.de>`;
   never write upstream or touch dirty project-main/foreign worktrees.
@@ -68,16 +68,16 @@
   rows with RED/GREEN, child readback/ESRCH and focused PASS; see `posix-process-terminal-20261130/`.
 - Direct X25/X26 accepts those six rows: 6 RED101, 6 GREEN0, 2 early cleanup
   controls, immediate ESRCH and focused PASS after BLOCK; see `posix-direct-kill-20261130/`.
+- POSIX X27/shared X28/X29 reuse accepts 13 native rows, direct X28 11 (no_float excluded); see `posix-lifecycle-reuse-20261130/`.
 - POSIX X9/X10 exact override and only-explicit-keys `env_clear` accept Darwin/Linux1.77.2
   base/sync+unchecked with two REDs/host, child census/reap and focused PASS; see `posix-process-env-20261130/`.
 - Darwin1.77.2 base/sync+unchecked P2/P10/X2/X8 and X4–X6/X11 accept eight REDs/eight GREENs,
   child readbacks/ESRCH and two reviews; see `darwin-process-no-start-20261130/`, `darwin-process-argv-env-20261130/`.
 - Darwin/Linux1.77.2 X30: 200 public `run` calls, stable FDs in base/unchecked
   and six sync/no_float profiles; `posix-x30-*-20261130/proof.md` binds RED/GREEN/census/review/cleanup (no reaping/Windows claim).
-- Darwin1.77.2 pending-stdin BrokenPipe accepts base, `sync`, `unchecked`
-  and `sync,unchecked` with live fd-0 readback, typed error, cleanup and review;
-  see `darwin-stdin-unchecked-20261130/`, `darwin-stdin-sync-unchecked-20261130/`
-  and `darwin-sync-process-pair-20261130/`.
+- Darwin1.77.2 pending-stdin BrokenPipe accepts base/`sync`/`unchecked`/`sync,unchecked`
+  with live fd-0, typed error, cleanup and review; see `darwin-stdin-unchecked-20261130/`,
+  `darwin-stdin-sync-unchecked-20261130/`, `darwin-sync-process-pair-20261130/`.
 - Package A cause and E metadata/docs slices are accepted in `docs/sys-package-plan.md`.
   B/C/D/F, whole X21/Ticket 03/A–F/release, Windows process/CWD and feature/MSRV matrix remain open; production approval is separate.
 
