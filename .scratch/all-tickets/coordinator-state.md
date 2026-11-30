@@ -2,14 +2,15 @@
 
 ## Decision and next action — 2026-11-30
 
-- Continue the authorized all-tickets implementation. The next adjacent native
-  Linux gap is the pending-stdin BrokenPipe process row under
-  `testing-environ,sys,sync,unchecked`: check existing proof/source binding and
-  Workhorse capacity first, then run a targeted public-Engine RED/GREEN only
-  if still uncovered. Retain original readback evidence and exact cleanup;
-  do not repeat accepted rows merely because the session or plan changed.
+- Continue the authorized all-tickets implementation. Next strengthen the
+  Linux pending-stdin fixture's live fd-0 readback before final Ticket 03
+  custody claims: the accepted Workhorse and LLLM behavioral rows both report
+  `fd0_absent_while_live=false`. Inspect the existing child fixture/observer
+  handshake, then make one focused public-Engine test/fixture change with a
+  bounded RED/GREEN and combined review. Preserve accepted behavior and avoid
+  rerunning unchanged profiles merely because the session or plan changed.
 - The fork `https://github.com/hoppworks/rhai.git` has only remote `main`.
-  Its latest readback was `64d6ed6e0658f607e2c86a1ffac0bf7ae5f8d8d0`
+  Its latest readback was `585782c7dc72d46228dc0b3512b8cef5bb4274ea`
   before the current evidence-only change. Commit and push atomically to that
   fork only, with author/committer exactly lowercase `hoppworks
   <daniel@hoppworks.de>`; never write to the public original or touch the dirty
@@ -33,7 +34,10 @@
 - Linux 1.77.2 pending-stdin BrokenPipe `unchecked` accepts the named public
   process row by reused assertion RED, GREEN and combined review. Historical
   Cargo-home isolation and live fd-0 absence are unproven; see
-  `linux-spawn-stdin-unchecked-20261113/proof.md`. The earlier Linux X21
+  `linux-spawn-stdin-unchecked-20261113/proof.md`. Native LLLM 1.77.2
+  `sync,unchecked` also accepts the narrow behavioral row with private Cargo
+  home and exact cleanup, but live fd-0 absence remains unobserved; see
+  `linux-spawn-stdin-sync-unchecked-20261130/`. The earlier Linux X21
   zero-cap nine-profile evidence and reviews remain applicable at their exact
   source, lock, toolchain and host bindings.
 - Native Darwin 1.77.2 pending-stdin BrokenPipe accepts base, `sync`,

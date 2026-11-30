@@ -906,6 +906,18 @@ count; only GREEN logs the exact 65,536 bytes. Focused follow-up review passed.
 The outer 900-second limit was requested but its wrapper invocation was not
 independently archived. These are only the named Darwin feature rows.
 
+Native LLLM Linux x86_64/kernel 7.3.5, Rust/Cargo 1.77.2 now accepts the
+public `spawn` pending-stdin BrokenPipe behavior under
+`testing-environ,sys,sync,unchecked`; see
+`.scratch/all-tickets/linux-spawn-stdin-sync-unchecked-20261130/proof.md`.
+The current fork-main source archive and optional lock were hash-bound, an
+intentionally wrong Unit expectation failed 101 after child/group, host and
+sentinel cleanup, and the restored typed-error test passed 1/1 in one private
+scope. The independent combined review passed. Both phases still recorded
+`fd0_absent_while_live=false`; this accepts the named pending-input error
+behavior and close intent, not live fd-0 absence. The exact scope was later
+read back absent. Package B, Ticket 03 and release remain open.
+
 The native Windows Rust/Cargo 1.77.2 MSVC toolchain prerequisite is accepted
 under `../.scratch/all-tickets/windows-rhai-native-20261028/msrv-bootstrap-20261028/proof.md`.
 The bounded native Job verified both exact versions, original COM1 files and
