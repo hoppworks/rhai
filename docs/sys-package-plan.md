@@ -2831,6 +2831,22 @@ BLOCK decision and later correction remain separate at
 No product source changed, and the four broad GREENs were not repeated.
 Whole Ticket 03, B/C/F, Windows and release remain open.
 
+### Current native POSIX X34 managed cancellation reuse (2026-11-30)
+
+The same four current-source full `sys_process` suites also accept 14
+previously uncounted managed-cancellation rows: six named Linux selectors
+under each of `f32_float` and `metadata,serde`, plus the group-changing-leader
+timeout selector under those profiles on Darwin. Linux rows observe public
+kill, final clone drop, deadline, escaped-pipe reader closure, output limit
+and changed-group leader cleanup, with independent member/reaper/host/sentinel
+readbacks. Earlier exact assertion REDs calibrate the unchanged assertions;
+the Linux group-change cells reuse the byte-identical Darwin assertion RED
+but have their own native Linux GREEN behavior. One read-only combined review
+passed all 14 exact cells. The original four suites were **not rerun**;
+see `../.scratch/all-tickets/posix-x34-current-reuse-20261130/proof.md` for
+source/lock/feature binding, original receipts, review and limits. Full X34,
+Ticket 03, B/C/F, Windows and release remain open.
+
 ## Appendix A: precedents, condensed
 
 What each reference contributed to sections 3 and 4. Nothing was copied; each row was
