@@ -1,0 +1,7 @@
+**Standards: BLOCK.** The original blocker is resolved: the P11 map now names `spawn_denies_outside_parent_and_symlink_escape_cwd_before_child_start`, matching the current test. The old selector remains valid in the historical [spawn proof](/Users/hoppworks/.codex/worktrees/rhai-x14-zero-cap-20261113/.scratch/all-tickets/posix-p11-spawn-cwd-20261130/proof.md:15), where it identifies the test run at that time.
+
+There is a new documentation issue: the [new P11 subsection](/Users/hoppworks/.codex/worktrees/rhai-x14-zero-cap-20261113/docs/sys-package-plan.md:2697) links to `.scratch/all-tickets/posix-p11-spawn-symlink-20261130/proof.md`, but that file and its parent directory do not exist in the current worktree. The coordinator state also points to that missing directory. The six-row wording itself is appropriately limited to the named Darwin/Linux profiles and leaves broader P11, Windows and release acceptance open.
+
+**Spec: PASS remains applicable** based on the prior independent review; this focused follow-up found no new material implementation problem. The missing proof link prevents readers from following the new documentation to its claimed evidence, but does not by itself invalidate that review’s findings.
+
+No builds, tests, or VMs were run.

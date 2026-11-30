@@ -1,0 +1,6 @@
+Archive files compared against current worktree: 515
+Differing paths before overlays:
+docs/sys-package-plan.md
+src/packages/sys/process/unix.rs
+tests/sys_process.rs
+Unix and test paths overlaid by exact current snapshots; plan document is not a Cargo input.

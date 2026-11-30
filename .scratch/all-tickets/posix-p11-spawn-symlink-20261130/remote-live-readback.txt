@@ -1,0 +1,7 @@
+4066e32398c7ce55cbc5e575462f97183c92f6cfacdbe84801f2cc73a356d04c  /root/projects/rhai-dev-infra/verification-20261130-p11-spawn-symlink/workhorse/SHA256SUMS
+scope_absent=true
+0
+9d947ef2862c7a21ecfb33525183c98d81e052f24bcdda2010ad3894bd8f49c8  /root/projects/rhai-dev-infra/verification-20261130-p11-spawn-symlink/workhorse/symlink-red.log
+647aa347a0a95b53061fc1fa6d4964ac6856a58539e49d498577bdab54c78d82  /root/projects/rhai-dev-infra/verification-20261130-p11-spawn-symlink/workhorse/combined-green.log
+8f0a41920b9264d1ef37f9ae035193567b61b1a145d443554db3510db4f6c5b5  /root/projects/rhai-dev-infra/verification-20261130-p11-spawn-symlink/workhorse/base-green.log
+2dc288a5c619102124989364969fd8b354827de9b4eb233cdf13d4e6a5726588  /root/projects/rhai-dev-infra/verification-20261130-p11-spawn-symlink/workhorse/integer-green.log

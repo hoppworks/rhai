@@ -1,0 +1,10 @@
+darwin symlink RED101 intended assertion after all three typed denials, sentinel, allowed-child ESRCH
+darwin combined GREEN0 one test passed, all denials/child/readback
+darwin base GREEN0 one test passed, all denials/child/readback
+darwin integer GREEN0 one test passed, all denials/child/readback
+darwin source_test=465e91221c1f3ed15032201894aa722e00380ceb35c17a25f8844302b32890f3 source_unix=778e7a52ac2066b9e594b2a51493ce4712235d912730c327577a2a197cfddb2b runner0 scope_removed=true
+workhorse-mirror symlink RED101 intended assertion after all three typed denials, sentinel, allowed-child ESRCH
+workhorse-mirror combined GREEN0 one test passed, all denials/child/readback
+workhorse-mirror base GREEN0 one test passed, all denials/child/readback
+workhorse-mirror integer GREEN0 one test passed, all denials/child/readback
+workhorse-mirror source_test=465e91221c1f3ed15032201894aa722e00380ceb35c17a25f8844302b32890f3 source_unix=778e7a52ac2066b9e594b2a51493ce4712235d912730c327577a2a197cfddb2b runner0 scope_removed=true

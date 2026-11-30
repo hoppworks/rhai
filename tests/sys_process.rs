@@ -7699,18 +7699,20 @@ fn scalar_run_denies_outside_and_parent_escape_cwd_before_child_start() {
     assert_eq!(!parent_record.exists(), wrong.as_deref() != Some("parent"), "P11 run parent escape cwd child record");
 }
 
-/// A spawned child cannot escape a filesystem grant through either cwd spelling.
+/// A spawned child cannot escape a filesystem grant through any cwd spelling.
 #[test]
-fn spawn_denies_outside_and_parent_escape_cwd_before_child_start() {
+fn spawn_denies_outside_parent_and_symlink_escape_cwd_before_child_start() {
     let temp = TempDir::new();
     let allowed = temp.path().join("allowed");
     let outside = temp.path().join("outside");
     std::fs::create_dir_all(&allowed).unwrap();
     std::fs::create_dir_all(&outside).unwrap();
+    std::os::unix::fs::symlink(&outside, allowed.join("escape")).unwrap();
     let sentinel = outside.join("sentinel.txt");
     std::fs::write(&sentinel, b"preserve").unwrap();
     let absolute_record = temp.path().join("absolute-child.txt");
     let parent_record = temp.path().join("parent-child.txt");
+    let symlink_record = temp.path().join("symlink-child.txt");
     let allowed_record = temp.path().join("allowed-child.txt");
     let quote = |text: &str| text.replace('\\', "\\\\").replace('"', "\\\"");
     let command = |cwd: &str, record: &std::path::Path| {
@@ -7758,6 +7760,7 @@ fn spawn_denies_outside_and_parent_escape_cwd_before_child_start() {
     for (cwd, record) in [
         (outside.to_string_lossy().to_string(), &absolute_record),
         ("../outside".to_string(), &parent_record),
+        ("escape".to_string(), &symlink_record),
     ] {
         let denied = match engine.eval::<Dynamic>(&command(&cwd, record)) {
             Err(denied) => denied,
@@ -7813,9 +7816,10 @@ fn spawn_denies_outside_and_parent_escape_cwd_before_child_start() {
     let record = std::fs::read_to_string(&allowed_record).expect("allowed child PID record");
     let recorded_pid: libc::pid_t = record.trim().strip_prefix("child-pid=").expect("child PID prefix").parse().expect("child PID");
     assert_eq!(pid, recorded_pid, "public Child PID must match the real child");
-    eprintln!("p11_spawn absolute_denied_child_absent={} parent_denied_child_absent={} sentinel_preserved=true allowed_child_pid={pid} allowed_child_reaped=true", !absolute_record.exists(), !parent_record.exists());
+    eprintln!("p11_spawn absolute_denied_child_absent={} parent_denied_child_absent={} symlink_denied_child_absent={} sentinel_preserved=true allowed_child_pid={pid} allowed_child_reaped=true", !absolute_record.exists(), !parent_record.exists(), !symlink_record.exists());
 
     let wrong = std::env::var("RHAI_P11_SPAWN_WRONG_EXPECTATION").ok();
     assert_eq!(!absolute_record.exists(), wrong.as_deref() != Some("absolute"), "P11 spawn absolute outside cwd child record");
     assert_eq!(!parent_record.exists(), wrong.as_deref() != Some("parent"), "P11 spawn parent escape cwd child record");
+    assert_eq!(!symlink_record.exists(), wrong.as_deref() != Some("symlink"), "P11 spawn symlink escape cwd child record");
 }
