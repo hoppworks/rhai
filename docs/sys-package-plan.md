@@ -3194,6 +3194,25 @@ records commands, manifests and scoped cleanup. The independent combined
 Standards/Spec review passed for these named rows. Other faults, Windows,
 B/C, Ticket 03 and release stay open.
 
+### POSIX OutputLimit followed by cleanup ECHILD (2026-11-30)
+
+The public DirectChild `run` route now checks that a committed 1,024-byte
+stdout `OutputLimit` remains primary when the existing test-only cleanup-wait
+seam subsequently returns `ECHILD`. A real child reaches the limit; the
+public report keeps the captured prefix, no observed exit code or signal,
+`timed_out == false`,
+and lost-custody diagnostic while the owner is quarantined. Native Darwin and
+Workhorse Linux/Rust 1.77.2 each passed one post-cleanup wrong-cause RED 101,
+four GREEN 0 results across base and `net,no_index,sync,metadata,unchecked`,
+and fresh readback of five absent child PIDs. The changed helper's earlier
+Timeout variant passed again in both profiles. The
+[source-bound proof](../.scratch/all-tickets/posix-echild-primary-overlap-20261130/proof.md)
+records original commands and scoped cleanup. The initial combined review
+BLOCKed an unsupported exit-status claim; two new assertions and a full
+affected-case rerun resolved it. Focused Standards/Spec recheck **PASS**.
+This fault is injected, so natural ECHILD with a prior cause, the separate
+`spawn` pump, Managed scope, Windows and whole B/Ticket 03 remain open.
+
 ### Current native POSIX core Rust 1.66 gates (2026-11-30)
 
 The infrastructure split changed `Cargo.msrv.lock` at `5b8a8bb74`, so the

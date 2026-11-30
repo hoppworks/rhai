@@ -5544,18 +5544,38 @@ mod tests {
         const TEST_NAME: &str = "packages::sys::process::unix::tests::echild_quarantine_performs_no_later_numeric_child_operations";
 
         if std::env::var_os(CHILD_ROLE).is_some() {
-            run_inner_echild_quarantine_case();
+            run_inner_echild_quarantine_case("timeout");
             return;
         }
 
+        echild_quarantine_contract(TEST_NAME, "timeout");
+    }
+
+    #[cfg(not(feature = "no_float"))]
+    #[test]
+    fn echild_quarantine_preserves_output_limit_primary() {
+        const CHILD_ROLE: &str = "RHAI_TEST_OWNER_ECHILD_CHILD_ROLE";
+        const TEST_NAME: &str = "packages::sys::process::unix::tests::echild_quarantine_preserves_output_limit_primary";
+
+        if std::env::var_os(CHILD_ROLE).is_some() {
+            run_inner_echild_quarantine_case("output");
+            return;
+        }
+
+        echild_quarantine_contract(TEST_NAME, "output");
+    }
+
+    #[cfg(not(feature = "no_float"))]
+    fn echild_quarantine_contract(test_name: &str, cause_mode: &str) {
         let fixture = FixtureDir::new();
         let record = fixture.0.join("child-record");
         let returned = fixture.0.join("public-returned");
+        let cause_record = fixture.0.join("cause-result");
         let release = fixture.0.join("release.fifo");
         create_fifo(&release);
         let nested = Command::new(std::env::current_exe().unwrap())
-            .args(["--exact", TEST_NAME, "--nocapture"])
-            .env(CHILD_ROLE, "inner")
+            .args(["--exact", test_name, "--nocapture"])
+            .env("RHAI_TEST_OWNER_ECHILD_CHILD_ROLE", "inner")
             .env("RHAI_TEST_OWNER_RECORD", &record)
             .env("RHAI_TEST_OWNER_RETURNED", &returned)
             .env("RHAI_TEST_OWNER_RELEASE", &release)
@@ -5586,7 +5606,7 @@ mod tests {
                 watchdog_released_fixture = true;
             }
             if started.elapsed() >= Duration::from_secs(8) {
-                panic!("nested ECHILD quarantine test exceeded its external watchdog");
+                panic!("nested ECHILD {cause_mode} quarantine test exceeded its external watchdog");
             }
             thread::sleep(Duration::from_millis(10));
         };
@@ -5605,12 +5625,24 @@ mod tests {
         );
         assert!(
             status.success(),
-            "nested quarantine contract failed: {status}"
+            "nested {cause_mode} quarantine contract failed: {status}"
         );
+        let observed = fs::read_to_string(&cause_record).expect("public cause record after exact child cleanup");
+        let expected = if cause_mode == "output" { "OutputLimit" } else { "Timeout" };
+        assert_eq!(observed, format!("cause={expected}\n"), "first committed public cause changed");
+        println!("echild-quarantine cause_mode={cause_mode} cause={expected} child=ESRCH");
+        if std::env::var("RHAI_ECHILD_PRIMARY_WRONG_EXPECTATION").ok().as_deref() == Some(cause_mode) {
+            assert_eq!(observed, "cause=Timeout\n", "deliberately wrong first-cause expectation after exact cleanup");
+        }
     }
 
     #[cfg(not(feature = "no_float"))]
-    fn run_inner_echild_quarantine_case() {
+    fn run_inner_echild_quarantine_case(cause_mode: &str) {
+        let output_first = match cause_mode {
+            "timeout" => false,
+            "output" => true,
+            other => panic!("unknown ECHILD cause mode: {other}"),
+        };
         let record = PathBuf::from(std::env::var_os("RHAI_TEST_OWNER_RECORD").unwrap());
         let returned = PathBuf::from(std::env::var_os("RHAI_TEST_OWNER_RETURNED").unwrap());
         let release = PathBuf::from(std::env::var_os("RHAI_TEST_OWNER_RELEASE").unwrap());
@@ -5624,11 +5656,17 @@ mod tests {
         )
         .unwrap();
         package.register_into_engine(&mut engine);
+        let output = if output_first {
+            "i=0; while [ \"$i\" -lt 1025 ]; do printf x; i=$((i + 1)); done; "
+        } else {
+            ""
+        };
         let shell = format!(
-            "tmp=\"$RHAI_TEST_OWNER_RECORD.tmp\"; printf 'child-pid=%s child-ready=1\\n' \"$$\" > \"$tmp\"; mv \"$tmp\" \"$RHAI_TEST_OWNER_RECORD\"; IFS= read -r value < \"$RHAI_TEST_OWNER_RELEASE\""
+            "tmp=\"$RHAI_TEST_OWNER_RECORD.tmp\"; printf 'child-pid=%s child-ready=1\\n' \"$$\" > \"$tmp\"; mv \"$tmp\" \"$RHAI_TEST_OWNER_RECORD\"; {output}IFS= read -r value < \"$RHAI_TEST_OWNER_RELEASE\""
         );
+        let timeout = if output_first { "2.0" } else { "0.1" };
         let script = format!(
-            "run(\"/bin/sh\", #{{ stdin: {}, timeout: 0.1, max_output: 1024, env: #{{ \"RHAI_TEST_OWNER_RECORD\": {}, \"RHAI_TEST_OWNER_RELEASE\": {} }} }})",
+            "run(\"/bin/sh\", #{{ stdin: {}, timeout: {timeout}, max_output: 1024, env: #{{ \"RHAI_TEST_OWNER_RECORD\": {}, \"RHAI_TEST_OWNER_RELEASE\": {} }} }})",
             quote_rhai(&shell),
             quote_rhai(record.to_str().unwrap()),
             quote_rhai(release.to_str().unwrap()),
@@ -5652,12 +5690,22 @@ mod tests {
         };
         let report = match &sys_error {
             SysError::Process { cause, report } => {
-                assert!(matches!(cause, ProcessCause::Timeout(_)));
+                if output_first {
+                    assert!(matches!(cause, ProcessCause::OutputLimit(_)), "first output cause changed after cleanup ECHILD: {cause:?}");
+                } else {
+                    assert!(matches!(cause, ProcessCause::Timeout(_)));
+                }
                 report.clone()
             }
-            other => panic!("expected timeout process error, got {other:?}"),
+            other => panic!("expected {cause_mode} process error, got {other:?}"),
         };
+        assert!(report.exit_code().is_none(), "injected ECHILD cannot certify a child exit code");
+        assert!(report.exit_signal().is_none(), "injected ECHILD cannot certify a child exit signal");
         assert!(!report.stdout_complete() && !report.stderr_complete());
+        if output_first {
+            assert_eq!(report.stdout_bytes(), &[b'x'; 1024], "first committed output prefix changed after cleanup ECHILD");
+            assert!(report.stderr_bytes().is_empty());
+        }
         assert!(
             !report.timed_out(),
             "the lost-custody report is not a completed timeout"
@@ -5676,7 +5724,7 @@ mod tests {
         let operations_at_return = numeric_operations.load(Ordering::Acquire);
         assert!(operations_at_return > 0, "no real owner seam was observed");
         let quarantine_pass_at_return = quarantine_observations.load(Ordering::Acquire);
-        println!("echild-quarantine fault=deterministic-cleanup-wait-ECHILD");
+        println!("echild-quarantine cause_mode={cause_mode} fault=deterministic-cleanup-wait-ECHILD");
         service_gate.store(true, Ordering::Release);
         let worker_pass_deadline = Instant::now() + Duration::from_secs(2);
         while quarantine_observations.load(Ordering::Acquire) <= quarantine_pass_at_return {
@@ -5700,8 +5748,10 @@ mod tests {
             "quarantined owner was retired later"
         );
         println!(
-            "echild-quarantine child_pid={child_pid} operations={operations_at_return} owner=retained"
+            "echild-quarantine cause_mode={cause_mode} child_pid={child_pid} operations={operations_at_return} owner=retained"
         );
+        let cause_record = record.with_file_name("cause-result");
+        fs::write(&cause_record, format!("cause={}\n", sys_error.kind())).unwrap();
         drop(sys_error);
         drop(engine);
         drop(package);
