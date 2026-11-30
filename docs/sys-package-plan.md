@@ -2619,6 +2619,23 @@ cleanup. The after-run X23 PID probes cannot establish the instant of
 reaping. Other profiles, Windows, Ticket 03, Package C and A–F/release
 remain open.
 
+### Native POSIX X25/X26 direct-child kill contract (2026-11-30)
+
+The public-Engine direct-child test now accepts six native Darwin/LLLM
+Linux Rust/Cargo 1.77.2 rows across base, `sync,unchecked`, and
+`only_i32,no_float` profiles. A live child publishes its PID before the
+first kill; a bounded public wait returns signal 9 with immediate exact
+PID `ESRCH`; two further kills are harmless and timed cached `wait` and
+`try_wait` retain every result field. Each profile has a deliberate
+wrong-signal RED 101 and restored GREEN 0. An extra early-failure control
+per host verifies exact child cleanup after a body assertion fails.
+The first combined review blocked unbounded waits, unverified failure
+cleanup, and delayed ESRCH observation; the corrected test and native
+evidence passed a focused follow-up. [The direct-kill proof](../.scratch/all-tickets/posix-direct-kill-20261130/proof.md)
+binds both reviews, attempts, source and lock hashes, original logs and
+exact scoped cleanup. Other profiles, Windows, `no_index`, managed
+behavior, Ticket 03, Package C and A–F/release remain open.
+
 ## Appendix A: precedents, condensed
 
 What each reference contributed to sections 3 and 4. Nothing was copied; each row was

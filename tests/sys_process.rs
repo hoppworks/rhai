@@ -830,6 +830,136 @@ fn direct_spawn_try_wait_returns_unit_until_child_exits() {
     eprintln!("x24_finished pid={fixture_pid} wait_code={wait_code} try_wait_code={terminal_code} success=true reaped_esrch=true");
 }
 
+/// A direct child is killed once while live; subsequent public kills preserve its cached result.
+#[test]
+#[cfg(all(unix, not(feature = "no_index")))]
+fn direct_spawn_kill_wait_and_repeated_kill_preserve_terminal_result() {
+    let root = TempDir::new();
+    let record_path = root.path().join("ready");
+    let release_path = root.path().join("release");
+    let path_literal = |path: &std::path::Path| path.to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
+    let executable = path_literal(&std::env::current_exe().expect("current test executable"));
+    let record = path_literal(&record_path);
+    let release = path_literal(&release_path);
+    let config = SysConfig::default().programs(ProgramPolicy::AllowList(vec![executable.clone()])).max_output(4096);
+    let engine = engine(config);
+    let script = format!(
+        r#"spawn("{executable}", ["--exact", "process_fixture", "--nocapture", "--quiet"], #{{
+            env_clear: true,
+            env: #{{ {FIXTURE_ENV}: "0", {FIXTURE_RECORD_ENV}: "{record}", RHAI_SYS_PROCESS_RESOURCE_HOLD: "1", RHAI_SYS_PROCESS_RESOURCE_RELEASE: "{release}" }}
+        }})"#
+    );
+    let child = engine.eval::<Dynamic>(&script).expect("public spawn returns a Child handle");
+    let mut scope = Scope::new();
+    scope.push_dynamic("child", child);
+    let mut fixture_pid = None;
+
+    let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let handle_pid = engine.eval_with_scope::<rhai::INT>(&mut scope, "child.id").unwrap() as i32;
+        let ready_deadline = Instant::now() + Duration::from_secs(5);
+        let ready = loop {
+            if let Ok(ready) = std::fs::read_to_string(&record_path) {
+                if ready.contains("child-ready=1") {
+                    break ready;
+                }
+            }
+            assert!(Instant::now() < ready_deadline, "killed child did not publish readiness before the watchdog");
+            std::thread::sleep(Duration::from_millis(5));
+        };
+        let pid = ready
+            .split_whitespace()
+            .find_map(|field| field.strip_prefix("child-pid=").and_then(|value| value.parse::<i32>().ok()))
+            .expect("fixture readiness record includes its PID");
+        fixture_pid = Some(pid);
+        assert_eq!(handle_pid, pid, "public Child ID matches independent fixture PID");
+        assert!(!release_path.exists(), "child remains held before public kill");
+        assert_eq!(unsafe { libc::kill(pid, 0) }, 0, "OS confirms the held child is alive");
+        eprintln!("x25_x26_ready pid={pid} child_record={ready:?} live=true");
+
+        if std::env::var_os("RHAI_PROCESS_KILL_EARLY_CLEANUP_CONTROL").is_some() {
+            panic!("X25/X26 deliberate early failure to verify exact child cleanup");
+        }
+
+        let first_kill = engine.eval_with_scope::<Dynamic>(&mut scope, "child.kill()").expect("kill the live public Child");
+        assert!(first_kill.is_unit());
+        let timed_wait = if cfg!(feature = "no_float") { "child.wait(1)" } else { "child.wait(1.0)" };
+        let wait_deadline = Instant::now() + Duration::from_secs(5);
+        let first = loop {
+            let result = engine.eval_with_scope::<Dynamic>(&mut scope, timed_wait).expect("bounded wait for killed child");
+            if !result.is_unit() {
+                break result.try_cast::<Map>().expect("terminal wait returns a result map");
+            }
+            assert!(Instant::now() < wait_deadline, "public timed wait did not report killed child before watchdog");
+            std::thread::sleep(Duration::from_millis(5));
+        };
+        assert!(!first["success"].as_bool().unwrap());
+        assert!(first["code"].is_unit());
+        assert!(!first["timed_out"].as_bool().unwrap());
+        let signal = first["signal"].as_int().unwrap();
+
+        let immediate_probe = unsafe { libc::kill(pid, 0) };
+        let immediate_errno = std::io::Error::last_os_error().raw_os_error();
+        assert_eq!(immediate_probe, -1, "public wait returned before the exact child was reaped");
+        assert_eq!(immediate_errno, Some(libc::ESRCH), "public wait must reap the exact child before return");
+
+        for _ in 0..2 {
+            let repeated_kill = engine.eval_with_scope::<Dynamic>(&mut scope, "child.kill()").expect("repeat kill after completion");
+            assert!(repeated_kill.is_unit(), "repeated kill is an idempotent no-op");
+        }
+        let cached_wait = if cfg!(feature = "no_float") { "child.wait(0)" } else { "child.wait(0.0)" };
+        for expression in [cached_wait, "child.try_wait()"] {
+            let cached = engine.eval_with_scope::<Map>(&mut scope, expression).expect("cached terminal result");
+            assert_eq!(cached["success"].as_bool().unwrap(), first["success"].as_bool().unwrap());
+            assert_eq!(cached["code"].is_unit(), first["code"].is_unit());
+            assert_eq!(cached["signal"].as_int().unwrap(), signal);
+            assert_eq!(cached["timed_out"].as_bool().unwrap(), first["timed_out"].as_bool().unwrap());
+            for field in ["stdout", "stderr"] {
+                assert_eq!(cached[field].clone().cast::<String>(), first[field].clone().cast::<String>());
+            }
+            for field in ["stdout_complete", "stderr_complete"] {
+                assert_eq!(cached[field].as_bool().unwrap(), first[field].as_bool().unwrap());
+            }
+        }
+        eprintln!("x25_x26_direct pid={pid} child_record={ready:?} signal={signal} first_kill_unit=true post_completion_kills=2 cached_wait=true cached_try_wait=true immediate_reaped_esrch=true");
+        let expected_signal = if std::env::var_os("RHAI_PROCESS_KILL_WRONG_EXPECTATION").is_some() {
+            libc::SIGTERM
+        } else {
+            libc::SIGKILL
+        };
+        assert_eq!(signal, expected_signal as rhai::INT, "X25/X26 deliberate wrong final signal expectation");
+    }));
+
+    // Drop the public handle first so the package owns cancellation. The
+    // release file is a fixture fallback if a prior assertion failed.
+    drop(scope);
+    let release_ok = std::fs::write(&release_path, b"release\n").is_ok();
+    let cleanup_pid = fixture_pid.or_else(|| {
+        std::fs::read_to_string(&record_path).ok().and_then(|ready| {
+            ready.split_whitespace().find_map(|field| field.strip_prefix("child-pid=").and_then(|value| value.parse::<i32>().ok()))
+        })
+    });
+    let cleanup_deadline = Instant::now() + Duration::from_secs(5);
+    let cleanup_esrch = if let Some(pid) = cleanup_pid {
+        loop {
+            let probe = unsafe { libc::kill(pid, 0) };
+            if probe == -1 && std::io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH) {
+                break true;
+            }
+            if Instant::now() >= cleanup_deadline {
+                break false;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    } else {
+        false
+    };
+    eprintln!("x25_x26_cleanup pid={cleanup_pid:?} release_ok={release_ok} reaped_esrch={cleanup_esrch} body_panicked={}", outcome.is_err());
+    assert!(release_ok && cleanup_esrch, "exact child cleanup failed after the public test body");
+    if let Err(payload) = outcome {
+        std::panic::resume_unwind(payload);
+    }
+}
+
 #[cfg(all(unix, not(feature = "no_index"), not(feature = "no_float")))]
 const MANAGED_FIXTURE_ENV: &str = "RHAI_SYS_MANAGED_FIXTURE";
 #[cfg(all(unix, not(feature = "no_index"), not(feature = "no_float")))]
