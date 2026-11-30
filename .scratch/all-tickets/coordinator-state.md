@@ -6,10 +6,9 @@
   next uncovered B/C/F criterion. Windows login and macOS F19 remain open.
 - Fork `https://github.com/hoppworks/rhai.git` has only remote `main`; verify HEAD before atomic push.
   Use lowercase `hoppworks <daniel@hoppworks.de>`; never write upstream or touch dirty project-main/foreign worktrees.
-- Infrastructure separation at `5b8a8bb74` and optional 1.77.2 lock/CI
-  were read. Use `Cargo.sys-msrv.lock` in fresh private optional source;
-  `Cargo.msrv.lock` serves core 1.66. Contributor entry is Cargo; hosted
-  Actions has no observed run.
+- Infrastructure separation at `5b8a8bb74` was checked; contributor entry is Cargo, hosted Actions unobserved.
+  `Cargo.msrv.lock` serves core1.66, `Cargo.sys-msrv.lock` optional1.77.2.
+  Current Darwin core check/lib/Engine PASS: `core-msrv-current-20261130/`.
 
 ## Accepted named evidence and remaining scope
 

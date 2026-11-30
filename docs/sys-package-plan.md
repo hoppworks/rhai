@@ -2704,6 +2704,28 @@ paths. X34 deadline/output-limit/fault breadth, Windows, excluded `no_index`
 and `no_float` paths, other profiles/toolchains, Package C, Ticket 03,
 A–F and release remain open.
 
+### Current native Darwin core Rust 1.66 gate (2026-11-30)
+
+The infrastructure split changed `Cargo.msrv.lock` at `5b8a8bb74`, so the
+earlier Darwin core proof could not certify the current lock. A curated
+current-head archive containing the complete local `codegen` workspace
+member passed the exact CI core command
+`cargo +1.66.0 check --locked --features decimal,metadata,serde,debugging,grain`.
+The default-feature `cargo +1.66.0 test --locked --lib --target aarch64-apple-darwin`
+target passed its one unit test. A real Engine example rejected a
+deliberately wrong 43 after evaluating 42, then
+passed the restored 42 on the same Rust 1.66 binary in a focused follow-up.
+
+The first attempt was a pre-compile archive omission. The second finished the
+check and library test and produced a valid RED, but its parser expected a
+different Rust panic format and stopped before GREEN. The third built only
+the example, ran its own same-binary RED/GREEN, and retired the exact private
+runtime and empty scope. Original status, source/lock/toolchain/host, archive
+comparison, cleanup and one combined independent PASS are bound at
+`../.scratch/all-tickets/core-msrv-current-20261130/proof.md`. No product
+source changed. Other core tests/platforms, optional-package MSRV, native
+Windows, Ticket 03 and release remain open.
+
 ## Appendix A: precedents, condensed
 
 What each reference contributed to sections 3 and 4. Nothing was copied; each row was
