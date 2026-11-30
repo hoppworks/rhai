@@ -77,7 +77,7 @@
 - Darwin1.77.2 pending-stdin BrokenPipe accepts base/`sync`/`unchecked`/`sync,unchecked`
   with live fd-0, typed error, cleanup and review; see `darwin-stdin-unchecked-20261130/`,
   `darwin-stdin-sync-unchecked-20261130/`, `darwin-sync-process-pair-20261130/`.
-- Package A/E, B Child.wait (six rows), and 32 POSIX fault rows accepted (`posix-process-faults-20261130/`; base/unchecked/sync+unchecked, ECHILD/no_index, numeric and repaired no-index pipe RED/GREEN/review PASS; checker/patch failures retained). R6 baseline plus five profiles/host, R5, 16 compiler and six package-alone cells accepted (`posix-r6-all-metadata-20261130/`, `posix-r5-*-20261130/`, `package-negative-current-20261130/`, `package-alone-runtime-current-20261130/`). B/C/D/F, Ticket 03/release, Windows and remaining matrix open; production separate.
+- A first-cause now passes native Linux/Darwin base+combined (`posix-first-cause-20261130/`); E, B Child.wait and 32 POSIX fault rows remain accepted (`posix-process-faults-20261130/`, including failed-prep history). R6, R5, 16 compiler and six package-alone cells retain their source-bound proofs. B/C/D/F, Ticket 03/release, Windows and remaining matrix open; production separate.
 
 ## Custody, causes and boundaries
 

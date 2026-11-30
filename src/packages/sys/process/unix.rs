@@ -4901,7 +4901,7 @@ mod tests {
         );
     }
 
-    #[cfg(all(target_os = "linux", not(feature = "no_float")))]
+    #[cfg(all(any(target_os = "linux", target_os = "macos"), not(feature = "no_float")))]
     fn committed_child_output_limit_survives_later_stderr_overflow(
         scope: crate::packages::sys::ProcessScope,
         name: &str,
@@ -4915,7 +4915,10 @@ mod tests {
         let gate = fixture.0.join("stderr-gate");
         let identity_ack = fixture.0.join("identity-confirmed");
         let stderr_overflow = fixture.0.join("stderr-overflow");
+        #[cfg(target_os = "linux")]
         let child_script = include_str!("../../../../tests/fixtures/sys_process_linux_child.sh");
+        #[cfg(target_os = "macos")]
+        let child_script = include_str!("../../../../tests/fixtures/sys_process_darwin_first_cause_child.sh");
         let child_script_path = fixture.0.join("child.sh");
         fs::write(&child_script_path, child_script).unwrap();
         let mut engine = Engine::new();
@@ -4957,22 +4960,57 @@ mod tests {
         assert!(identity.exists(), "child identity receipt missing");
         let child_pid = record_field_pid(&identity, "child-pid").unwrap();
         let child_pgid = record_field_pid(&identity, "child-pgid").unwrap();
+        #[cfg(target_os = "linux")]
         let child_start = record_field_ticks(&identity, "child-start").unwrap();
         let stderr_deadline = Instant::now() + Duration::from_secs(3);
         while !stderr_ack.exists() && Instant::now() < stderr_deadline {
             thread::sleep(Duration::from_millis(2));
         }
         assert!(stderr_ack.exists(), "child must reach the post-stderr identity gate");
+        #[cfg(target_os = "linux")]
         let proc_stat = fs::read_to_string(format!("/proc/{child_pid}/stat"))
             .expect("fixture must remain live at its post-stderr identity gate");
+        #[cfg(target_os = "linux")]
         let close = proc_stat.rfind(')').expect("proc stat comm terminator");
+        #[cfg(target_os = "linux")]
         let fields = proc_stat[close + 2..].split_whitespace().collect::<Vec<_>>();
+        #[cfg(target_os = "linux")]
         assert!(fields.len() >= 20, "malformed child proc stat fields");
+        #[cfg(target_os = "linux")]
         assert_eq!(fields[2].parse::<i32>().unwrap(), child_pgid, "child PGID changed");
+        #[cfg(target_os = "linux")]
         assert_eq!(fields[19].parse::<u64>().unwrap(), child_start, "child start ticks changed");
+        #[cfg(target_os = "linux")]
         assert_ne!(fields[0], "Z", "child must remain live at the identity gate");
+        #[cfg(target_os = "linux")]
         let observed_cmdline = fs::read(format!("/proc/{child_pid}/cmdline"))
             .expect("read live fixture command line independently");
+        #[cfg(target_os = "macos")]
+        let child_start = {
+            let read_identity = || {
+                let mut info = std::mem::MaybeUninit::<libc::proc_bsdinfo>::uninit();
+                let size = std::mem::size_of::<libc::proc_bsdinfo>() as i32;
+                // SAFETY: libproc receives a correctly sized writable buffer; the
+                // structure is read only after the complete byte count is returned.
+                let received = unsafe { libc::proc_pidinfo(child_pid, libc::PROC_PIDTBSDINFO, 0, info.as_mut_ptr().cast(), size) };
+                assert_eq!(received, size, "live child proc_pidinfo read failed: {}", io::Error::last_os_error());
+                // SAFETY: the successful call initialized the complete structure.
+                unsafe { info.assume_init() }
+            };
+            let first = read_identity();
+            let second = read_identity();
+            assert_eq!(first.pbi_pid, child_pid as u32, "Darwin child PID changed");
+            assert_eq!(first.pbi_ppid, std::process::id(), "Darwin child parent changed");
+            assert_eq!(first.pbi_pgid, child_pgid as u32, "Darwin child group changed");
+            assert_ne!(first.pbi_status, libc::SZOMB, "Darwin child is a zombie at its identity gate");
+            assert_eq!((first.pbi_start_tvsec, first.pbi_start_tvusec), (second.pbi_start_tvsec, second.pbi_start_tvusec), "Darwin child start identity changed");
+            let pid_arg = child_pid.to_string();
+            let output = Command::new("/bin/ps").args(["-ww", "-o", "command=", "-p", &pid_arg]).output().expect("read live Darwin child command");
+            assert!(output.status.success(), "Darwin child command read failed: {output:?}");
+            let command = String::from_utf8(output.stdout).expect("Darwin child command is UTF-8");
+            assert!(command.contains(child_script_path.to_str().unwrap()), "Darwin child command did not contain the owned fixture path: {command:?}");
+            format!("{}:{}", first.pbi_start_tvsec, first.pbi_start_tvusec)
+        };
         if scope == crate::packages::sys::ProcessScope::Managed {
             assert_eq!(child_pid, child_pgid, "Managed child must own its process group");
         }
@@ -4991,7 +5029,14 @@ mod tests {
         // Public wait is terminal only after real reap and Managed group closure.
         assert_pid_reaped(child_pid);
         if scope == crate::packages::sys::ProcessScope::Managed {
+            #[cfg(target_os = "linux")]
             assert_managed_group_absent(child_pgid);
+            #[cfg(target_os = "macos")]
+            {
+                // SAFETY: the negative ID names only the group created for this owned child.
+                assert_eq!(unsafe { libc::kill(-child_pgid, 0) }, -1, "managed Darwin group is still present");
+                assert_eq!(io::Error::last_os_error().raw_os_error(), Some(libc::ESRCH));
+            }
         }
         assert!(stdout_ack.exists(), "child stdout acknowledgement missing");
         assert!(stderr_ack.exists(), "child stderr acknowledgement missing");
@@ -5013,12 +5058,17 @@ mod tests {
             b"acknowledged\n",
             "test adapter must wait for the main test's live-child identity readback"
         );
+        #[cfg(target_os = "linux")]
         let mut expected_cmdline = b"/bin/sh\0".to_vec();
+        #[cfg(target_os = "linux")]
         expected_cmdline.extend_from_slice(child_script_path.as_os_str().as_bytes());
+        #[cfg(target_os = "linux")]
         expected_cmdline.push(0);
+        #[cfg(target_os = "linux")]
         assert_eq!(observed_cmdline, expected_cmdline, "observed child argv differs from checked spawn argv");
         println!(
-            "first-cause mode={name} child_pid={child_pid} child_start_ticks={child_start} child_pgid={child_pgid} expected_program=/bin/sh expected_argv_count=2 child_cmdline_readback=true identity_confirmed=true identity_gate_released=true identity_wait=acknowledged stdout_write=acknowledged stdout_committed=true stderr_write=acknowledged stderr_overflow=observed reap=ESRCH group_closed={}",
+            "first-cause mode={name} child_pid={child_pid} child_start={child_start} child_pgid={child_pgid} expected_program=/bin/sh child_command_observed=true child_cmdline_exact={} identity_confirmed=true identity_gate_released=true identity_wait=acknowledged stdout_write=acknowledged stdout_committed=true stderr_write=acknowledged stderr_overflow=observed reap=ESRCH group_closed={}",
+            cfg!(target_os = "linux"),
             scope == crate::packages::sys::ProcessScope::Managed
         );
 
@@ -5042,6 +5092,9 @@ mod tests {
             "the capped child exited and both captured streams reached EOF before wait returned"
         );
         assert!(report.cleanup_diagnostics().is_empty());
+        if std::env::var("RHAI_FIRST_CAUSE_WRONG_EXPECTATION").ok().as_deref() == Some(name) {
+            assert_eq!(cause, &ProcessCause::OutputLimit("stderr was deliberately expected first".into()), "deliberately wrong first committed cause");
+        }
         drop(engine);
         drop(package);
     }
@@ -5096,7 +5149,7 @@ mod tests {
         }
     }
 
-    #[cfg(all(target_os = "linux", not(feature = "no_float")))]
+    #[cfg(all(any(target_os = "linux", target_os = "macos"), not(feature = "no_float")))]
     #[test]
     fn committed_stdout_cause_survives_stderr_overflow_direct_child() {
         committed_child_output_limit_survives_later_stderr_overflow(
@@ -5105,7 +5158,7 @@ mod tests {
         );
     }
 
-    #[cfg(all(target_os = "linux", not(feature = "no_float")))]
+    #[cfg(all(any(target_os = "linux", target_os = "macos"), not(feature = "no_float")))]
     #[test]
     fn committed_stdout_cause_survives_stderr_overflow_managed() {
         committed_child_output_limit_survives_later_stderr_overflow(

@@ -918,6 +918,21 @@ resource rules in 6.4–6.6; no row is done merely because this plan names it.
 | E. API metadata and usable documentation | Registered receiver/arity/type/doc-comments match actual Engine metadata; sys/net/process examples run with independent effects; public config/error compatibility and file API divergences are documented. | The Workhorse/native3 route remains closed after three pre-assertion infrastructure failures and its exhausted follow-up. Darwin attempt 11 passed the prior metadata checks and process example/readbacks. After the combined review found the timed-wait comment gap, attempt 12 passed the targeted sys metadata assertion with both default-float and `no_float` profiles; its first preparation stopped before Cargo because the checkout omitted ignored `Cargo.lock`, then used the exact hash-pinned accepted lock. It reuses attempt 10's inspected TCP RED; no repeated RED or example build is needed. | Current Darwin metadata/process evidence is under `.scratch/all-tickets/api-metadata-evidence/macos-direct-20261008-9bcf4822/attempt-11.*` and `attempt-12/`; reusable native TCP and file readbacks are in `.scratch/tcp-docs-example/proof.md` and `.scratch/file-handle-docs/proof.md`. README documents SysConfig names/defaults, SysError/Rust matching, and intentional rhai-fs overlap/streaming differences; timed `Child.wait` metadata comments and assertions now describe unit-on-timeout without cancellation. The combined independent review returned READY for the corrected package at this revision; this closes only Package E, and relevant metadata/doc rows should be shared with F. Reuse while cited source/test/environment hashes remain applicable. |
 | F. Integrated compatibility/release closure | Every ticket criterion has applicable proof at the integrated revision: core1.66, optional1.77.2, native Linux/macOS/Windows, required semantic feature rows and explicit unsupported combinations. Depends only on relevant A–E criteria, not all preparation steps indiscriminately. | Diff source/assertions/manifests/lock/toolchain/config against existing accepted rows. Use project Cargo integration targets and the exact approved feature matrix in ticket06/release-proposal.md. Resolve actual archive inventory/tool availability/paths and expected error categories before compiling. | Share one build and real acceptance for related rows per machine/toolchain/feature identity. Reuse unaffected rows; rerun only changed dependency closures. Default sys/net and sync/no_index, metadata+serde/i32, unchecked/no_index/sync/metadata/f32 interactions remain covered. Core without OS deps; sys rejects no_std/no_object/WASM as decided. Combined integrated review/readback closes each criterion, not a count-only gate. Release readiness does not authorize publishing, deploying or enabling Actions. |
 
+The first-committed stdout cause after a gated later stderr overflow now also
+has native Darwin/Rust 1.77.2 `DirectChild` and `Managed` real-child results,
+alongside current-source Linux results in base `testing-environ,sys` and
+combined `testing-environ,sys,net,sync,unchecked`. Each host returned two
+intended post-readback first-cause assertion REDs and four restored GREENs,
+with independent child identity, output/EOF, cached-result, PID/reaping and
+Managed-group observations. Darwin uses `proc_pidinfo` for stable live PID,
+parent, group and start identity plus a fixture-path command observation;
+Linux retains exact raw `/proc` cmdline readback. The [source-bound proof](../.scratch/all-tickets/posix-first-cause-20261130/proof.md)
+retains original logs, manifests, scoped cleanup and the combined Standards/
+Spec PASS. These are named POSIX Package A/B/C/F rows, not ungated race
+coverage, Windows or whole
+Ticket 03/release closure. The earlier Linux proof remains accepted at its
+original narrower source/feature binding.
+
 Package B's public `Child.wait` no-primary decoded-expansion and
 committed-primary cached-report selector adds six current-source native
 Darwin/Linux Rust 1.77.2 feature rows: `sys,net,metadata,serde`, the same
