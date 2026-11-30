@@ -4759,7 +4759,7 @@ mod tests {
         drop(package);
     }
 
-    #[cfg(all(target_os = "linux", not(feature = "no_float")))]
+    #[cfg(all(any(target_os = "linux", target_os = "macos"), not(feature = "no_float")))]
     fn readable_output_overflow_wins_when_run_deadline_expires_in_same_step(
         name: &str,
         scope: crate::packages::sys::ProcessScope,
@@ -4777,9 +4777,21 @@ mod tests {
         )
         .unwrap();
         package.register_into_engine(&mut engine);
+        #[cfg(target_os = "linux")]
+        let child_script = include_str!("../../../../tests/fixtures/sys_process_linux_child.sh");
+        #[cfg(target_os = "macos")]
+        let child_script = concat!(
+            "printf xy; set -f; ",
+            "pgid=$(/bin/ps -o pgid= -p \"$$\"); set -- $pgid; ",
+            "[ \"$#\" -eq 1 ] || exit 2; ",
+            "tmp=\"$RHAI_TEST_OVERLAP_READY.tmp\"; ",
+            "printf 'child-pid=%s child-pgid=%s ready=1\\n' \"$$\" \"$1\" > \"$tmp\"; ",
+            "/bin/mv \"$tmp\" \"$RHAI_TEST_OVERLAP_READY\"; ",
+            "exec /bin/sleep 30",
+        );
         let script = format!(
             "run(\"/bin/sh\", [\"-c\", {}], #{{ timeout: 0.1, max_output: 1, env: #{{ \"RHAI_TEST_CHILD_MODE\": \"overlap\", \"RHAI_TEST_OVERLAP_READY\": {} }} }})",
-            quote_rhai(include_str!("../../../../tests/fixtures/sys_process_linux_child.sh")),
+            quote_rhai(child_script),
             quote_rhai(readiness.to_str().unwrap()),
         );
 
@@ -4787,9 +4799,16 @@ mod tests {
         let child_pid = record_pid(&readiness).expect("child readiness/PID record missing");
         let child_pgid = record_field_pid(&readiness, "child-pgid")
             .expect("child readiness/process-group record missing");
+        #[cfg(target_os = "linux")]
         let child_start = record_field_ticks(&readiness, "child-start")
             .expect("child readiness/start-time record missing");
         assert_pid_reaped(child_pid);
+        #[cfg(target_os = "macos")]
+        if scope == crate::packages::sys::ProcessScope::Managed {
+            assert_eq!(child_pid, child_pgid, "managed child must own its process group");
+            assert_eq!(unsafe { libc::kill(-child_pgid, 0) }, -1, "managed child group remained live");
+            assert_eq!(io::Error::last_os_error().raw_os_error(), Some(libc::ESRCH));
+        }
         assert!(
             synchronized.load(Ordering::Acquire),
             "test scheduling adapter did not establish ready output at an expired deadline"
@@ -4806,8 +4825,14 @@ mod tests {
             0b1011,
             "native overlap receipt must show expired deadline, readable stdout poll, and owner closure"
         );
+        #[cfg(target_os = "linux")]
         eprintln!(
             "overlap-fixture mode={name} child_pid={child_pid} child_start_ticks={child_start} child_pgid={child_pgid} child_write=acknowledged deadline=expired poll=stdout-readable overflow_observed={} reap=ESRCH owner=closed",
+            observed & 0b100 != 0
+        );
+        #[cfg(target_os = "macos")]
+        eprintln!(
+            "overlap-fixture mode={name} child_pid={child_pid} child_pgid={child_pgid} child_write=acknowledged deadline=expired poll=stdout-readable overflow_observed={} reap=ESRCH owner=closed",
             observed & 0b100 != 0
         );
         let (cause, report) = match outcome {
@@ -4855,7 +4880,7 @@ mod tests {
         drop(package);
     }
 
-    #[cfg(all(target_os = "linux", not(feature = "no_float")))]
+    #[cfg(all(any(target_os = "linux", target_os = "macos"), not(feature = "no_float")))]
     #[test]
     fn readable_output_overflow_wins_when_deadline_expires_direct_child() {
         readable_output_overflow_wins_when_run_deadline_expires_in_same_step(
@@ -4864,7 +4889,7 @@ mod tests {
         );
     }
 
-    #[cfg(all(target_os = "linux", not(feature = "no_float")))]
+    #[cfg(all(any(target_os = "linux", target_os = "macos"), not(feature = "no_float")))]
     #[test]
     fn readable_output_overflow_wins_when_deadline_expires_managed() {
         readable_output_overflow_wins_when_run_deadline_expires_in_same_step(

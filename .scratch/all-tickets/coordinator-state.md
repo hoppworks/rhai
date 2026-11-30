@@ -2,11 +2,11 @@
 
 ## Update — 2026-11-30
 
-- Native Darwin 1.77.2 X21 cap+1 under `unchecked`: bound RED101/GREEN0,
-  combined review PASS. See `darwin-x21-cap1-unchecked-20261130/proof.md`.
-  Only this named row closes.
-- Next: continue uncovered Unix/process and Windows source criteria; retain
-  existing evidence and keep full X21/Ticket 03 open.
+- Native Darwin 1.77.2 X21: cap+1 `unchecked` and same-step overflow/deadline
+  DirectChild/Managed accepted with bound RED/GREEN and combined reviews.
+  Proofs: `darwin-x21-cap1-unchecked-20261130/` and `darwin-x21-overlap-20261130/`.
+- Next: continue uncovered Unix/process and Windows source criteria. Full
+  X21/Ticket 03 remain open; retain accepted evidence.
 
 ## Update — 2026-11-29
 
