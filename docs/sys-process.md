@@ -113,6 +113,13 @@ The API reports incomplete cleanup instead of certifying group closure; direct
 reaping, captured output and cleanup diagnostics remain separate facts. Errors
 without a process report expose `()` through `SysError.process`.
 
+If the host OS automatically reaps a child before the package can wait for it,
+the process report contains no invented exit status and records lost custody
+in a cleanup diagnostic. `run` and `Child.wait` expose the actual `ECHILD` I/O
+failure as the primary cause when no earlier cause was committed; otherwise
+the earlier cause remains primary. Neither outcome certifies complete
+process-scope cleanup.
+
 ## Runnable process example
 
 On Unix, run the self-contained Engine example with

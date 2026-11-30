@@ -717,6 +717,11 @@ fn pump_spawned_record(registry: &OwnerRegistry, record: &Arc<Mutex<OwnerRecord>
             Ok(None) => {}
             Err(error) if error.raw_os_error() == Some(libc::ECHILD) => {
                 owner.phase = OwnerPhase::Quarantined;
+                state.cleanup_diagnostics.push(super::ProcessDiagnostic::new(
+                    "reap child",
+                    None,
+                    "child custody was lost; owner quarantined",
+                ));
                 if state.error.is_none() {
                     state.error = Some(process_io_cause(wait_operation, &state.program, error));
                 }

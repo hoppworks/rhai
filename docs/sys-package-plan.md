@@ -3154,6 +3154,28 @@ combined Standards/Spec **PASS**. This closes only the named natural fault
 mechanism, not arbitrary wait faults, `no_index`, Windows Jobs, whole B/C,
 Ticket 03 or release acceptance.
 
+### Native POSIX Child.wait natural ECHILD diagnostic (2026-11-30)
+
+The public `spawn`/`Child.wait` route uses a different background pump from
+`run`. A native Darwin test with an isolated `SIGCHLD`-ignoring Engine host
+showed that real OS auto-reaping produced the correct primary `ECHILD` wait
+error but published no lost-custody cleanup diagnostic. The child was observed
+live under that host before release and absent after the failing assertion.
+The Rust pump now adds the diagnostic before terminal publication without
+replacing a previously committed process cause or abandoning its quarantined
+owner. Native Darwin and Workhorse Linux/Rust 1.77.2 then passed eight
+post-cleanup wrong-cause RED 101 controls and eight GREEN 0 cases each:
+`run` and `spawn`/`Child.wait`, Direct and Managed, base and
+`net,sync,metadata,unchecked,no_float`. An independent process found 32
+recorded PIDs and eight Managed groups `ESRCH` per host. The earlier `run`
+proof remains historical at its source; the affected current-source `run`
+cases were rerun with the corrected pump and changed shared test fixture.
+The [source-bound proof](../.scratch/all-tickets/posix-natural-childwait-20261130/proof.md)
+preserves the product RED, original commands, manifests and exact cleanup.
+The independent combined review's initial documentation BLOCK was corrected;
+its focused recheck returned Standards/Spec **PASS**. Other faults,
+`no_index`, Windows Jobs, whole B/C, Ticket 03 and release stay open.
+
 ### Current native POSIX core Rust 1.66 gates (2026-11-30)
 
 The infrastructure split changed `Cargo.msrv.lock` at `5b8a8bb74`, so the
