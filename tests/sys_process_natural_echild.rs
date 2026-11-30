@@ -1,4 +1,4 @@
-#![cfg(all(unix, feature = "sys", not(feature = "no_index")))]
+#![cfg(all(unix, feature = "sys"))]
 //! Real OS child-custody loss while an isolated Engine host ignores SIGCHLD.
 
 mod sys_support;
@@ -7,6 +7,7 @@ use rhai::packages::sys::{ProcessCause, ProcessScope, ProgramPolicy, SysConfig, 
 use rhai::{EvalAltResult, Map};
 use std::fs;
 use std::io::{self, Write};
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::thread;
@@ -36,6 +37,10 @@ fn wait_for(path: &Path, timeout: Duration) {
 
 fn quote_rhai(text: &str) -> String {
     format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""))
+}
+
+fn quote_shell(text: &str) -> String {
+    format!("'{}'", text.replace('\'', "'\\''"))
 }
 
 fn field<'a>(record: &'a str, name: &str) -> &'a str {
@@ -75,19 +80,30 @@ fn natural_echild_fixture() {
                 other => panic!("unknown process scope {other}"),
             };
             let executable = std::env::current_exe().unwrap().to_string_lossy().to_string();
+            let program = if cfg!(feature = "no_index") {
+                let wrapper = root.join("natural-echild-child");
+                fs::write(&wrapper, format!("#!/bin/sh\nexec {} --exact {FIXTURE} --nocapture --quiet\n", quote_shell(&executable))).unwrap();
+                let mut permissions = fs::metadata(&wrapper).unwrap().permissions();
+                permissions.set_mode(0o700);
+                fs::set_permissions(&wrapper, permissions).unwrap();
+                wrapper.to_string_lossy().to_string()
+            } else {
+                executable
+            };
             let engine = engine(
                 SysConfig::default()
-                    .programs(ProgramPolicy::AllowList(vec![executable.clone()]))
+                    .programs(ProgramPolicy::AllowList(vec![program.clone()]))
                     .process_scope(scope_value)
                     .max_output(4096),
             );
             let timeout = if cfg!(feature = "no_float") { "5" } else { "5.0" };
-            let program = quote_rhai(&executable);
+            let program = quote_rhai(&program);
+            let args = if cfg!(feature = "no_index") { String::new() } else { format!("[\"--exact\", \"{FIXTURE}\", \"--nocapture\", \"--quiet\"], ") };
             let root_literal = quote_rhai(root.to_str().unwrap());
             let options = format!("#{{ env_clear: true, env: #{{ \"{ROLE}\": \"child\", \"{ROOT}\": {root_literal} }}, max_output: 4096 }}");
             let script = match api.as_str() {
-                "run" => format!("run({program}, [\"--exact\", \"{FIXTURE}\", \"--nocapture\", \"--quiet\"], #{{ env_clear: true, env: #{{ \"{ROLE}\": \"child\", \"{ROOT}\": {root_literal} }}, timeout: {timeout}, max_output: 4096 }})"),
-                "spawn_wait" => format!("let child = spawn({program}, [\"--exact\", \"{FIXTURE}\", \"--nocapture\", \"--quiet\"], {options}); child.wait()"),
+                "run" => format!("run({program}, {args}#{{ env_clear: true, env: #{{ \"{ROLE}\": \"child\", \"{ROOT}\": {root_literal} }}, timeout: {timeout}, max_output: 4096 }})"),
+                "spawn_wait" => format!("let child = spawn({program}, {args}{options}); child.wait()"),
                 other => panic!("unknown public process API {other}"),
             };
             let error = engine.eval::<Map>(&script).expect_err("auto-reaped child must not be reported as a successful run");
@@ -169,6 +185,13 @@ fn check_natural_echild(api: &str, scope: &str) {
     let child_pid: i32 = field(&ready, "pid").parse().unwrap();
     let parent: i32 = field(&ready, "parent").parse().unwrap();
     let group: i32 = field(&ready, "group").parse().unwrap();
+    if cfg!(feature = "no_index") {
+        let wrapper = root.join("natural-echild-child");
+        let executable = std::env::current_exe().unwrap().to_string_lossy().to_string();
+        let expected = format!("#!/bin/sh\nexec {} --exact {FIXTURE} --nocapture --quiet\n", quote_shell(&executable));
+        assert_eq!(fs::read_to_string(&wrapper).unwrap(), expected, "scalar API wrapper must select only the owned child fixture");
+        assert_eq!(fs::metadata(&wrapper).unwrap().permissions().mode() & 0o777, 0o700);
+    }
     assert_eq!(parent, host_pid, "fixture child has a different parent: {ready}");
     assert_eq!(unsafe { libc::getpgid(child_pid) }, group, "live fixture group changed");
     assert_eq!(unsafe { libc::kill(child_pid, 0) }, 0, "fixture child not live before release");

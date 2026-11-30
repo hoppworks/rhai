@@ -3176,6 +3176,24 @@ The independent combined review's initial documentation BLOCK was corrected;
 its focused recheck returned Standards/Spec **PASS**. Other faults,
 `no_index`, Windows Jobs, whole B/C, Ticket 03 and release stay open.
 
+### Native POSIX natural ECHILD under no_index (2026-11-30)
+
+The scalar `run(program, options)` and `spawn(program, options)` routes now
+cover the same real OS child-custody loss without array arguments. A mode-0700
+script in the owned root uses quoted `exec` to start the exact self-reexec
+child while preserving PID and Managed group; the public allowlist names that
+script. Native Darwin and Workhorse Linux/Rust 1.77.2 each passed four
+deliberately wrong post-cleanup RED 101 controls in the `no_index` profile,
+then twelve GREEN 0 results across base, `no_index` and
+`net,no_index,sync,metadata,unchecked,no_float`. A fresh host process found
+32 recorded PIDs and eight Managed groups `ESRCH` per platform. The earlier
+base cause assertion is unchanged; its affected argument-array path was
+rechecked GREEN under the changed test source. The
+[source-bound proof](../.scratch/all-tickets/posix-natural-echild-noindex-20261130/proof.md)
+records commands, manifests and scoped cleanup. The independent combined
+Standards/Spec review passed for these named rows. Other faults, Windows,
+B/C, Ticket 03 and release stay open.
+
 ### Current native POSIX core Rust 1.66 gates (2026-11-30)
 
 The infrastructure split changed `Cargo.msrv.lock` at `5b8a8bb74`, so the
