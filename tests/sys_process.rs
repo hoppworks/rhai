@@ -7538,3 +7538,124 @@ fn scalar_run_denies_absolute_cwd_outside_root_before_child_start() {
     eprintln!("absolute_cwd_denial denied=true denied_child_absent={} sentinel_preserved=true allowed_child_pid={pid} allowed_child_reaped=true", !denied_record.exists());
     assert!(!denied_record.exists(), "P11 absolute outside cwd started a child");
 }
+
+/// A spawned child cannot escape a filesystem grant through either cwd spelling.
+#[test]
+fn spawn_denies_outside_and_parent_escape_cwd_before_child_start() {
+    let temp = TempDir::new();
+    let allowed = temp.path().join("allowed");
+    let outside = temp.path().join("outside");
+    std::fs::create_dir_all(&allowed).unwrap();
+    std::fs::create_dir_all(&outside).unwrap();
+    let sentinel = outside.join("sentinel.txt");
+    std::fs::write(&sentinel, b"preserve").unwrap();
+    let absolute_record = temp.path().join("absolute-child.txt");
+    let parent_record = temp.path().join("parent-child.txt");
+    let allowed_record = temp.path().join("allowed-child.txt");
+    let quote = |text: &str| text.replace('\\', "\\\\").replace('"', "\\\"");
+    let command = |cwd: &str, record: &std::path::Path| {
+        let cwd = quote(cwd);
+        let record = quote(&record.to_string_lossy());
+        format!(
+            r#"spawn("/bin/sh", #{{
+                cwd: "{cwd}", env_clear: true,
+                env: #{{ RECORD: "{record}" }},
+                stdin: "printf 'child-pid=%s\\n' \"$$\" > \"$RECORD\"; exit 0"
+            }})"#
+        )
+    };
+    let engine = engine(
+        SysConfig::default()
+            .fs_root(&allowed, FsAccess::Read)
+            .programs(ProgramPolicy::AllowList(vec!["/bin/sh".into()])),
+    );
+    let wait_arg = if cfg!(feature = "no_float") { "5" } else { "5.0" };
+    fn cancel_and_check(engine: &Engine, scope: &mut Scope<'_>, wait_arg: &str, pid: Option<libc::pid_t>, record: &std::path::Path) -> String {
+        let kill = engine.eval_with_scope::<Dynamic>(scope, "child.kill()");
+        let waited = engine.eval_with_scope::<Dynamic>(scope, &format!("child.wait({wait_arg})"));
+        let terminal = waited.as_ref().ok()
+            .and_then(|value| value.clone().try_cast::<Map>())
+            .map_or(false, |map| {
+                map.get("success").and_then(|value| value.as_bool().ok()).is_some()
+                    && map.get("timed_out").and_then(|value| value.as_bool().ok()) == Some(false)
+                    && map.get("code").map_or(false, |value| value.is_unit() || value.as_int().is_ok())
+            });
+        let recorded_pid = std::fs::read_to_string(record).ok()
+            .and_then(|text| text.trim().strip_prefix("child-pid=").and_then(|value| value.parse::<libc::pid_t>().ok()))
+            .filter(|pid| *pid > 0);
+        let is_reaped = |pid| (unsafe { libc::kill(pid, 0) }) == -1
+            && std::io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH);
+        let public_reaped = pid.map(is_reaped);
+        let recorded_reaped = recorded_pid.map(is_reaped);
+        let identities_match = match (pid, recorded_pid) {
+            (Some(public), Some(recorded)) => public == recorded,
+            _ => true,
+        };
+        let observed_reaped = public_reaped.or(recorded_reaped) == Some(true)
+            && recorded_reaped != Some(false);
+        format!("kill={kill:?}; wait={waited:?}; public_pid={pid:?}; recorded_pid={recorded_pid:?}; public_reaped={public_reaped:?}; recorded_reaped={recorded_reaped:?}; complete={}", terminal && identities_match && observed_reaped)
+    }
+    for (cwd, record) in [
+        (outside.to_string_lossy().to_string(), &absolute_record),
+        ("../outside".to_string(), &parent_record),
+    ] {
+        let denied = match engine.eval::<Dynamic>(&command(&cwd, record)) {
+            Err(denied) => denied,
+            Ok(child) => {
+                let mut scope = Scope::new();
+                scope.push_dynamic("child", child);
+                let pid = engine.eval_with_scope::<rhai::INT>(&mut scope, "child.id");
+                let valid_pid = pid.as_ref().ok().and_then(|id| libc::pid_t::try_from(*id).ok()).filter(|id| *id > 0);
+                let cleanup = cancel_and_check(&engine, &mut scope, wait_arg, valid_pid, record);
+                let child_record = std::fs::read_to_string(record).ok();
+                panic!("spawn unexpectedly accepted cwd {cwd}; pid={pid:?}; child_record={child_record:?}; cleanup={cleanup}");
+            }
+        };
+        assert!(
+            matches!(denied.as_ref(), EvalAltResult::ErrorRuntime(value, _) if matches!(value.clone().try_cast::<SysError>(), Some(SysError::Denied(_)))),
+            "spawn cwd outside the grant must be denied ({cwd}): {denied:?}"
+        );
+    }
+    assert_eq!(std::fs::read(&sentinel).unwrap().as_slice(), b"preserve", "outside sentinel changed after spawn denials");
+
+    let mut scope = Scope::new();
+    engine.eval_with_scope::<Dynamic>(&mut scope, &format!("let child = {};", command(&allowed.to_string_lossy(), &allowed_record)))
+        .expect("allowed public spawn with cwd");
+    let public_pid = engine.eval_with_scope::<rhai::INT>(&mut scope, "child.id");
+    let pid = match public_pid.as_ref().ok().and_then(|id| libc::pid_t::try_from(*id).ok()).filter(|id| *id > 0) {
+        Some(pid) => pid,
+        None => {
+            let cleanup = cancel_and_check(&engine, &mut scope, wait_arg, None, &allowed_record);
+            panic!("allowed Child PID was unavailable: {public_pid:?}; cleanup={cleanup}");
+        }
+    };
+    let outcome = match engine.eval_with_scope::<Dynamic>(&mut scope, &format!("child.wait({wait_arg})")) {
+        Ok(outcome) => outcome,
+        Err(error) => {
+            let cleanup = cancel_and_check(&engine, &mut scope, wait_arg, Some(pid), &allowed_record);
+            panic!("allowed Child {pid} wait failed: {error:?}; cleanup={cleanup}");
+        }
+    };
+    if outcome.is_unit() {
+        let cleanup = cancel_and_check(&engine, &mut scope, wait_arg, Some(pid), &allowed_record);
+        let record = std::fs::read_to_string(&allowed_record).ok();
+        panic!("allowed Child {pid} did not finish within five seconds; child record={record:?}; cleanup={cleanup}");
+    }
+    let reaped = (unsafe { libc::kill(pid, 0) }) == -1
+        && std::io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH);
+    if !reaped {
+        let cleanup = cancel_and_check(&engine, &mut scope, wait_arg, Some(pid), &allowed_record);
+        panic!("allowed Child {pid} returned a non-unit result before reaping; cleanup={cleanup}");
+    }
+    let result = outcome.try_cast::<Map>().expect("terminal Child result map");
+    assert!(result["success"].as_bool().expect("child success"));
+    assert_eq!(result["code"].as_int().expect("child exit code"), 0);
+    let record = std::fs::read_to_string(&allowed_record).expect("allowed child PID record");
+    let recorded_pid: libc::pid_t = record.trim().strip_prefix("child-pid=").expect("child PID prefix").parse().expect("child PID");
+    assert_eq!(pid, recorded_pid, "public Child PID must match the real child");
+    eprintln!("p11_spawn absolute_denied_child_absent={} parent_denied_child_absent={} sentinel_preserved=true allowed_child_pid={pid} allowed_child_reaped=true", !absolute_record.exists(), !parent_record.exists());
+
+    let wrong = std::env::var("RHAI_P11_SPAWN_WRONG_EXPECTATION").ok();
+    assert_eq!(!absolute_record.exists(), wrong.as_deref() != Some("absolute"), "P11 spawn absolute outside cwd child record");
+    assert_eq!(!parent_record.exists(), wrong.as_deref() != Some("parent"), "P11 spawn parent escape cwd child record");
+}
