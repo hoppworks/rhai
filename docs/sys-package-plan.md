@@ -2440,6 +2440,24 @@ preserve the originals and limits. `no_index` excludes many tests, and macOS
 F19 still skips on APFS. These four profile rows do not close native Windows,
 other feature/MSRV paths, Ticket 02/03, A–F or release.
 
+### Native POSIX X13 four-MiB process streams (2026-11-30)
+
+The new public-Engine `run_raw` contract uses a real child in both DirectChild
+and Managed scopes. Two writer threads complete 1,024 barrier-synchronized
+4,096-byte waves, yielding 4 MiB each on stdout and stderr while the child
+consumes 128 KiB of stdin. Independent host readback verifies the child's
+input record and reaping before output assertions. Native Darwin arm64 and
+LLLM Linux x86_64, both Rust/Cargo 1.77.2, each produced two intended
+wrong-byte RED 101 controls and restored 2/0/0 results for base,
+`sys,net,sync,unchecked`, `sys,net,only_i32,no_float`, and
+`sys,net,f32_float` profiles. The retained 256 KiB cap test was the second
+test in each green result; an adjacent Blob-stdin fixture regression also
+passed in the combined sync/unchecked profile. The same optional lock and
+source/test overlays were hash-bound; original logs and exact scope cleanup
+are recorded in [the X13 proof](../.scratch/all-tickets/posix-x13-four-mib-20261130/proof.md).
+The combined independent review passed. This closes no Windows, other
+process behavior, unrun profile or full Ticket 03/release criterion.
+
 ## Appendix A: precedents, condensed
 
 What each reference contributed to sections 3 and 4. Nothing was copied; each row was

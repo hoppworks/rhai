@@ -265,16 +265,43 @@ fn process_fixture() {
             let expected_input = std::env::var_os("RHAI_SYS_PROCESS_IO_EXPECTED").map(std::path::PathBuf::from);
             let received_input = std::env::var_os("RHAI_SYS_PROCESS_IO_RECEIVED").map(std::path::PathBuf::from);
             let echo_input = std::env::var_os("RHAI_SYS_PROCESS_IO_ECHO").is_some();
+            let interleave = std::env::var_os("RHAI_SYS_PROCESS_IO_INTERLEAVE").is_some();
+            let writer_barrier = if interleave {
+                assert_eq!(out_bytes, err_bytes);
+                assert_eq!(out_bytes % 4096, 0);
+                Some(std::sync::Arc::new(std::sync::Barrier::new(2)))
+            } else {
+                None
+            };
             let child_pid = process::id();
             let record_path = std::path::PathBuf::from(record);
             std::fs::write(&record_path, format!("child-pid={child_pid} child-ready=1\n")).unwrap();
+            let stdout_barrier = writer_barrier.clone();
             let stdout_writer = std::thread::spawn(move || {
-                std::io::stdout().write_all(&vec![b'o'; out_bytes]).unwrap();
-                std::io::stdout().flush().unwrap();
+                let mut stdout = std::io::stdout().lock();
+                if let Some(barrier) = stdout_barrier {
+                    for _ in 0..out_bytes / 4096 {
+                        stdout.write_all(&[b'o'; 4096]).unwrap();
+                        stdout.flush().unwrap();
+                        barrier.wait();
+                    }
+                } else {
+                    stdout.write_all(&vec![b'o'; out_bytes]).unwrap();
+                    stdout.flush().unwrap();
+                }
             });
             let stderr_writer = std::thread::spawn(move || {
-                std::io::stderr().write_all(&vec![b'e'; err_bytes]).unwrap();
-                std::io::stderr().flush().unwrap();
+                let mut stderr = std::io::stderr().lock();
+                if let Some(barrier) = writer_barrier {
+                    for _ in 0..err_bytes / 4096 {
+                        stderr.write_all(&[b'e'; 4096]).unwrap();
+                        stderr.flush().unwrap();
+                        barrier.wait();
+                    }
+                } else {
+                    stderr.write_all(&vec![b'e'; err_bytes]).unwrap();
+                    stderr.flush().unwrap();
+                }
             });
             let mut input = Vec::new();
             std::io::stdin().read_to_end(&mut input).unwrap();
@@ -6554,6 +6581,53 @@ fn process_supervisor_handles_large_simultaneous_io_and_exact_per_stream_caps() 
     assert!(result["stdout_complete"].as_bool().unwrap());
     assert!(result["stderr_complete"].as_bool().unwrap());
     assert_io_stress_record(&records.path().join("exact-cap.txt"), INPUT_BYTES, true);
+}
+
+#[test]
+#[cfg(not(feature = "no_index"))]
+fn process_supervisor_drains_interleaved_four_mib_streams_in_both_scopes() {
+    const INPUT_BYTES: usize = 128 * 1024;
+    const STREAM_BYTES: usize = 4 * 1024 * 1024;
+    const OUTPUT_LIMIT: usize = STREAM_BYTES + LIBTEST_QUIET_START.len();
+    let executable = std::env::current_exe().unwrap();
+    let executable = executable.to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
+
+    for (name, scope) in [("direct", ProcessScope::DirectChild), ("managed", ProcessScope::Managed)] {
+        let config = SysConfig::default().programs(ProgramPolicy::Any).process_scope(scope).max_output(OUTPUT_LIMIT);
+        #[cfg(feature = "no_float")]
+        let config = config.default_timeout(Some(15.0));
+        let engine = engine(config);
+        let records = TempDir::new();
+        let record_path = records.path().join(format!("{name}-four-mib.txt"));
+        let record_literal = record_path.to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
+        let input = "i".repeat(INPUT_BYTES);
+        let timeout_option = if cfg!(feature = "no_float") { "" } else { ", timeout: 15.0" };
+        let script = format!(
+            r#"run_raw("{executable}", ["--exact", "process_fixture", "--nocapture", "--quiet"], #{{
+                env_clear: true,
+                env: #{{ {FIXTURE_ENV}: "0", {FIXTURE_RECORD_ENV}: "{record_literal}", RHAI_SYS_PROCESS_IO_STRESS: "1", RHAI_SYS_PROCESS_IO_INTERLEAVE: "1", RHAI_SYS_PROCESS_IO_BYTES: "{INPUT_BYTES}", RHAI_SYS_PROCESS_STDOUT_BYTES: "{STREAM_BYTES}", RHAI_SYS_PROCESS_STDERR_BYTES: "{STREAM_BYTES}" }},
+                stdin: "{input}", max_output: {OUTPUT_LIMIT}{timeout_option}
+            }})"#
+        );
+        let result = engine.eval::<Map>(&script).unwrap();
+        // This readback must precede the deliberately wrong output-byte control.
+        assert_io_stress_record(&record_path, INPUT_BYTES, true);
+        eprintln!("x13_four_mib_readback scope={name} input_bytes={INPUT_BYTES} child_record_valid=true child_reaped=true");
+        assert!(result["success"].as_bool().unwrap(), "{name} child failed");
+        assert_eq!(result["code"].as_int().unwrap(), 0);
+        assert!(!result["timed_out"].as_bool().unwrap());
+        assert!(result["stdout_complete"].as_bool().unwrap());
+        assert!(result["stderr_complete"].as_bool().unwrap());
+        let stdout = result["stdout"].clone().try_cast::<Blob>().unwrap();
+        let stderr = result["stderr"].clone().try_cast::<Blob>().unwrap();
+        assert_eq!(stdout.len(), OUTPUT_LIMIT, "{name} stdout byte count");
+        assert_eq!(stderr.len(), STREAM_BYTES, "{name} stderr byte count");
+        assert!(stdout.starts_with(LIBTEST_QUIET_START), "{name} libtest prefix");
+        let expected_stdout_byte = if std::env::var("RHAI_X13_WRONG_SCOPE").ok().as_deref() == Some(name) { b'x' } else { b'o' };
+        assert_eq!(stdout[LIBTEST_QUIET_START.len()..].iter().position(|byte| *byte != expected_stdout_byte), None, "{name} stdout payload mismatch");
+        assert_eq!(stderr.iter().position(|byte| *byte != b'e'), None, "{name} stderr payload mismatch");
+        eprintln!("x13_four_mib scope={name} stdout_payload_bytes={STREAM_BYTES} stderr_payload_bytes={STREAM_BYTES} interleaved_waves=1024 child_record_valid=true child_reaped=true");
+    }
 }
 
 #[test]

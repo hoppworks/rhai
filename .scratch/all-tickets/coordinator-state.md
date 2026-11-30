@@ -2,8 +2,8 @@
 
 ## Decision and next action — 2026-11-30
 
-- Continue all tickets. Reviewed POSIX profiles, X21/X30, Darwin F22 and E4;
-  Linux X21 sync+unchecked is accepted. Next check F19 NFS viability; Windows awaits login.
+- Continue all tickets. POSIX X13 4 MiB accepted (`posix-x13-four-mib-20261130/proof.md`).
+  Next inspect Darwin X36; Windows login and F19 remain open.
 - Fork `https://github.com/hoppworks/rhai.git` has only remote `main`; verify
   HEAD before atomic push. Use lowercase `hoppworks <daniel@hoppworks.de>`;
   never write upstream or touch dirty project-main/foreign worktrees.
