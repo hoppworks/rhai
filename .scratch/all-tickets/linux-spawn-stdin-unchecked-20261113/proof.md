@@ -1,6 +1,6 @@
 # Ticket 03 Package B: Linux unchecked pending-stdin BrokenPipe
 
-**Status: provisional; combined independent review is pending.** This proves one native Linux x86_64, Rust/Cargo 1.77.2, `testing-environ,sys,unchecked` row for `spawn_retains_error_when_child_closes_stdin_with_unsent_input`. Package B and Ticket 03 remain open; this row is not accepted until combined review.
+**Status: named behavioral row accepted by combined independent Standards/Spec review on 2026-11-30.** This proves one native Linux x86_64, Rust/Cargo 1.77.2, `testing-environ,sys,unchecked` row for `spawn_retains_error_when_child_closes_stdin_with_unsent_input`. Package B and Ticket 03 remain open.
 
 ## Source and assertion
 
@@ -25,4 +25,16 @@ Attempt 02 validates the saved RED against source, test hash, lock, features, to
 
 Both launched invocations used Workhorse `tools/run_scoped.py` with a 900-second bound and `CARGO_TARGET_DIR` under their private `AGENT_RUNTIME_DIR`. A retrospective command audit found both retained scripts omitted `CARGO_HOME`; `run_scoped.py` does not change Cargo's cache home, so dependency-cache isolation is unproven. The RED/GREEN, source, lock and lifecycle observations remain applicable; these runs do not prove private Cargo-cache cleanup. No shared/user Cargo cache was removed. Future invocations must set `CARGO_HOME="$AGENT_RUNTIME_DIR/cargo-home"` explicitly. The private runtimes were automatically removed; needed logs, lock snapshots, runner scripts and mutation diff were exported outside them. No Cargo/Rust process remained. The original two runner faults are kept distinct from the valid RED and passing GREEN.
 
-The combined Standards/Spec reviewer launch is unavailable: both fresh reviewer axes returned service error `403 Daybreak isn't available for this model` before execution. No review conclusion exists, so keep this row provisional.
+The original 2026-11-13 reviewer launches failed with service error
+`403 Daybreak isn't available for this model` before analysis. A later,
+read-only combined Standards/Spec review inspected the saved raw receipts and
+current-source applicability, and returned PASS for this named behavioral row.
+Its original conclusion and precise limits are retained locally at
+`/Users/hoppworks/projects/rhai-dev-infra/verification-20261130-linux-stdin-unchecked-review/independent-review.md`.
+The selected test function and production Unix process prefix are byte-identical
+to the reviewed old source; the Linux child fixture is unchanged, and the
+current pinned optional lock matches the old resolved lock. A new build was
+therefore not needed merely for a later commit ID. Cache-home isolation and
+cleanup remain unproven. The logs establish full open pipe and close intent,
+but do not independently observe fd 0 absent while the child is still live
+(`fd0_absent_while_live=false`). No stronger custody or fd observation is claimed.

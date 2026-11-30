@@ -5,6 +5,9 @@
 - Native Darwin 1.77.2 X21: cap+1 `unchecked` and same-step overflow/deadline
   DirectChild/Managed accepted with bound RED/GREEN and combined reviews.
   Proofs: `darwin-x21-cap1-unchecked-20261130/` and `darwin-x21-overlap-20261130/`.
+- Linux 1.77.2 `unchecked` pending-stdin BrokenPipe is accepted by reuse and
+  combined review. Cache custody and live fd-0 absence remain unproven; see
+  `linux-spawn-stdin-unchecked-20261113/proof.md`.
 - Next: continue uncovered Unix/process and Windows source criteria. Full
   X21/Ticket 03 remain open; retain accepted evidence.
 
@@ -16,9 +19,6 @@
   X21 and Ticket 03 remain open. The integrated test removes the proof-only
   environment hook. Current-source native macOS GREEN and exact child ESRCH
   readback passed with a private Cargo home and target.
-- The linked Ticket 03 unchecked stdin evidence was inspected but its Package B
-  row remains provisional. The earlier missing `CARGO_HOME` custody record is
-  retained as a limitation, not retroactively certified.
 - The X19/X34 group-changing-leader timeout has one reviewed native macOS
   27.2.1 row at `darwin-x34-group-escape-20261129/proof.md`.
 - Continue the open ticket and release criteria using the current crosswalk in
