@@ -1784,6 +1784,24 @@ intended assertions; the restored suite passed 193 top-level tests with three
 ignored. The combined independent review returned PASS for named paths.
 Exhaustive Serde behavior, other features/platforms and release remain open.
 
+At clean fork-main `e6437fe3bd7935f7ef318dbfb8f7f36ac797d597`, native
+Darwin arm64 and LLLM Linux x86_64/Rust-Cargo 1.77.2 now also accept the
+current-source combined `testing-environ,sys,net,metadata,serde` and
+`testing-environ,sys,net,sync` integration slices under the pinned optional
+lock. On each host the metadata profile rejected deliberate host-file and
+Rust `Dynamic` JSON expectations; the sync profile rejected the host-file
+expectation (Cargo 101 with intended assertions). Restored twelve/ten-target
+suites passed 192/0/2 and 169/0/2 on Darwin, 199/0/3 and 176/0/3 on Linux.
+The two TCP metadata tests, 25 Serde tests and real Engine/OS file, peer and
+child readbacks have their stated scopes. Both 1,800-second scoped runners
+exited 0, removed their exact private builds, and saved 33 verified original
+files per host. One combined independent Standards/Spec review passed; see
+`.scratch/all-tickets/posix-current-metadata-sync-20261130/proof.md`.
+The JSON control does not establish script-level JSON serialization or
+exhaustive Serde behavior. Historical proof retains its original source/lock
+binding; ignored/cfg-excluded paths, Windows, Ticket 03, A–F and release
+remain open.
+
 The native macOS 27.2 arm64 and Workhorse Linux 7.2.11 x86_64/Rust-Cargo
 1.77.2 combined `testing-environ,sys,net,unchecked` slice is accepted for
 named paths at `.scratch/all-tickets/release-matrix-20261028/posix-unchecked-proof.md`.

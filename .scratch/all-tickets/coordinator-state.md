@@ -3,9 +3,8 @@
 ## Decision and next action — 2026-11-30
 
 - Continue authorized all-tickets implementation. Current POSIX default,
-  `no_index+sync+metadata`, `unchecked`, numeric, X21 overlap and X30 FD
-  profiles have reviewed slices. Next inspect remaining metadata/serde inputs
-  and Windows guest readiness without repeating accepted rows.
+  `no_index+sync+metadata`, `unchecked`, numeric, metadata/serde, sync, X21 and
+  X30 slices are reviewed. Next check macOS F19 and Windows guest custody.
 - The fork `https://github.com/hoppworks/rhai.git` has only remote `main`.
   Verify remote HEAD before each atomic commit/push to that
   fork only, with author/committer exactly lowercase `hoppworks
@@ -60,12 +59,14 @@
   host and ten-target suites: `f32_float` Darwin 166/0/2, Linux 173/0/3;
   `only_i32,no_float` Darwin 142/0/2, Linux 141/0/2. The
   `posix-current-numeric-20261130/` proof binds original hashes and review.
+- Current `metadata,serde` Darwin/Linux passes 192/0/2 and 199/0/3;
+  `sync` passes 169/0/2 and 176/0/3, with three REDs per host, exact cleanup,
+  33-file manifests and combined review; see `posix-current-metadata-sync-20261130/`.
 - Native Darwin and LLLM Linux/Rust 1.77.2 X30 accept 200 public `run` calls
   with FD endpoint counts stable under base, `unchecked` and six sync/no_float
-  interactions. The two `posix-x30-*-20261130/proof.md` records bind
-  wrong-count REDs, GREENs, independent OS FD censuses, combined reviews and
-  exact scoped cleanup. They do
-  not claim independent reaping for each `true` child or Windows handles.
+  interactions. Two `posix-x30-*-20261130/proof.md` records bind wrong-count
+  REDs, GREENs, independent FD censuses, reviews and exact cleanup. They do
+  not claim individual child reaping or Windows handles.
 - Native Darwin 1.77.2 pending-stdin BrokenPipe accepts base, `sync`,
   `unchecked` and `sync,unchecked` named rows with real live fd-0 readback, typed error,
   bounded cleanup and combined review; see `darwin-stdin-unchecked-20261130/`
@@ -90,9 +91,8 @@
   `AGENT_RUNTIME_DIR`. Export and checksum evidence before exact own cleanup.
   Preserve foreign sessions and builds.
 - Workhorse Windows quality and CWD guests were shut off at last readback.
-  The separate CWD candidate is in foreign work; the earlier RhaiTest login
-  had an expired-password gate. User directed independent tickets while the
-  native guest is unavailable. Do not touch a shared VM or foreign session.
+  The CWD candidate is in foreign work; the earlier RhaiTest login had an
+  expired-password gate. Continue independent tickets; preserve foreign VMs.
 - Prior consumed attempts, root causes, accepted evidence and human limits
   remain in `.scratch/all-tickets/`, `docs/sys-package-plan.md`, and the
   historical state at commit `ebff5c3` (`git show
