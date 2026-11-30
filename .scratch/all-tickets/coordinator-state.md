@@ -3,7 +3,7 @@
 ## Decision and next action — 2026-11-30
 
 - Continue all tickets: current POSIX X21 metadata/serde+sync same-step,
-  cap and deadline rows accepted; next B/C/F criterion. Windows login and macOS F19 remain open.
+  cap and deadline rows accepted; next B/C/F criterion. Windows guest access and macOS F19 remain open.
 - Fork `https://github.com/hoppworks/rhai.git` has only remote `main`; verify HEAD before atomic push.
   Use lowercase `hoppworks <daniel@hoppworks.de>`; never write upstream or touch dirty project-main/foreign worktrees.
 - Infrastructure separation at `5b8a8bb74` was checked; Agent Skills `d602442` and its own uncommitted retirement were read, remote unchanged; contributor entry is Cargo, hosted Actions unobserved.
@@ -94,7 +94,7 @@
 - Own Workhorse VM `rhai-codex-20261130-7fdd1744` runs with disk/NVRAM at
   `/var/lib/libvirt/images/rhai-codex-20261130-7fdd1744/`; owner scope is
   `/root/.local/share/agent-builds/rhai/rhai-windows-fresh-20261130-7fdd1744/`.
-  Retire by 2026-12-01T12:00+01. Login needs password change; originals off,
-  CWD candidate foreign. Preserve both original VMs and all foreign work.
-- Linux F19 (2) and POSIX F22 (8) current rows PASS (`posix-f19-f22-current-reuse-20261130/`); macOS F19 still APFS `EILSEQ`/HFS+ `%FF`, own probe retired.
+  Retire by 2026-12-01T12:00+01. Latest read-only screen black, guest ports closed;
+  no console input. Earlier login needed password change; originals off, CWD candidate foreign.
+- Current Linux F19 (7) and POSIX F22 (36) rows PASS by saved suites and review (`posix-f19-f22-current-reuse-20261130/`); macOS F19 remains APFS `EILSEQ`/HFS+ `%FF`, own probe retired.
 - Prior attempts/causes/proofs/limits: `.scratch/all-tickets/`, `docs/sys-package-plan.md`, `git show ebff5c3:.scratch/all-tickets/coordinator-state.md`; no budget/approval reset. P11 `spawn`: five Darwin/three Workhorse scopes, two pre-assertion compile stops, two Standards BLOCKs, final focused PASS; two fresh advisory launches failed before analysis (403).

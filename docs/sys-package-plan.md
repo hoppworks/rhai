@@ -2896,16 +2896,21 @@ accepts eight named X35 rows only, not full X35, Ticket 03, B/C/F or release.
 ### Current native POSIX F19/F22 filesystem profiles (2026-11-30)
 
 The current `f32_float` and `metadata,serde` integration suites at
-Rust/Cargo 1.77.2 now accept Linux F19 `test_non_utf8_file_name` twice and
-two unchanged F22 unrestricted symlink/parent selectors twice on each of
-Darwin and Linux: ten exact profile rows. The Linux byte-name fixture was
-created and the public `read_dir` reached `NotUtf8`; the Darwin F19 test
-printed EILSEQ and skipped its assertion. The F22 scripts use real host
-symlinks and fresh host-file readbacks. Selected `sys_fs` tests, production
-path, manifest and optional lock match the retained source archives and
-current fork; later `sys_policy` F23/P14 assertions are excluded. Earlier
-native REDs calibrate these assertions only. One read-only combined review
-passed all ten rows without a new build; see
+Rust/Cargo 1.77.2 first accepted ten exact rows: Linux F19
+`test_non_utf8_file_name` twice and two unchanged F22 unrestricted
+symlink/parent selectors twice on each of Darwin and Linux. Saved full
+`sys_fs` suites then added five Linux F19 rows (`base`, `unchecked`,
+`sync,unchecked`, `only_i32,no_float`, `sync`) and 28 F22 rows on both
+hosts across those five profiles plus `no_index,sync,metadata` with and
+without `unchecked`. The accepted current-source total is **43 named
+rows**: seven Linux F19 and 36 F22 selector/host/profile rows. Linux
+created the raw byte-name fixture and public `read_dir` reached `NotUtf8`;
+Darwin printed EILSEQ and skipped F19, while `no_index` cfg-excludes it.
+The F22 scripts use real host symlinks and fresh host-file readbacks.
+Selected `sys_fs` tests, helper, production path, manifest and optional
+lock match the retained source archives and current fork. Earlier native
+REDs calibrate only the identified assertions. The initial and focused
+extension combined reviews passed without a new build; see
 `../.scratch/all-tickets/posix-f19-f22-current-reuse-20261130/proof.md`.
 macOS F19, full F19/F22, Ticket 02, Windows and release remain open.
 
