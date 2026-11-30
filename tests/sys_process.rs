@@ -6956,27 +6956,36 @@ fn process_cwd_uses_the_opened_filesystem_capability_after_root_replacement() {
     std::fs::create_dir_all(outside.join("subdir")).unwrap();
     let fixture_executable = std::env::current_exe().unwrap();
     let fixture_executable = fixture_executable.to_string_lossy().to_string();
+    let script_path = |path: &std::path::Path| path.to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
     let engine = engine(
         SysConfig::default()
             .fs_root(&allowed, FsAccess::Read)
-            .programs(ProgramPolicy::AllowList(vec!["/bin/pwd".into(), fixture_executable.clone()])),
+            .programs(ProgramPolicy::AllowList(vec!["/bin/sh".into(), fixture_executable.clone()])),
     );
 
     std::fs::rename(&allowed, &moved).unwrap();
     std::os::unix::fs::symlink(&outside, &allowed).unwrap();
-    let result = engine.eval::<Map>(r#"run_raw("/bin/pwd", #{ cwd: "subdir" })"#).unwrap();
+    let allowed_child_record = temp.path().join("allowed-child.txt");
+    let allowed_cwd_record = temp.path().join("allowed-cwd.txt");
+    let result = engine.eval::<Map>(&format!(
+        r#"run_raw("/bin/sh", ["-c", "printf 'child-pid=%s child-exit=0\\n' \"$$\" > \"$1\"; pwd -P > \"$2\"; pwd -P", "rhai-cwd-fixture", "{}", "{}"], #{{ cwd: "subdir", timeout: 5 }})"#,
+        script_path(&allowed_child_record), script_path(&allowed_cwd_record)
+    )).unwrap();
     let stdout = result["stdout"].clone().try_cast::<Blob>().unwrap();
     let path = String::from_utf8(stdout).unwrap();
     let expected_cwd = std::fs::canonicalize(moved.join("subdir")).unwrap();
+    let host_cwd = std::fs::read_to_string(&allowed_cwd_record).expect("independent child cwd readback");
+    assert_child_record(&allowed_child_record, 0);
     assert_eq!(path, format!("{}\n", expected_cwd.display()));
+    assert_eq!(host_cwd, path, "child cwd file differs from public run output");
 
     let escape = moved.join("escape");
     std::os::unix::fs::symlink(&outside, &escape).unwrap();
     let attempted_record = temp.path().join("escape-record.txt");
-    let attempted_record_literal = attempted_record.to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
+    let attempted_record_literal = script_path(&attempted_record);
     let denied = engine.eval::<Map>(&format!(
         r#"run_raw("{fixture_executable}", ["--exact", "process_fixture", "--nocapture", "--quiet"], #{{
-            cwd: "escape/subdir", env_clear: true,
+            cwd: "escape/subdir", timeout: 5, env_clear: true,
             env: #{{ {FIXTURE_ENV}: "0", {FIXTURE_RECORD_ENV}: "{attempted_record_literal}" }} }})"#
     ));
     let error = denied.unwrap_err();
@@ -6987,6 +6996,15 @@ fn process_cwd_uses_the_opened_filesystem_capability_after_root_replacement() {
     );
     assert!(denied, "symlink escape was not denied: {error:?}");
     assert!(!attempted_record.exists(), "child started before cwd denial");
+    eprintln!(
+        "p11_cwd allowed_child={:?} host_cwd={host_cwd:?} public_cwd={path:?} direct_child_reaped=ESRCH escaped_cwd_denied=true escaped_child_absent=true",
+        std::fs::read_to_string(&allowed_child_record).unwrap().trim()
+    );
+    match std::env::var("RHAI_PROCESS_CWD_WRONG_EXPECTATION").ok().as_deref() {
+        Some("valid") => assert_eq!(host_cwd, format!("{}\n", std::fs::canonicalize(outside.join("subdir")).unwrap().display()), "X7 deliberate wrong independent cwd expectation"),
+        Some("escape") => assert!(attempted_record.exists(), "P11 deliberate wrong cwd-escape expectation"),
+        _ => {}
+    }
 }
 
 #[test]

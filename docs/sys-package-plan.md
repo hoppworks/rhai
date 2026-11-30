@@ -2511,6 +2511,21 @@ records source/lock, original logs, exact cleanup and combined PASS. Prior
 Linux acceptance keeps its historical scope. Windows, other profiles,
 Ticket 03 and A–F/release remain open.
 
+### Native POSIX P11/X7 opened-root cwd (2026-11-30)
+
+On Darwin and LLLM Linux/Rust 1.77.2, the public Engine now has a
+child-written PID and physical-CWD readback for a relative cwd inside an
+opened root after the root pathname is replaced by an outside symlink.
+An escape through another symlink returns typed `Denied` without the fixture
+marker. Both `run_raw` calls have finite five-second timeouts. Each host
+produced two wrong-expectation RED 101 controls and restored base and
+`sync,unchecked` GREENs, with exact source/lock and cleanup evidence.
+The first candidate was blocked by independent review for unbounded waits;
+the focused corrected review passed after both native cases were repeated.
+[The P11/X7 proof](../.scratch/all-tickets/posix-p11-x7-cwd-20261130/proof.md)
+preserves both attempts. This closes only the named root-replacement and
+symlink-escape path; other cwd forms, Windows, Ticket 03 and release remain open.
+
 ## Appendix A: precedents, condensed
 
 What each reference contributed to sections 3 and 4. Nothing was copied; each row was
