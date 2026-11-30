@@ -1670,6 +1670,23 @@ Spec review passed for the named rows. See
 `.scratch/all-tickets/posix-x21-unchecked-nofloat-overlap-20261130/proof.md`.
 Other profiles, native Windows, whole X21/Ticket 03 and release stay open.
 
+At clean fork-main `4d148b956`, native Darwin arm64 and LLLM Linux x86_64,
+Rust/Cargo 1.77.2, also accept controlled X21 same-step overflow/deadline
+precedence plus public cap/active-timeout companions under
+`testing-environ,sys,net,f32_float` and
+`testing-environ,sys,net,only_i32,no_float`. Each host/profile passed three
+intended private assertion REDs (library 0/2, cap 0/1, deadline 0/1) after
+real Engine/OS child observations, then restored 2/2, 1/1 and 1/1 GREENs.
+The float selector used 0.1 seconds; integer-only used one second. Source,
+optional lock, all 56 Darwin/55 Linux original hashes, runner 0, exact own
+cleanup and one combined independent Standards/Spec review passed. See
+`.scratch/all-tickets/posix-x21-numeric-overlap-20261130/proof.md`. The
+`net` feature was enabled, but these selectors did not exercise TCP. This
+closes four named process behavior rows only, not X21, Ticket 03 or release.
+Earlier `no_index,sync,metadata` results remain accepted at their original
+source/lock bindings; changed test/fixture inputs and the current optional
+lock warrant targeted current-source checks, not a blanket repeat of history.
+
 The crosswalk above preserves rather than reduces the original contracts. It is
 an applicability map, not new execution evidence. Package B remains open, and
 all partial/open rows still require their listed real observations at an

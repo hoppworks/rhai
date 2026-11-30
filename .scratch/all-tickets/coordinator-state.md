@@ -2,13 +2,12 @@
 
 ## Decision and next action — 2026-11-30
 
-- Continue authorized all-tickets implementation. Native Darwin/Linux X30
-  endpoint FD stability has reviewed base, unchecked and six sync/no_float
-  interaction rows. Current-source Darwin `testing-environ,sys,net` is now
-  accepted. Next verify the required `no_index+sync+metadata` POSIX feature
-  gate with supported public Engine targets; reuse unchanged evidence.
+- Continue authorized all-tickets implementation. POSIX X21 numeric overlap,
+  X30 FD profiles and current Darwin `sys,net` are accepted below. Next check
+  affected current-source `no_index+sync+metadata` POSIX Engine targets with
+  the new optional lock. Reuse historical rows at their original bindings.
 - The fork `https://github.com/hoppworks/rhai.git` has only remote `main`.
-  Its source HEAD before this Darwin integration proof was `b9b0bdd6b`.
+  Its source HEAD before this X21 numeric proof was `4d148b956`.
   Verify remote HEAD before each atomic commit/push to that
   fork only, with author/committer exactly lowercase `hoppworks
   <daniel@hoppworks.de>`; never write to the public original or touch the dirty
@@ -30,8 +29,8 @@
   `darwin-x21-sync-unchecked-20261129/` and
   `darwin-sync-process-pair-20261130/`.
 - Native Darwin and LLLM Linux/Rust 1.77.2 X21 accept controlled same-step
-  precedence plus public cap/deadline companions under `no_float`, `sync,no_float`,
-  `unchecked,no_float` and `sync,unchecked,no_float`. The two `posix-x21-*-overlap-20261130/`
+  precedence plus public cap/deadline companions under four no_float profiles,
+  combined-net `f32_float` and `only_i32,no_float`. The `posix-x21-*-overlap-20261130/`
   proofs bind RED/GREEN, source/lock, combined reviews and cleanup. The first
   Darwin outer launcher lost its direct runner return code after all Cargo
   results; no clean exit is claimed for that run. Other X21 profiles remain open.
