@@ -169,6 +169,7 @@ mod net_error_functions {
         err.partial_bytes()
     }
 
+    /// Convert the error into its complete display message.
     #[rhai_fn(name = "to_string", pure)]
     pub fn to_string(err: &mut NetError) -> ImmutableString {
         err.to_string().into()

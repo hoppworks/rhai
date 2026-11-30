@@ -618,6 +618,30 @@ fn test_function_metadata() {
 }
 
 #[cfg(feature = "metadata")]
+#[test]
+fn test_every_registered_sys_function_has_rendered_comments() {
+    use rhai::packages::sys::SysPackage;
+    use rhai::packages::Package;
+
+    let mut engine = Engine::new_raw();
+    SysPackage::new(SysConfig::default()).unwrap().register_into_engine(&mut engine);
+    let json = engine.gen_fn_metadata_to_json(false).unwrap();
+    let metadata: serde_json::Value = serde_json::from_str(&json).unwrap();
+    let functions = metadata["functions"].as_array().expect("public sys metadata functions");
+    assert!(!functions.is_empty(), "registered sys package must export functions");
+    let wrong_name = std::env::var("RHAI_SYS_METADATA_WRONG_NAME").ok();
+    for function in functions {
+        let name = function["name"].as_str().expect("function name");
+        let comments = function["docComments"].as_array().unwrap_or_else(|| panic!("sys {name} has no rendered comments: {function}"));
+        assert!(comments.iter().filter_map(serde_json::Value::as_str).any(|comment| !comment.trim().is_empty()), "sys {name} has empty rendered comments: {function}");
+        if wrong_name.as_deref() == Some(name) {
+            assert!(comments.iter().filter_map(serde_json::Value::as_str).any(|comment| comment.contains("deliberately absent documentation phrase")), "sys {name} deliberate wrong metadata expectation");
+        }
+    }
+    eprintln!("sys_metadata_all_comments_rendered functions={}", functions.len());
+}
+
+#[cfg(feature = "metadata")]
 fn require_metadata_signature(functions: &[serde_json::Value], name: &str, receiver: &str, expected_params: &[(&str, &str)], expected_return: &str) {
     let matching = functions.iter().filter(|function| function["name"] == name).collect::<Vec<_>>();
     let matching = matching

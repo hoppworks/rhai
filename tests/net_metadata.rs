@@ -178,6 +178,26 @@ fn metadata_documents_tcp_handle_operations_and_overloads() {
     require_signatures(&functions, "partial_bytes", &[(&[("err", "&mut NetError")], "crate::INT")]);
 }
 
+#[test]
+fn every_registered_net_function_has_rendered_comments() {
+    let mut engine = Engine::new_raw();
+    NetPackage::new(NetConfig::default()).unwrap().register_into_engine(&mut engine);
+    let json = engine.gen_fn_metadata_to_json(false).unwrap();
+    let metadata: serde_json::Value = serde_json::from_str(&json).unwrap();
+    let functions = metadata["functions"].as_array().expect("public net metadata functions");
+    assert!(!functions.is_empty(), "registered net package must export functions");
+    let wrong_name = std::env::var("RHAI_NET_METADATA_WRONG_NAME").ok();
+    for function in functions {
+        let name = function["name"].as_str().expect("function name");
+        let comments = function["docComments"].as_array().unwrap_or_else(|| panic!("net {name} has no rendered comments: {function}"));
+        assert!(comments.iter().filter_map(serde_json::Value::as_str).any(|comment| !comment.trim().is_empty()), "net {name} has empty rendered comments: {function}");
+        if wrong_name.as_deref() == Some(name) {
+            assert!(comments.iter().filter_map(serde_json::Value::as_str).any(|comment| comment.contains("deliberately absent documentation phrase")), "net {name} deliberate wrong metadata expectation");
+        }
+    }
+    eprintln!("net_metadata_all_comments_rendered functions={}", functions.len());
+}
+
 fn function_params(function: &serde_json::Value) -> Vec<(String, String)> {
     function["params"]
         .as_array()
