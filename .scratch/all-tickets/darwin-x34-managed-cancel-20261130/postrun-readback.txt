@@ -1,0 +1,10 @@
+output-red.log: mode=output leader=20042 worker=20043 leaf=20044 group=20042 all=ESRCH
+deadline-red.log: mode=deadline leader=20049 worker=20050 leaf=20051 group=20049 all=ESRCH
+base-output-green.log: mode=output leader=20207 worker=20208 leaf=20209 group=20207 all=ESRCH
+base-deadline-green.log: mode=deadline leader=20216 worker=20217 leaf=20218 group=20216 all=ESRCH
+sync-output-green.log: mode=output leader=20528 worker=20529 leaf=20530 group=20528 all=ESRCH
+sync-deadline-green.log: mode=deadline leader=20535 worker=20536 leaf=20537 group=20535 all=ESRCH
+unchecked-output-green.log: mode=output leader=20835 worker=20836 leaf=20837 group=20835 all=ESRCH
+unchecked-deadline-green.log: mode=deadline leader=20848 worker=20849 leaf=20850 group=20848 all=ESRCH
+sync-unchecked-output-green.log: mode=output leader=21154 worker=21155 leaf=21156 group=21154 all=ESRCH
+sync-unchecked-deadline-green.log: mode=deadline leader=21164 worker=21165 leaf=21166 group=21164 all=ESRCH

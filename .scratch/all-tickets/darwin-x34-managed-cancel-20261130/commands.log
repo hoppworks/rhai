@@ -1,0 +1,11 @@
+source_cwd=/Users/hoppworks/.local/share/agent-builds/rhai/darwin-x34-managed-cancel-20261130-71c4e3/agent-build-0j9i1tsk/source
+RHAI_DARWIN_X34_WRONG_EXPECTATION=output cargo +1.77.2 test --locked --test sys_process --features testing-environ,sys darwin_managed_run_output_limit_closes_group_before_return -- --exact --nocapture --test-threads=1
+RHAI_DARWIN_X34_WRONG_EXPECTATION=deadline cargo +1.77.2 test --locked --test sys_process --features testing-environ,sys darwin_managed_run_deadline_closes_group_before_return -- --exact --nocapture --test-threads=1
+cargo +1.77.2 test --locked --test sys_process --features testing-environ,sys darwin_managed_run_output_limit_closes_group_before_return -- --exact --nocapture --test-threads=1
+cargo +1.77.2 test --locked --test sys_process --features testing-environ,sys darwin_managed_run_deadline_closes_group_before_return -- --exact --nocapture --test-threads=1
+cargo +1.77.2 test --locked --test sys_process --features testing-environ,sys,sync darwin_managed_run_output_limit_closes_group_before_return -- --exact --nocapture --test-threads=1
+cargo +1.77.2 test --locked --test sys_process --features testing-environ,sys,sync darwin_managed_run_deadline_closes_group_before_return -- --exact --nocapture --test-threads=1
+cargo +1.77.2 test --locked --test sys_process --features testing-environ,sys,unchecked darwin_managed_run_output_limit_closes_group_before_return -- --exact --nocapture --test-threads=1
+cargo +1.77.2 test --locked --test sys_process --features testing-environ,sys,unchecked darwin_managed_run_deadline_closes_group_before_return -- --exact --nocapture --test-threads=1
+cargo +1.77.2 test --locked --test sys_process --features testing-environ,sys,sync,unchecked darwin_managed_run_output_limit_closes_group_before_return -- --exact --nocapture --test-threads=1
+cargo +1.77.2 test --locked --test sys_process --features testing-environ,sys,sync,unchecked darwin_managed_run_deadline_closes_group_before_return -- --exact --nocapture --test-threads=1

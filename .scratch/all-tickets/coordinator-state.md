@@ -2,20 +2,18 @@
 
 ## Decision and next action — 2026-11-30
 
-- Next: advance B/C/F; Windows password pending.
-- Fork `https://github.com/hoppworks/rhai.git` has only remote `main`; verify HEAD before atomic push.
+- Next: X34 fault breadth; Windows password pending.
+- Fork `https://github.com/hoppworks/rhai.git` has only remote `main`; verify HEAD before push.
   Use lowercase `hoppworks <daniel@hoppworks.de>`; never write upstream or touch dirty project-main/foreign worktrees.
 - Infrastructure split `5b8a8bb74` and Agent Skills `d602442`+retirement checked; contributor entry Cargo.
   Workhorse runner: `/var/home/workhorse/projects/agent-skills/`; same hash.
   `Cargo.msrv.lock` serves core1.66, `Cargo.sys-msrv.lock` optional1.77.2.
-  Current POSIX Core1.66 check/lib/Engine and default 379/0/1 suite PASS; optional1.77.2 sys+net check PASS: `core-msrv-*-20261130/`, `core-msrv-full-suite-20261130/`, `sysnet-msrv-current-20261130/`.
+  POSIX Core1.66 check/lib/Engine and 379/0/1 suite PASS; optional1.77.2 sys+net PASS: `core-msrv-*-20261130/`, `core-msrv-full-suite-20261130/`, `sysnet-msrv-current-20261130/`.
 
 ## Accepted named evidence and remaining scope
 
 - Darwin1.77.2 X21 cap+1, overlap/deadline and zero-cap base/sync/sync+unchecked accepted; see `darwin-x21-*-20261130/`, `darwin-x21-sync-unchecked-20261129/`, `darwin-sync-process-pair-20261130/`.
-- Native Darwin/LLLM1.77.2 X21 accepts same-step plus cap/deadline companions
-  under four no_float profiles, net+f32_float and net+only_i32/no_float;
-  `posix-x21-*-overlap-20261130/` binds RED/GREEN/review/cleanup. First Darwin launcher exit unrecorded.
+- Darwin/LLLM1.77.2 X21 same-step/cap/deadline passes four no_float, f32 and i32 profiles with RED/GREEN/review/cleanup (`posix-x21-*-overlap-20261130/`); first Darwin launcher exit unrecorded.
 - Current Darwin/LLLM1.77.2 X21 metadata/serde+sync accepts four same-step/cap and four reused deadline rows:
   16 RED101/GREEN0 Cargo results, child/owner readbacks and follow-up PASS after fixture-transfer BLOCK; see `posix-x21-metadata-sync-reuse-20261130/`.
 - Darwin/Workhorse1.77.2 X21 zero cap accepts `no_index` scalar in three profiles (24 RED, six 8/0/0 targets) and `run_raw` Direct+Managed in six profiles (32 RED, twelve full GREENs). PID/PGID/ESRCH and reviews PASS; see `posix-x21-noindex-*-20261130/`, `posix-x21-raw-zero-20261130/`. First Darwin raw runner exit unrecorded.
@@ -28,8 +26,7 @@
   `linux-spawn-stdin-sync-unchecked-20261130/`. The earlier Linux X21
   zero-cap nine-profile evidence and reviews remain applicable at their exact
   source, lock, toolchain and host bindings.
-- The LLLM1.77.2 Linux fixture's `linux-stdin-live-fd0-20261130/` binds
-  reviewed RED, release, live fd-0, four GREENs and cleanup in base/`sync`/`unchecked`/`sync,unchecked`; historical proofs keep narrower scopes.
+- LLLM1.77.2 `linux-stdin-live-fd0-20261130/`: reviewed RED, live fd0, four GREENs and cleanup across base/sync/unchecked/sync+unchecked; older proofs retain narrower scopes.
 - LLLM Linux/Rust 1.77.2 `testing-environ,sys,net` accepts a deliberate
   host-file RED101 and restored 171/0/3 GREEN at its source; current-source
   Darwin accepts the same default targets with RED101 and 164/0/2 GREEN.
@@ -64,8 +61,7 @@
 - Direct X25/X26 accepts those six rows: 6 RED101, 6 GREEN0, 2 early cleanup
   controls, immediate ESRCH and focused PASS after BLOCK; see `posix-direct-kill-20261130/`.
 - POSIX X27/shared X28/X29 reuse accepts 13 native rows, direct X28 11; see `posix-lifecycle-reuse-20261130/`.
-- Darwin/Linux f32+metadata/serde suites accept 16 X27/X34/X37/X38, eight X35 and 14 more X34 rows;
-  see `posix-managed-scope-reuse-20261130/`, `posix-x35-current-reuse-20261130/`, `posix-x34-current-reuse-20261130/`.
+- Darwin/Linux f32+metadata/serde reuse covers 16 X27/X34/X37/X38, eight X35 and 14 X34 rows (`posix-managed-scope-reuse-20261130/`, `posix-x35-current-reuse-20261130/`, `posix-x34-current-reuse-20261130/`). Darwin X34 deadline/output adds eight reviewed rows, 30 PID/10 group ESRCH after one zero-test prep error (`darwin-x34-managed-cancel-20261130/`).
 - Darwin/Workhorse Linux1.77.2 f32 and metadata+serde accept 16 X36 rows, 32 PID/group readbacks and PASS;
   see `posix-x36-current-matrix-20261130/`; initial archives lacked build.template and stopped before tests.
 - POSIX X9/X10 exact override and explicit-key `env_clear` accept Darwin/Linux1.77.2 base/sync+unchecked with two REDs/host, child census/reap and focused PASS; see `posix-process-env-20261130/`.

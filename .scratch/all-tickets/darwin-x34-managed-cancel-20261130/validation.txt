@@ -1,0 +1,2 @@
+attempt01: selector filtered zero tests, no assertion; runner1 and exact scope cleanup preserved
+attempt02: two post-cleanup intended RED101, eight GREEN0, runner0; exact commands, three live identities/case, 30 PID and 10 group postrun ESRCH, source/lock and owned cleanup PASS

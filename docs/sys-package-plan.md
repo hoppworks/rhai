@@ -2976,6 +2976,22 @@ paths. X34 deadline/output-limit/fault breadth, Windows, excluded `no_index`
 and `no_float` paths, other profiles/toolchains, Package C, Ticket 03,
 A–F and release remain open.
 
+Two current-source native Darwin/Rust 1.77.2 public `run` tests now exercise
+X34 Managed deadline and stdout-cap cancellation with real leader, worker
+and leaf. The observer anchors kernel PID/parent/group/microsecond-start
+identity before either trigger. At API return all three members and their
+group are absent, while the host and unrelated sentinel remain live; the
+output case checks typed `OutputLimit` and its exact capped prefix. A
+separate post-run host reader found all 30 recorded PIDs and ten groups
+absent. Attempt 01 built but filtered zero tests due a misspelled selector;
+its runner failure is retained, and attempt 02 passed two post-cleanup
+wrong-expectation RED 101 controls plus eight GREEN 0 cases across base,
+`sync`, `unchecked` and `sync,unchecked` in one scoped build. The
+[source-bound proof](../.scratch/all-tickets/darwin-x34-managed-cancel-20261130/proof.md)
+retains scripts, commands, manifests and exact cleanup; combined
+Standards/Spec review PASS. These are named native X34 rows only, not whole X34/Package C,
+Windows, Ticket 03 or release acceptance.
+
 ### Current native POSIX core Rust 1.66 gates (2026-11-30)
 
 The infrastructure split changed `Cargo.msrv.lock` at `5b8a8bb74`, so the

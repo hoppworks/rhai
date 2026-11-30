@@ -4466,6 +4466,117 @@ fn darwin_direct_run_returns_with_pipe_closed_descendants_live() {
     assert_darwin_pipe_closed_scope(ProcessScope::DirectChild, false);
 }
 
+/// A managed deadline or stdout cap closes the exact live group before public `run` returns.
+/// The existing native observer records kernel PID, group and start identity before cancellation.
+#[cfg(all(target_os = "macos", not(feature = "no_index"), not(feature = "no_float")))]
+fn assert_darwin_managed_run_cancellation(mode: &str) {
+    const CAP: usize = 4096;
+    let (fixture_mode, timeout) = match mode {
+        "deadline" => ("leader-managed-deadline", "6.0"),
+        "output" => ("leader-managed-output-limit", "8.0"),
+        other => panic!("unknown managed cancellation mode: {other}"),
+    };
+    let fixture = ManagedFixture::new();
+    let custody = DarwinPipeCustody { root: fixture.root.path(), members: std::sync::Mutex::new(Vec::new()) };
+    let mut sentinel = managed_spawn_sentinel();
+    let sentinel_pid = sentinel.0.id() as i32;
+    let host_pid = std::process::id() as i32;
+    // SAFETY: this reads the test host's group and sends no signal.
+    let host_group = unsafe { libc::getpgrp() };
+    let host_before = darwin_pipe_member(host_pid).expect("read host identity").expect("host exists");
+    let executable = std::env::current_exe().unwrap().to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
+    let root = fixture.root.as_script_path();
+    let path = |name| fixture.path(name).to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
+    let ack = fixture.path("native-identity-ack");
+    let configured = SysConfig::default()
+        .programs(ProgramPolicy::AllowList(vec![executable.clone()]))
+        .process_scope(ProcessScope::Managed)
+        .max_output(CAP);
+    let engine = engine(configured);
+    let script = format!(r#"run("{executable}", ["--exact", "managed_scope_leader_fixture", "--nocapture", "--quiet"], #{{
+        env_clear: true,
+        env: #{{ {MANAGED_FIXTURE_ENV}: "{fixture_mode}", {MANAGED_ROOT_ENV}: "{root}", {MANAGED_WORKER_ENV}: "{}", {MANAGED_LEAF_ENV}: "{}", {MANAGED_RELEASE_ENV}: "{}", {MANAGED_PIDFD_ACK_ENV}: "{}" }},
+        timeout: {timeout}, max_output: {CAP}
+    }})"#, path("worker-record"), path("leaf-record"), path("release-worker"), path("native-identity-ack"));
+    let started = Instant::now();
+    let (result, members) = std::thread::scope(|threads| {
+        let observer = threads.spawn(|| observe_darwin_pipe_closed_members(&custody, ProcessScope::Managed, host_pid, host_group, sentinel_pid, &ack));
+        let result = engine.eval::<Map>(&script);
+        let members = observer.join().expect("native identity observer completed");
+        (result, members)
+    });
+    let api_elapsed = started.elapsed();
+    let members_absent_at_return = members.iter().all(|member| pid_is_absent(member.pid));
+    let group = members[0].group;
+    // SAFETY: signal zero only queries the exact observed managed group.
+    let group_probe = unsafe { libc::kill(-group, 0) };
+    let group_absent_at_return = group_probe == -1 && std::io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH);
+    let sentinel_live_at_return = sentinel.0.try_wait().expect("observe unrelated sentinel").is_none();
+    let host_after = darwin_pipe_member(host_pid).expect("reread host identity").expect("host remains live");
+    let host_unchanged = host_before.same_instance(&host_after) && host_after.is_live();
+    eprintln!("darwin_managed_cancel_boundary mode={mode} leader={} worker={} leaf={} group={group} members_absent={members_absent_at_return} group_absent={group_absent_at_return} sentinel_live={sentinel_live_at_return} host_unchanged={host_unchanged} elapsed_ms={}", members[0].pid, members[1].pid, members[2].pid, api_elapsed.as_millis());
+
+    // Preserve API-return observations before fallback fixture cleanup. Cleanup precedes every
+    // assertion, including the deliberate RED, so a failed assertion cannot leave owned work.
+    drop(engine);
+    drop(custody);
+    drop(fixture);
+    let all_absent_after_cleanup = members.iter().all(|member| pid_is_absent(member.pid));
+    drop(sentinel);
+    let sentinel_absent_after_cleanup = pid_is_absent(sentinel_pid);
+    eprintln!("darwin_managed_cancel_cleanup mode={mode} all_absent={all_absent_after_cleanup} sentinel_absent={sentinel_absent_after_cleanup}");
+    assert!(all_absent_after_cleanup && sentinel_absent_after_cleanup, "native fixture must retire exact members and sentinel");
+    assert!(members_absent_at_return && group_absent_at_return, "managed {mode} must close its exact group before API return");
+    assert!(sentinel_live_at_return && host_unchanged, "managed cancellation affected host or unrelated sentinel");
+    assert!(api_elapsed < Duration::from_secs(10), "managed {mode} did not return boundedly");
+    match (mode, result) {
+        ("deadline", Ok(report)) => {
+            assert!(report["timed_out"].as_bool().unwrap(), "managed deadline did not report timeout");
+            assert!(report["stdout"].as_immutable_string_ref().unwrap().contains("managed-deadline-stdout\n"));
+            assert!(report["stderr"].as_immutable_string_ref().unwrap().contains("managed-deadline-stderr\n"));
+        }
+        ("deadline", Err(error)) => {
+            let sys_error = match error.as_ref() {
+                EvalAltResult::ErrorRuntime(value, _) => value.clone().try_cast::<SysError>().expect("typed deadline process error"),
+                other => panic!("expected deadline process error, got {other:?}"),
+            };
+            assert!(matches!(sys_error, SysError::Process { cause: ProcessCause::Timeout(_), .. }), "unexpected managed deadline error: {sys_error}");
+        }
+        ("output", Err(error)) => {
+            let sys_error = match error.as_ref() {
+                EvalAltResult::ErrorRuntime(value, _) => value.clone().try_cast::<SysError>().expect("typed output-limit process error"),
+                other => panic!("expected output-limit process error, got {other:?}"),
+            };
+            let report = match &sys_error {
+                SysError::Process { cause: ProcessCause::OutputLimit(_), report } => report,
+                other => panic!("unexpected managed output-limit error: {other}"),
+            };
+            assert_eq!(report.stdout_bytes().len(), CAP);
+            assert!(report.stdout_bytes().starts_with(LIBTEST_QUIET_START));
+            assert!(report.stdout_bytes()[LIBTEST_QUIET_START.len()..].iter().all(|byte| *byte == b'X'));
+            assert!(!report.stdout_complete() && !report.timed_out());
+        }
+        ("output", Ok(report)) => panic!("managed output cap unexpectedly succeeded: {report:?}"),
+        _ => unreachable!(),
+    }
+    eprintln!("darwin_managed_cancel_result mode={mode} group_closed=true host_preserved=true sentinel_preserved=true");
+    if std::env::var("RHAI_DARWIN_X34_WRONG_EXPECTATION").ok().as_deref() == Some(mode) {
+        assert!(!members_absent_at_return, "deliberately wrong managed cancellation expectation after native cleanup");
+    }
+}
+
+#[test]
+#[cfg(all(target_os = "macos", not(feature = "no_index"), not(feature = "no_float")))]
+fn darwin_managed_run_deadline_closes_group_before_return() {
+    assert_darwin_managed_run_cancellation("deadline");
+}
+
+#[test]
+#[cfg(all(target_os = "macos", not(feature = "no_index"), not(feature = "no_float")))]
+fn darwin_managed_run_output_limit_closes_group_before_return() {
+    assert_darwin_managed_run_cancellation("output");
+}
+
 #[cfg(all(unix, not(feature = "no_index"), not(feature = "no_float")))]
 struct ManagedEscapeFixture {
     root: TempDir,
