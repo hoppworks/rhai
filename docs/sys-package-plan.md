@@ -1548,6 +1548,16 @@ branches, and a later host readback found every recorded child absent. The
 source, archived lock, command and scoped cleanup are bound there. Independent
 review passed for this named behavioral row; X21 and Ticket 03 remain open.
 
+Native Darwin arm64/kernel 27.2.0, Rust/Cargo 1.77.2 now also accepts the
+`testing-environ,sys,sync,unchecked` X21 same-step overflow/deadline and cap+1
+row at `.scratch/all-tickets/darwin-x21-overlap-sync-unchecked-20261130/proof.md`.
+Two synchronized DirectChild/Managed library REDs reached the deliberately
+wrong cause after child and group readback; the public Engine cap and active
+stream timeout integration companions each reached a post-readback wrong
+assertion. All three restored GREEN commands passed under the tracked optional
+MSRV lock, and the independent combined review passed. This closes only the
+named feature/platform behavior row; X21, Ticket 03 and release stay open.
+
 The crosswalk above preserves rather than reduces the original contracts. It is
 an applicability map, not new execution evidence. Package B remains open, and
 all partial/open rows still require their listed real observations at an
