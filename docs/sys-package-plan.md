@@ -945,8 +945,15 @@ failures. The same three selectors add 12 native Darwin/Linux rows under
 readback and exact scoped cleanup. Both outer runners exited 0; one combined
 Standards/Spec review passed without findings. The same
 [fault-path proof](../.scratch/all-tickets/posix-process-faults-20261130/proof.md)
-binds these rows. Other cleanup faults, feature profiles, Windows and whole
-Package B remain open.
+binds these rows. The injected ECHILD-quarantine selector adds four
+Darwin/Linux Rust 1.77.2 rows in base and
+`no_index,sync,metadata,unchecked` profiles (also `testing-environ,sys,net`).
+Its scalar public `run` reaches a real child, reports lost custody, retains
+the owner and records no further numeric child operations through an observed
+later worker traversal. Four deliberate RED101s and restored GREEN0s include
+PID `ESRCH` readback, exact scoped cleanup and combined Standards/Spec PASS;
+the same proof records the bounded inference. Other cleanup faults, feature
+profiles, Windows and whole Package B remain open.
 
 The native Darwin arm64/macOS 27.2.1, Rust/Cargo 1.77.2
 `testing-environ,sys,unchecked` pending-stdin BrokenPipe selector now has a

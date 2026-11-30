@@ -101,7 +101,46 @@ exact scope absence; the saved readback SHA-256 is
 The [combined expansion review](unchecked-independent-review.md) returned
 Standards PASS and Spec PASS, zero findings, for the 12 additional rows.
 
-All 18 accepted rows inject faults through existing seams while exercising
-real public Rhai `run` calls and child processes. They do not show a kernel
-independently produced those failures. Other feature profiles, Windows,
+## ECHILD quarantine addendum
+
+The `echild_quarantine_performs_no_later_numeric_child_operations` selector
+adds four native host/profile rows: Darwin and Workhorse Linux each ran
+`testing-environ,sys,net` and
+`testing-environ,sys,net,no_index,sync,metadata,unchecked` under Rust/Cargo
+1.77.2. It uses the scalar `run` overload, a real `/bin/sh` child and the
+existing injected ECHILD seam. The public error asserts a timeout cause,
+incomplete report and lost-custody diagnostic. After an acknowledged later
+worker traversal, the numeric wait/signal operation count remains unchanged
+and the owner remains retained. The outer test reads the recorded child PID
+back as absent with `ESRCH`.
+
+The private-source [mutation](echild-mutation.diff) inverted only the
+post-quarantine operation-count equality. Its SHA-256 was
+`d3538f714b2c3fed62017675c2a1336f410dc5fed2f58621f3c9d2de79c837d2`.
+On both hosts and both profiles, the intended assertion produced Cargo 101
+and final `0 passed / 1 failed` after the worker/child readbacks; byte-exact
+restoration produced Cargo 0 and final `1 passed / 0 failed`, with the same
+readbacks. Both outer runners exited 0. The immutable source archive,
+relevant source hashes and optional lock above still apply; pre/post inputs
+match, both profiles shared one bounded private build scope per host, and both
+exact own scopes were removed after export.
+
+Original evidence is under
+`/Users/hoppworks/projects/rhai-dev-infra/verification-20261130-posix-echild-quarantine-darwin/`
+and `/root/projects/rhai-dev-infra/verification-20261130-posix-echild-quarantine-workhorse/`;
+the latter is mirrored at
+`/Users/hoppworks/projects/rhai-dev-infra/verification-20261130-posix-echild-quarantine-linux-mirror/`.
+Their manifest hashes are
+`2a6960d64d72c8fb15b525fd7e947842ab7f46b7398658ff837b634a6d1a0e7f`
+and `c17168d4d0672840bdf9cefeb162b585b7f3497429331353370ea73dd714c0da`.
+A later live Workhorse original-manifest and scope readback has SHA-256
+`80e42e36a1874315a4a5a1fc474cc5d6784a31d36b6026bac7d9bb95cbf37d76`.
+The [combined ECHILD review](echild-independent-review.md) returned Standards
+PASS and Spec PASS for the four narrow rows.
+
+All 22 accepted rows use injected fault seams with real public Rhai `run`
+calls and child processes. The ECHILD operation-count assertion covers an
+observed post-quarantine worker traversal, not unlimited future time. The
+`ESRCH` readback establishes PID absence at that point, not which actor
+reaped it. Independently occurring kernel faults, other profiles, Windows,
 remaining Package B semantics, full Ticket 03 and release remain open.
