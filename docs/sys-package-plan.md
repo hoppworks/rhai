@@ -2537,6 +2537,21 @@ separate binary streams and lossy text. Source/lock, original logs, exact
 cleanup and combined PASS are in [the capture proof](../.scratch/all-tickets/posix-process-capture-20261130/proof.md).
 Other profiles, Windows, Ticket 03 and A–F/release remain open.
 
+### Native POSIX X9/X10 process environment (2026-11-30)
+
+The public Engine `run` test now gives a real child an inherited `PATH`
+control, an exact `PATH` override and an `env_clear` case. The child writes
+its PID/exit, queried value and sorted environment names; the cleared case
+contains exactly the six explicit fixture variables and no inherited names.
+Native Darwin and LLLM Linux/Rust 1.77.2 each produced two intended RED 101
+controls and restored base and `sync,unchecked` GREENs, with child reaping,
+bounded calls, exact source/lock and owned-scope cleanup. The first reviewed
+candidate covered only `PATH` absence; the focused corrected review passed
+after a new child census and affected native runs. [The process environment
+proof](../.scratch/all-tickets/posix-process-env-20261130/proof.md) preserves
+both attempts. X11 is unchanged and retains its prior evidence. Other
+profiles, Windows, Ticket 03 and A–F/release remain open.
+
 ## Appendix A: precedents, condensed
 
 What each reference contributed to sections 3 and 4. Nothing was copied; each row was

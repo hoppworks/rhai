@@ -30,6 +30,8 @@ const FIXTURE_ENV: &str = "RHAI_SYS_PROCESS_FIXTURE";
 const FIXTURE_RECORD_ENV: &str = "RHAI_SYS_PROCESS_FIXTURE_RECORD";
 const FIXTURE_ENV_QUERY: &str = "RHAI_SYS_PROCESS_FIXTURE_ENV_QUERY";
 const FIXTURE_ENV_QUERY_RECORD: &str = "RHAI_SYS_PROCESS_FIXTURE_ENV_QUERY_RECORD";
+const FIXTURE_ENV_QUERY_EXPECTED: &str = "RHAI_SYS_PROCESS_FIXTURE_ENV_QUERY_EXPECTED";
+const FIXTURE_ENV_CENSUS_RECORD: &str = "RHAI_SYS_PROCESS_FIXTURE_ENV_CENSUS_RECORD";
 const LIBTEST_QUIET_START: &[u8] = b"\nrunning 1 test\n";
 const ACTIVE_STDERR_MARKER: &str = "stderr-active-marker\n";
 const ACTIVE_STDERR_OUTPUT: &str = "stderr-active-marker\n";
@@ -418,8 +420,18 @@ fn process_fixture() {
         std::fs::write(record, format!("child-pid={child_id} child-exit={code}{census_identity}\n")).unwrap();
         if let Ok(name) = std::env::var(FIXTURE_ENV_QUERY) {
             let query_record = std::env::var_os(FIXTURE_ENV_QUERY_RECORD).expect("fixture environment query record path");
-            let present = std::env::var_os(&name).is_some();
-            std::fs::write(query_record, format!("variable={name} present={present}\n")).unwrap();
+            let observed = std::env::var_os(&name);
+            let expected_match = std::env::var_os(FIXTURE_ENV_QUERY_EXPECTED)
+                .map(|expected| format!(" matches_expected={}", observed.as_ref() == Some(&expected)))
+                .unwrap_or_default();
+            std::fs::write(query_record, format!("variable={name} present={}{}\n", observed.is_some(), expected_match)).unwrap();
+        }
+        if let Some(census_record) = std::env::var_os(FIXTURE_ENV_CENSUS_RECORD) {
+            let mut names: Vec<_> = std::env::vars_os()
+                .map(|(name, _)| name.to_string_lossy().into_owned())
+                .collect();
+            names.sort();
+            std::fs::write(census_record, format!("{}\n", names.join("\n"))).unwrap();
         }
         if let Ok(count) = std::env::var("RHAI_SYS_PROCESS_INVALID_COUNT") {
             std::io::stdout().write_all(&vec![0xff; count.parse().unwrap()]).unwrap();
@@ -5086,6 +5098,85 @@ fn run_removes_inherited_environment_variable_from_public_child() {
     );
     if std::env::var_os("RHAI_PROCESS_ENV_REMOVE_WRONG_EXPECTATION").is_some() {
         assert_eq!(removed_record, "variable=PATH present=true\n", "X11 deliberate wrong env_remove expectation");
+    }
+}
+
+#[test]
+#[cfg(not(feature = "no_index"))]
+fn run_overrides_and_clears_inherited_environment_in_public_child() {
+    const OVERRIDE: &str = "rhai-x9-explicit-path-value";
+    let inherited_path = std::env::var_os("PATH").expect("test requires an inherited PATH value");
+    assert_ne!(inherited_path.as_os_str(), std::ffi::OsStr::new(OVERRIDE));
+
+    let engine = engine(SysConfig::default().programs(ProgramPolicy::Any));
+    let executable = std::env::current_exe().expect("test executable");
+    let executable = executable.to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
+    let records = TempDir::new();
+    let invoke = |label: &str, override_path: bool, clear_environment: bool| {
+        let child_record = records.path().join(format!("{label}-child.txt"));
+        let query_record = records.path().join(format!("{label}-environment.txt"));
+        let census_record = records.path().join(format!("{label}-census.txt"));
+        let child_record = child_record.to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
+        let query_record = query_record.to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
+        let census_record = census_record.to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
+        let override_options = if override_path {
+            format!(r#"PATH: "{OVERRIDE}","#)
+        } else {
+            String::new()
+        };
+        let clear_option = if clear_environment { "env_clear: true," } else { "" };
+        format!(
+            r#"run("{executable}", ["--exact", "process_fixture", "--nocapture", "--quiet"], #{{
+                env: #{{ {FIXTURE_ENV}: "0", {FIXTURE_RECORD_ENV}: "{child_record}", {FIXTURE_ENV_QUERY}: "PATH", {FIXTURE_ENV_QUERY_RECORD}: "{query_record}", {FIXTURE_ENV_QUERY_EXPECTED}: "{OVERRIDE}", {FIXTURE_ENV_CENSUS_RECORD}: "{census_record}", {override_options} }},
+                {clear_option}
+                timeout: 5,
+                max_output: 1024
+            }})"#,
+        )
+    };
+    let run_case = |label: &str, override_path: bool, clear_environment: bool| {
+        let result = engine.eval::<Map>(&invoke(label, override_path, clear_environment))
+            .expect("public run should start the environment fixture");
+        assert_eq!(result["success"].as_bool(), Ok(true));
+        assert_eq!(result["code"].as_int(), Ok(0));
+        let child_record = records.path().join(format!("{label}-child.txt"));
+        assert_child_record(&child_record, 0);
+        let environment = std::fs::read_to_string(records.path().join(format!("{label}-environment.txt")))
+            .expect("independent child environment readback");
+        let census = std::fs::read_to_string(records.path().join(format!("{label}-census.txt")))
+            .expect("independent child environment census");
+        eprintln!(
+            "x9_x10_env {label}_child={:?} {label}_readback={:?} {label}_names={:?} direct_child_reaped=ESRCH",
+            std::fs::read_to_string(&child_record).unwrap().trim(),
+            environment.trim(),
+            census.trim().split('\n').collect::<Vec<_>>(),
+        );
+        (environment, census)
+    };
+
+    let (control, control_names) = run_case("control", false, false);
+    assert_eq!(control, "variable=PATH present=true matches_expected=false\n");
+    assert!(control_names.lines().any(|name| name == "PATH"));
+    let (override_record, override_names) = run_case("override", true, false);
+    assert_eq!(override_record, "variable=PATH present=true matches_expected=true\n");
+    assert!(override_names.lines().any(|name| name == "PATH"));
+    let (cleared, cleared_names) = run_case("cleared", false, true);
+    assert_eq!(cleared, "variable=PATH present=false matches_expected=false\n");
+    let mut explicit_names = vec![
+        FIXTURE_ENV,
+        FIXTURE_RECORD_ENV,
+        FIXTURE_ENV_QUERY,
+        FIXTURE_ENV_QUERY_RECORD,
+        FIXTURE_ENV_QUERY_EXPECTED,
+        FIXTURE_ENV_CENSUS_RECORD,
+    ];
+    explicit_names.sort();
+    assert_eq!(cleared_names.lines().collect::<Vec<_>>(), explicit_names, "env_clear child inherited an unlisted variable");
+
+    match std::env::var("RHAI_PROCESS_ENV_WRONG_EXPECTATION").ok().as_deref() {
+        Some("x9") => assert_eq!(override_record, "variable=PATH present=true matches_expected=false\n", "X9 deliberate wrong env override expectation"),
+        Some("x10") => assert!(cleared_names.lines().any(|name| name == "PATH"), "X10 deliberate wrong env_clear census expectation"),
+        _ => {}
     }
 }
 
