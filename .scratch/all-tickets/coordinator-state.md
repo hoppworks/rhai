@@ -2,7 +2,7 @@
 
 ## Decision and next action — 2026-11-30
 
-- Next: advance B/C/F; Windows password pending; macOS F19 open.
+- Next: advance B/C/F; Windows password pending.
 - Fork `https://github.com/hoppworks/rhai.git` has only remote `main`; verify HEAD before atomic push.
   Use lowercase `hoppworks <daniel@hoppworks.de>`; never write upstream or touch dirty project-main/foreign worktrees.
 - Infrastructure split `5b8a8bb74` and Agent Skills `d602442`+retirement checked; contributor entry Cargo.
@@ -94,5 +94,5 @@
   `/root/.local/share/agent-builds/rhai/rhai-windows-fresh-20261130-7fdd1744/`.
   Retire by 2026-12-01T12:00+01. Authorized ACPI reboot restored the login screen;
   RhaiTest requires an expired-password change by the user. No guest test began; foreign VMs untouched.
-- Current Linux F19 (7) and POSIX F22 (36) rows PASS by saved suites and review (`posix-f19-f22-current-reuse-20261130/`); macOS F19 remains APFS `EILSEQ`/HFS+ `%FF`, own probe retired.
+- F19 Linux seven and F22 POSIX36 reused rows PASS; Darwin F19 five Rock Ridge ISO rows RED/GREEN/review/cleanup PASS (`posix-f19-f22-current-reuse-20261130/`, `darwin-f19-rockridge-20261130/`). Default APFS skips; Windows open.
 - Prior causes, budgets, approvals and proofs remain in `.scratch/all-tickets/`, `docs/sys-package-plan.md`, and `git show ebff5c3:.scratch/all-tickets/coordinator-state.md`; no reset.

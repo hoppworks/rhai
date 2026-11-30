@@ -1,0 +1,4 @@
+Archive SHA-256: b11578d96392377d367ba4016ab916ade1f612be2922b84a91890d204d9e46b5
+All 515 archived files exist in the current worktree.
+Only docs/sys-package-plan.md, src/packages/sys/process/unix.rs, tests/sys_fs.rs and tests/sys_process.rs differ.
+The current tests/sys_fs.rs and src/packages/sys/process/unix.rs were overlaid into the private source copy; Cargo.sys-msrv.lock was copied to Cargo.lock. Unchanged src/packages/sys/fs.rs SHA-256 in archive and current worktree: 5721967d6fce9f5a463432ccab46caf95a334c6c45ab9f96113df4e4ecf6e4e6. tests/sys_process.rs is not compiled by the selected sys_fs integration target.

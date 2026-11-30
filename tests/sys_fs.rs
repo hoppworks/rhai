@@ -718,6 +718,33 @@ fn test_metadata_symlink_and_readonly() {
 fn test_non_utf8_file_name() {
     use std::os::unix::ffi::OsStrExt;
     #[cfg(target_os = "macos")]
+    if let Some(external_root) = std::env::var_os("RHAI_TEST_NON_UTF8_DIR") {
+        let root = std::path::PathBuf::from(external_root);
+        let bad_name = std::ffi::OsStr::from_bytes(b"bad\xFF.txt");
+        let names: Vec<_> = std::fs::read_dir(&root)
+            .expect("read native external fixture directory")
+            .map(|entry| entry.expect("read native directory entry").file_name())
+            .collect();
+        assert!(
+            names.iter().any(|name| name.as_bytes() == b"bad\xFF.txt"),
+            "external mount did not expose the raw invalid UTF-8 name: {names:?}"
+        );
+        let expected = b"native-invalid-byte-fixture\n";
+        assert_eq!(std::fs::read(root.join(bad_name)).unwrap(), expected);
+
+        let e = engine(SysConfig::default().fs_root(&root, FsAccess::Read));
+        let err = sys_err(&e, r#"read_dir(".")"#);
+        let kind = err_kind(&e, r#"read_dir(".")"#);
+        assert_eq!(std::fs::read(root.join(bad_name)).unwrap(), expected);
+        eprintln!("f19_native_external raw_name=bad\\xff.txt host_readback=true kind={kind}");
+        assert!(matches!(err, SysError::NotUtf8(..)), "{err}");
+        if std::env::var_os("RHAI_TEST_NON_UTF8_WRONG_EXPECTATION").is_some() {
+            assert_eq!(kind, "Io", "deliberately wrong NotUtf8 kind after native readback");
+        }
+        assert_eq!(kind, "NotUtf8");
+        return;
+    }
+    #[cfg(target_os = "macos")]
     const EILSEQ: i32 = 92;
     #[cfg(any(target_os = "linux", target_os = "android"))]
     const EILSEQ: i32 = 84;

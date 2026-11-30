@@ -1,0 +1,3 @@
+[b'bad\xff.txt']
+utf8_invalid=true
+b'native-invalid-byte-fixture\n'

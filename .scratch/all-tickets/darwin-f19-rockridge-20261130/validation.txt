@@ -1,0 +1,1 @@
+native Darwin F19: raw invalid filename and exact host payload; intended RED101, five GREEN0 profiles, runner0, source/lock, commands and scope cleanup PASS

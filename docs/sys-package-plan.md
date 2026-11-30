@@ -2563,6 +2563,21 @@ APFS, HFS+ and this FAT route do not supply the required fixture. Preserve
 the macOS F19 requirement and seek a verified native filesystem route before
 claiming acceptance; do not repeat these three preparations unchanged.
 
+A distinct owned ISO9660/Rock Ridge route now exposes an actual raw `0xFF`
+directory name on native Darwin. The current public Engine/registered
+`SysPackage` F19 test validates the raw host name and payload before and
+after `read_dir(".")`, then requires typed `SysError::NotUtf8` and script
+kind `NotUtf8`. Native Darwin arm64/kernel 27.2.0, Rust/Cargo 1.77.2,
+returned one intended post-readback wrong-kind RED 101 and five restored
+GREEN 0 selected tests across base `testing-environ,sys,net` and its
+`sync,unchecked`, `metadata,serde`, `f32_float`, `only_i32,no_float`
+extensions. None took the APFS EILSEQ skip. The [source-bound ISO proof](../.scratch/all-tickets/darwin-f19-rockridge-20261130/proof.md)
+retains the image, original commands/logs/manifest, bounded runner and
+exact mount/build cleanup; combined Standards/Spec review PASS. This closes
+only these five named macOS F19 rows. The default APFS fixture still
+skips without the external image; other profiles, Windows, Ticket 02 and
+release remain open.
+
 ### Native POSIX E4 result (2026-11-30)
 
 At clean fork-main base `d34858c2c84a65cb7950cb9f3719d58c4cd77ad8`,
