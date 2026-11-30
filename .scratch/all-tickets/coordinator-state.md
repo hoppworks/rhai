@@ -2,8 +2,8 @@
 
 ## Decision and next action — 2026-11-30
 
-- Continue all tickets. POSIX X1/X3/X7/X9/X10/X12–X20/P11/P14/F23 and Darwin P2/P10/X2/X4–X6/X8/X11 accepted.
-  Next inspect X22/X23 current-source proof; Windows login and macOS F19 remain open.
+- Continue all tickets. Prior POSIX X1/X3/X7/X9/X10/X12–X20/P11/P14/F23 and Darwin P2/P10/X2/X4–X6/X8/X11 retain acceptance; X22–X24 add six native rows.
+  Next inspect X25/X26 current-source gaps; Windows login and macOS F19 remain open.
 - Fork `https://github.com/hoppworks/rhai.git` has only remote `main`; verify
   HEAD before atomic push. Use lowercase `hoppworks <daniel@hoppworks.de>`;
   never write upstream or touch dirty project-main/foreign worktrees.
@@ -14,12 +14,9 @@
 
 ## Accepted named evidence and remaining scope
 
-- Native Darwin arm64/Rust 1.77.2 X21 accepts cap+1 `unchecked`, same-step
-  overflow/deadline plus public companions in base, `sync`, `sync,unchecked`,
-  and zero-cap `sync`/`sync,unchecked`, with RED/GREEN, child readback,
-  exact cleanup and reviews. See `darwin-x21-cap1-unchecked-20261130/`,
-  `darwin-x21-overlap-20261130/`, `darwin-x21-overlap-sync-20261130/`,
-  `darwin-x21-overlap-sync-unchecked-20261130/`,
+- Native Darwin1.77.2 X21 accepts cap+1 `unchecked`, overlap/deadline and
+  zero-cap across base/sync/sync+unchecked, with RED/GREEN, child readback,
+  cleanup and reviews. See `darwin-x21-*-20261130/`,
   `darwin-x21-sync-unchecked-20261129/`, `darwin-sync-process-pair-20261130/`.
 - Native Darwin and LLLM Linux/Rust 1.77.2 X21 accept controlled same-step
   precedence plus public cap/deadline companions under four no_float profiles,
@@ -68,6 +65,9 @@
   by exact old RED assertion plus native GREEN/reaping reuse; see `posix-x18-reuse-20261130/`.
 - POSIX X19/X20 accepts Darwin/Linux1.77.2 base/sync+unchecked with RED/GREEN,
   child ESRCH and bounded X19 watchdog; see `posix-process-deadline-20261130/` (first review BLOCK retained).
+- POSIX X22–X24 accepts Darwin/Linux1.77.2 base/sync+unchecked/i32+no_float:
+  X23 example RED/GREEN, X22/X24 current GREEN plus targeted RED, child
+  readback/ESRCH and focused PASS; see `posix-process-terminal-20261130/`.
 - POSIX X9/X10 exact override and only-explicit-keys `env_clear` accept Darwin/Linux1.77.2
   base/sync+unchecked with two REDs/host, child census/reap and focused PASS; see `posix-process-env-20261130/`.
 - Darwin1.77.2 base/sync+unchecked P2/P10/X2/X8 and X4–X6/X11 accept eight REDs/eight GREENs,

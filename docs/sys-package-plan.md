@@ -2599,6 +2599,26 @@ binds both attempts, original logs, source/lock, review and exact cleanup.
 The 100 ms API deadline is not a scheduler-independent latency guarantee.
 Other profiles, Windows, Ticket 03 and A–F/release remain open.
 
+### Native POSIX X22–X24 terminal contract (2026-11-30)
+
+The current `sys_process` example and exact X22/X24 public-Engine tests
+accept three Rust/Cargo 1.77.2 profiles on each native Darwin and LLLM Linux
+host: `testing-environ,sys`, `sync,unchecked` and
+`only_i32,no_float` added to that base. X23 has six final wrong-exit
+RED 101 and restored GREEN 0 example runs, independent child-written
+records, pending/released wait, cloned result equality and after-run
+child-absence probes. X22/X24 have twelve exact current-body wrong-expectation
+RED 101 controls plus twelve already passed restored GREENs, including
+immediate child PID/ESRCH readback. The first Darwin attempt stopped after
+its actual RED because its shell checker overwrote a case label; it had no
+GREEN and its build was retired. The combined review accepted X23 and
+requested current-body controls for X22/X24; the focused follow-up accepted
+those controls without repeating GREENs. [The terminal proof](../.scratch/all-tickets/posix-process-terminal-20261130/proof.md)
+binds source, optional lock, profiles, original logs, reviews and exact
+cleanup. The after-run X23 PID probes cannot establish the instant of
+reaping. Other profiles, Windows, Ticket 03, Package C and A–F/release
+remain open.
+
 ## Appendix A: precedents, condensed
 
 What each reference contributed to sections 3 and 4. Nothing was copied; each row was
