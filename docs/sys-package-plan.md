@@ -3331,6 +3331,25 @@ exact cleanup. The extra compiler errors make the rejection noisy; a
 clean single-error diagnostic is not claimed. These are compiler gates,
 not runtime behavior, Windows/WASM or whole release acceptance.
 
+### Current-lock Windows target compiler preflight (2026-11-30)
+
+With the already installed `x86_64-pc-windows-msvc` target, Darwin/Rust-Cargo
+1.77.2 checked the current library and optional lock under eleven package,
+feature and combined profiles, including `sys` alone, `net` alone,
+`net,no_object`, `no_index+sync+metadata`, `only_i32+no_float`, `unchecked`
+and `f32_float`. All eleven locked Cargo checks returned 0; source, target,
+toolchain, logs and exact owned-scope absence are bound in
+[`windows-cross-current-20261130/proof.md`](../.scratch/all-tickets/windows-cross-current-20261130/proof.md).
+The empty outer log did not preserve a separate runner-status receipt; the
+initial combined review blocked that narrower evidence claim, not the eleven
+compiler results. Focused combined Standards/Spec recheck **passed** without
+another build.
+The earlier native Windows lock differs in a Windows dependency selected by
+`cap-primitives`, so its runtime evidence cannot by itself certify this
+current lock. This cross-target check does not
+run a Windows guest or close any Engine/OS behavior, Windows runtime matrix
+or release gate.
+
 ### Current native POSIX package-alone runtime profiles (2026-11-30)
 
 The current source and optional lock also pass real public-Engine

@@ -23,9 +23,8 @@
   `linux-spawn-stdin-unchecked-20261113/proof.md`. Native LLLM 1.77.2
   `sync,unchecked` also accepts the narrow behavioral row with private Cargo
   home and exact cleanup, but live fd-0 absence remains unobserved; see
-  `linux-spawn-stdin-sync-unchecked-20261130/`. The earlier Linux X21
-  zero-cap nine-profile evidence and reviews remain applicable at their exact
-  source, lock, toolchain and host bindings.
+  `linux-spawn-stdin-sync-unchecked-20261130/`. Earlier Linux X21 nine-profile
+  proof remains source-bound.
 - LLLM1.77.2 `linux-stdin-live-fd0-20261130/`: reviewed RED, live fd0, four GREENs and cleanup across base/sync/unchecked/sync+unchecked; older proofs retain narrower scopes.
 - LLLM Linux/Rust 1.77.2 `testing-environ,sys,net` accepts a deliberate
   host-file RED101 and restored 171/0/3 GREEN at its source; current-source
@@ -86,6 +85,8 @@
   Own builds use unique absolute `TMPDIR` under `~/.local/share/agent-builds/rhai/`
   for `tools/run_scoped.py`, with `CARGO_HOME`/target under `AGENT_RUNTIME_DIR`.
   Export/checksum proof, then exact cleanup; preserve foreign resources.
+- Windows current-lock cross-target compiler preflight passes 11/11 profiles
+  (`windows-cross-current-20261130/`); native guest behavior remains open.
 - Own Workhorse VM `rhai-codex-20261130-7fdd1744` runs with disk/NVRAM at
   `/var/lib/libvirt/images/rhai-codex-20261130-7fdd1744/`; owner scope is
   `/root/.local/share/agent-builds/rhai/rhai-windows-fresh-20261130-7fdd1744/`.
