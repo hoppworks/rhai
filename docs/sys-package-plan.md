@@ -2471,6 +2471,20 @@ Source/lock, exact commands and cleanup are in [the P14 proof](../.scratch/all-t
 The combined review passed. This is the P14 POSIX root-selection slice;
 Windows, other F23 spellings and full Ticket 02/release remain open.
 
+### Native POSIX F23 alias/canonical root spelling (2026-11-30)
+
+The public-Engine root test now checks relative, absolute alias and absolute
+canonical reads beneath a symlinked ancestor with `..`, denies an alias write
+under a read-only grant, and independently reads the unchanged host file. A
+test-only wrong host-byte expectation returned the intended RED 101 on native
+Darwin and LLLM Linux/Rust 1.77.2. Complete `sys_policy` targets passed
+Darwin 27/0/0 and Linux 25/0/0 under `testing-environ,sys`, plus Darwin 29/0/0
+and Linux 27/0/0 under `testing-environ,sys,net,no_index,sync,metadata,unchecked`.
+The adjacent dot-component and symlink-root tests also ran green. Source,
+lock, original logs and exact cleanup are in [the F23 proof](../.scratch/all-tickets/posix-f23-alias-root-20261130/proof.md).
+The combined review passed. This is one alias/canonical spelling slice;
+other F23 paths, Windows, Ticket 02 and release remain open.
+
 ## Appendix A: precedents, condensed
 
 What each reference contributed to sections 3 and 4. Nothing was copied; each row was

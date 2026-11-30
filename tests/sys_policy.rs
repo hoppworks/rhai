@@ -306,7 +306,10 @@ fn test_absolute_path_through_symlinked_root_ancestor() {
         err_kind(&e, &format!(r#"write_file("{via_alias}", "changed")"#)),
         "Denied"
     );
-    assert_eq!(std::fs::read(t.path().join("real/sub/a.txt")).unwrap(), b"a");
+    let host_readback = std::fs::read(t.path().join("real/sub/a.txt")).unwrap();
+    eprintln!("f23_alias_root alias_and_canonical_reads=a denied_write=true host_readback={host_readback:?}");
+    let expected_host_readback: &[u8] = if std::env::var_os("RHAI_F23_WRONG_HOST_READBACK").is_some() { b"changed" } else { b"a" };
+    assert_eq!(host_readback, expected_host_readback, "F23 independent host readback must retain the original payload");
     let outside = format!("{}/../../../outside.txt", t.path().join("alias/sub").display());
     assert_eq!(err_kind(&e, &format!(r#"read_file("{outside}")"#)), "Denied");
 }

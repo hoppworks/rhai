@@ -2,8 +2,8 @@
 
 ## Decision and next action — 2026-11-30
 
-- Continue all tickets. POSIX X13/P14 accepted (`posix-x13-four-mib-20261130/`,
-  `posix-p14-root-20261130/`). Next F23 Linux; Windows login/F19 remain open.
+- Continue all tickets. POSIX X13/P14 and F23 alias/canonical slices accepted.
+  Next check own Windows guest login; macOS F19 remains open.
 - Fork `https://github.com/hoppworks/rhai.git` has only remote `main`; verify
   HEAD before atomic push. Use lowercase `hoppworks <daniel@hoppworks.de>`;
   never write upstream or touch dirty project-main/foreign worktrees.
