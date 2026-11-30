@@ -895,6 +895,17 @@ fd-0 absence, typed error, cached result and cleanup observations; restored
 GREEN passed 1/1 and the combined review passed. Cached errors are compared
 as rendered text. This closes only the named Darwin feature row.
 
+The adjacent native Darwin `testing-environ,sys,sync` process pair is accepted
+at `.scratch/all-tickets/darwin-sync-process-pair-20261130/proof.md`: public
+`spawn` retained pending-stdin BrokenPipe after live child/fd readback, and
+public `run` respected zero output cap for silent/stdout/stderr branches. Both
+wrong-expectation REDs reached post-readback assertions and both restored
+GREENs passed in one private build scope. The initial independent review
+corrected an overclaim: the RED checks an SDK-derived minimum unread byte
+count; only GREEN logs the exact 65,536 bytes. Focused follow-up review passed.
+The outer 900-second limit was requested but its wrapper invocation was not
+independently archived. These are only the named Darwin feature rows.
+
 The native Windows Rust/Cargo 1.77.2 MSVC toolchain prerequisite is accepted
 under `../.scratch/all-tickets/windows-rhai-native-20261028/msrv-bootstrap-20261028/proof.md`.
 The bounded native Job verified both exact versions, original COM1 files and

@@ -9,7 +9,7 @@
   if still uncovered. Retain original readback evidence and exact cleanup;
   do not repeat accepted rows merely because the session or plan changed.
 - The fork `https://github.com/hoppworks/rhai.git` has only remote `main`.
-  Its latest readback was `0490487c50222ac5a67a5e64318ef3f9067ffbe0`
+  Its latest readback was `64d6ed6e0658f607e2c86a1ffac0bf7ae5f8d8d0`
   before the current evidence-only change. Commit and push atomically to that
   fork only, with author/committer exactly lowercase `hoppworks
   <daniel@hoppworks.de>`; never write to the public original or touch the dirty
@@ -23,22 +23,23 @@
 
 - Native Darwin arm64/Rust 1.77.2 X21 accepts cap+1 `unchecked`, deterministic
   same-step overflow/deadline plus public integration companions under base,
-  `sync` and `sync,unchecked`, and zero-cap `sync,unchecked`. Each named slice
+  `sync` and `sync,unchecked`, and zero-cap `sync` and `sync,unchecked`. Each named slice
   has assertion-sensitive RED/GREEN, child readback, exact scoped cleanup and
   combined independent review. See `darwin-x21-cap1-unchecked-20261130/`,
   `darwin-x21-overlap-20261130/`, `darwin-x21-overlap-sync-20261130/`,
   `darwin-x21-overlap-sync-unchecked-20261130/`, and
-  `darwin-x21-sync-unchecked-20261129/`.
+  `darwin-x21-sync-unchecked-20261129/` and
+  `darwin-sync-process-pair-20261130/`.
 - Linux 1.77.2 pending-stdin BrokenPipe `unchecked` accepts the named public
   process row by reused assertion RED, GREEN and combined review. Historical
   Cargo-home isolation and live fd-0 absence are unproven; see
   `linux-spawn-stdin-unchecked-20261113/proof.md`. The earlier Linux X21
   zero-cap nine-profile evidence and reviews remain applicable at their exact
   source, lock, toolchain and host bindings.
-- Native Darwin 1.77.2 pending-stdin BrokenPipe accepts base, `unchecked` and
-  `sync,unchecked` named rows with real live fd-0 readback, typed error,
+- Native Darwin 1.77.2 pending-stdin BrokenPipe accepts base, `sync`,
+  `unchecked` and `sync,unchecked` named rows with real live fd-0 readback, typed error,
   bounded cleanup and combined review; see `darwin-stdin-unchecked-20261130/`
-  and `darwin-stdin-sync-unchecked-20261130/`.
+  `darwin-stdin-sync-unchecked-20261130/` and `darwin-sync-process-pair-20261130/`.
 - Package A's committed-cause slice and Package E's API metadata/docs slice
   are marked accepted in `docs/sys-package-plan.md`. Packages B/C/D/F and
   whole X21, Ticket 03 and A–F/release closure remain open. Other accepted
@@ -61,6 +62,9 @@
   The separate CWD candidate is in foreign work; the earlier RhaiTest login
   had an expired-password gate. User directed independent tickets while the
   native guest is unavailable. Do not touch a shared VM or foreign session.
+- Workhorse is currently running a foreign Tauron `cargo mutants` build. The
+  pending Linux `sync,unchecked` process row must wait for a free heavy-build
+  slot; work on independent criteria without competing for that machine.
 - Prior consumed attempts, root causes, accepted evidence and human limits
   remain in `.scratch/all-tickets/`, `docs/sys-package-plan.md`, and the
   historical state at commit `ebff5c3` (`git show
