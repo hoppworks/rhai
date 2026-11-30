@@ -52,8 +52,8 @@
   passes 105/103 with four REDs and review; see `posix-current-sync-unchecked-20261130/`.
 - POSIX E4 raw OS bytes and `env_var`/`env_vars` omission pass Darwin/Linux
   base+three profiles with RED101/review/cleanup; see `posix-e4-raw-env-20261130/proof.md`.
-- POSIX P11/X7 opened-root cwd/escape accepts Darwin/Linux1.77.2 base/sync+unchecked
-  with child PID/CWD readback, RED/GREEN and focused correction review; see `posix-p11-x7-cwd-20261130/` (attempt01 BLOCK retained).
+- POSIX P11/X7 cwd base/sync+unchecked PASS (`posix-p11-x7-cwd-20261130/`; first BLOCK retained);
+  P14/F23 current f32+metadata/serde add eight RED/GREEN rows (`posix-p14-f23-current-20261130/`).
 - POSIX X1/X3/X12/X15 capture accepts Darwin/Linux1.77.2 base/sync+unchecked,
   four REDs/host, distinct raw/text child records and combined review; see `posix-process-capture-20261130/`.
 - POSIX X14/X16/X17 I/O accepts Darwin/Linux1.77.2 base/sync+unchecked,

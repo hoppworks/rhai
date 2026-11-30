@@ -2789,6 +2789,23 @@ passed all ten rows without a new build; see
 `../.scratch/all-tickets/posix-f19-f22-current-reuse-20261130/proof.md`.
 macOS F19, full F19/F22, Ticket 02, Windows and release remain open.
 
+### Current native POSIX P14/F23 policy profiles (2026-11-30)
+
+The strengthened `sys_policy` P14 configured-root and F23 alias/canonical
+readback assertions now pass at Rust/Cargo 1.77.2 on native Darwin and
+Workhorse Linux under `testing-environ,sys,net,f32_float` and
+`testing-environ,sys,net,metadata,serde`. Each of the eight exact rows has
+its own wrong-expectation RED101 after real Engine/host-file readback;
+restored full `sys_policy` targets pass 27/28 tests on Darwin and 25/26
+on Linux, all with zero failures. Both hosts reused the same corrected
+current-source archive and optional lock in bounded private build scopes,
+then exported and checksum-verified the results before exact cleanup.
+The independent combined review passed; see
+`../.scratch/all-tickets/posix-p14-f23-current-20261130/proof.md`.
+The earlier broad-suite logs predate these two assertions and were not
+used for their acceptance. Full P14/F23, Ticket 02, Windows and release
+remain open.
+
 ## Appendix A: precedents, condensed
 
 What each reference contributed to sections 3 and 4. Nothing was copied; each row was
