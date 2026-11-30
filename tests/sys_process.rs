@@ -6558,6 +6558,9 @@ fn run_io_contract_empty_output() {
     if std::env::var("RHAI_PROCESS_IO_WRONG_EXPECTATION").ok().as_deref() == Some("x14") {
         assert!(!result["stdout"].as_immutable_string_ref().unwrap().is_empty(), "X14 deliberate wrong empty output expectation");
     }
+    if std::env::var("RHAI_PROCESS_DEADLINE_WRONG_EXPECTATION").ok().as_deref() == Some("x20") {
+        assert!(result["timed_out"].as_bool().unwrap(), "X20 deliberate wrong successful-deadline expectation");
+    }
 }
 
 #[test]
@@ -6874,6 +6877,7 @@ fn run_deadline_returns_bounded_partial_output_after_terminating_child() {
     let timeout_option = if cfg!(feature = "no_float") { "" } else { "timeout: 0.1" };
     let executable = std::env::current_exe().unwrap();
     let executable = executable.to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
+    let mut observed_timeouts = Vec::new();
     for raw in [true, false] {
         let records = TempDir::new();
         let record_path = records.path().join("timeout-record.txt");
@@ -6882,7 +6886,7 @@ fn run_deadline_returns_bounded_partial_output_after_terminating_child() {
         let script = format!(
             r#"{api}("{executable}", ["--exact", "process_fixture", "--nocapture", "--quiet"], #{{
                 env_clear: true,
-                env: #{{ {FIXTURE_ENV}: "0", {FIXTURE_RECORD_ENV}: "{record_literal}", RHAI_SYS_PROCESS_HOLD: "1" }},
+                env: #{{ {FIXTURE_ENV}: "0", {FIXTURE_RECORD_ENV}: "{record_literal}", RHAI_SYS_PROCESS_HOLD: "1", RHAI_SYS_PROCESS_HOLD_FOR_MS: "10000" }},
                 max_output: 1048576,
                 {timeout_option}
             }})"#
@@ -6899,7 +6903,8 @@ fn run_deadline_returns_bounded_partial_output_after_terminating_child() {
                 panic!("successful timeout cleanup returned an error instead of a run result map");
             }
         };
-        assert!(result["timed_out"].as_bool().unwrap());
+        let timed_out = result["timed_out"].as_bool().unwrap();
+        assert!(timed_out);
         assert!(!result["stdout_complete"].as_bool().unwrap());
         assert!(!result["stderr_complete"].as_bool().unwrap());
         if raw {
@@ -6918,6 +6923,14 @@ fn run_deadline_returns_bounded_partial_output_after_terminating_child() {
             assert!(stdout.len() <= 1_048_576 && stderr.len() <= 1_048_576);
         }
         assert_timed_child_record(&record_path);
+        observed_timeouts.push(timed_out);
+        eprintln!(
+            "x19_deadline api={api} timed_out={timed_out} child_record={:?} direct_child_reaped=ESRCH",
+            std::fs::read_to_string(&record_path).unwrap().trim()
+        );
+    }
+    if std::env::var("RHAI_PROCESS_DEADLINE_WRONG_EXPECTATION").ok().as_deref() == Some("x19") {
+        assert!(observed_timeouts.contains(&false), "X19 deliberate wrong timed-out result expectation");
     }
 }
 

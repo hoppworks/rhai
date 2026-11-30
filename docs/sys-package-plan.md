@@ -2582,6 +2582,23 @@ its own native GREEN. [The X18 reuse proof](../.scratch/all-tickets/posix-x18-re
 records the exact profiles and the combined PASS. No new build was needed.
 Windows, `no_index`, other profiles, Ticket 03 and A–F/release remain open.
 
+### Native POSIX X19/X20 process deadline contract (2026-11-30)
+
+The public Engine now has opt-in result-classification RED controls after
+real child readback and reaping for X19 timeout and X20 normal completion.
+The first Darwin/Linux1.77.2 base and `sync,unchecked` run passed both
+behavioral cases, but the combined review blocked X19 because the held
+fixture had no independent per-test watchdog. X20's results stayed valid.
+The corrected X19 case supplies a ten-second child fallback and runs each
+prebuilt test under an independent 30-second supervisor inside the scoped
+runner. Both hosts again produced the intended X19 RED 101 and restored
+GREEN 0 under base and `sync,unchecked`; the focused review passed. The
+watchdog failure path was inspected rather than triggered. [The deadline
+proof](../.scratch/all-tickets/posix-process-deadline-20261130/proof.md)
+binds both attempts, original logs, source/lock, review and exact cleanup.
+The 100 ms API deadline is not a scheduler-independent latency guarantee.
+Other profiles, Windows, Ticket 03 and A–F/release remain open.
+
 ## Appendix A: precedents, condensed
 
 What each reference contributed to sections 3 and 4. Nothing was copied; each row was

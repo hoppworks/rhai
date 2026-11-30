@@ -2,8 +2,8 @@
 
 ## Decision and next action — 2026-11-30
 
-- Continue all tickets. POSIX X1/X3/X7/X9/X10/X12–X18/P11/P14/F23 and Darwin P2/P10/X2/X4–X6/X8/X11 accepted.
-  Next inspect X19/X20 current-source proof; Windows login and macOS F19 remain open.
+- Continue all tickets. POSIX X1/X3/X7/X9/X10/X12–X20/P11/P14/F23 and Darwin P2/P10/X2/X4–X6/X8/X11 accepted.
+  Next inspect X22/X23 current-source proof; Windows login and macOS F19 remain open.
 - Fork `https://github.com/hoppworks/rhai.git` has only remote `main`; verify
   HEAD before atomic push. Use lowercase `hoppworks <daniel@hoppworks.de>`;
   never write upstream or touch dirty project-main/foreign worktrees.
@@ -36,11 +36,9 @@
   `linux-spawn-stdin-sync-unchecked-20261130/`. The earlier Linux X21
   zero-cap nine-profile evidence and reviews remain applicable at their exact
   source, lock, toolchain and host bindings.
-- The current Linux test fixture supplies reviewed live fd-0 readback for
-  base, `sync`, `unchecked` and `sync,unchecked` on LLLM/Rust 1.77.2;
-  `linux-stdin-live-fd0-20261130/` records the original assertion RED, final
-  atomic release handshake, four GREENs and exact cleanup. Historical
-  behavioral proofs retain their original narrower source bindings.
+- The Linux fixture supplies reviewed live fd-0 readback on LLLM1.77.2 in
+  base/`sync`/`unchecked`/`sync,unchecked`; `linux-stdin-live-fd0-20261130/`
+  binds RED, final release handshake, four GREENs and cleanup. Historical proofs keep narrower scopes.
 - LLLM Linux/Rust 1.77.2 `testing-environ,sys,net` accepts a deliberate
   host-file RED101 and restored 171/0/3 GREEN at its source; current-source
   Darwin accepts the same default targets with RED101 and 164/0/2 GREEN.
@@ -68,6 +66,8 @@
   three REDs/host, three GREENs/profile and combined PASS; see `posix-process-io-20261130/`.
 - POSIX X18 accepts 14 recorded-source 1.77.2 Darwin/Linux integration rows
   by exact old RED assertion plus native GREEN/reaping reuse; see `posix-x18-reuse-20261130/`.
+- POSIX X19/X20 accepts Darwin/Linux1.77.2 base/sync+unchecked with RED/GREEN,
+  child ESRCH and bounded X19 watchdog; see `posix-process-deadline-20261130/` (first review BLOCK retained).
 - POSIX X9/X10 exact override and only-explicit-keys `env_clear` accept Darwin/Linux1.77.2
   base/sync+unchecked with two REDs/host, child census/reap and focused PASS; see `posix-process-env-20261130/`.
 - Darwin1.77.2 base/sync+unchecked P2/P10/X2/X8 and X4–X6/X11 accept eight REDs/eight GREENs,
