@@ -2906,6 +2906,22 @@ records original logs, optional-lock and source hashes, exact cleanup and
 combined Standards/Spec PASS. Other profiles, native Windows, whole R5/P11,
 Tickets 03/06 and release remain open.
 
+### Native POSIX X23 example feature expansion (2026-11-30)
+
+The unchanged public `examples/sys_process.rs` now executes on native
+Darwin and Workhorse Linux/Rust 1.77.2 under both `f32_float` and
+`metadata,serde` with `testing-environ,sys,net`. Each of the four
+host/profile cells built with the optional locked dependency set,
+returned 101 for the final wrong-exit expectation after real child and
+host-file readbacks, then returned 0 when restored. All eight after-run
+child-PID probes reported absence. One independent combined Standards
+and Spec review passed all four cells; the source, lock, manifests,
+watchdogs and exact cleanup are bound in
+[`posix-x23-example-feature-expansion-20261130/proof.md`](../.scratch/all-tickets/posix-x23-example-feature-expansion-20261130/proof.md).
+The earlier accepted X23 cells were reused without rerunning them.
+The delayed PID probe and unexercised watchdog path limit the claim;
+Windows, other profiles, whole Ticket 03/Package C and release remain open.
+
 ## Appendix A: precedents, condensed
 
 What each reference contributed to sections 3 and 4. Nothing was copied; each row was

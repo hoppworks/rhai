@@ -2,11 +2,11 @@
 
 ## Decision and next action — 2026-11-30
 
-- Continue all tickets: 12 each POSIX P11 `run`/`spawn` cwd and R5 rows, X22–X31, 16 X27/X34/X37/X38, 14 more X34, eight X35 and 16 X36 rows accepted;
+- Continue all tickets: 12 each POSIX P11 `run`/`spawn` cwd and R5 rows, X22–X31 plus four X23 feature cells, 16 X27/X34/X37/X38, 14 more X34, eight X35 and 16 X36 rows accepted;
   next B/C/F criterion; Windows login and macOS F19 remain open.
 - Fork `https://github.com/hoppworks/rhai.git` has only remote `main`; verify HEAD before atomic push.
   Use lowercase `hoppworks <daniel@hoppworks.de>`; never write upstream or touch dirty project-main/foreign worktrees.
-- Infrastructure separation at `5b8a8bb74` was checked; contributor entry is Cargo, hosted Actions unobserved.
+- Infrastructure separation at `5b8a8bb74` was checked; Agent Skills `d602442` and its own uncommitted retirement were read, remote unchanged; contributor entry is Cargo, hosted Actions unobserved.
   `Cargo.msrv.lock` serves core1.66, `Cargo.sys-msrv.lock` optional1.77.2.
   Current Darwin+Workhorse Linux core check/lib/Engine PASS: `core-msrv-*-20261130/`.
 
@@ -62,7 +62,7 @@
 - POSIX X19/X20 accepts Darwin/Linux1.77.2 base/sync+unchecked with RED/GREEN,
   child ESRCH and bounded X19 watchdog; see `posix-process-deadline-20261130/` (first review BLOCK retained).
 - POSIX X22–X24 accepts six Darwin/Linux1.77.2 base/sync+unchecked/i32+no_float
-  rows with RED/GREEN, child readback/ESRCH and focused PASS; see `posix-process-terminal-20261130/`.
+  rows with RED/GREEN, child readback/ESRCH and focused PASS; X23 adds four f32+metadata/serde example cells with combined PASS; see `posix-process-terminal-20261130/` and `posix-x23-example-feature-expansion-20261130/`.
 - Direct X25/X26 accepts those six rows: 6 RED101, 6 GREEN0, 2 early cleanup
   controls, immediate ESRCH and focused PASS after BLOCK; see `posix-direct-kill-20261130/`.
 - POSIX X27/shared X28/X29 reuse accepts 13 native rows, direct X28 11; see `posix-lifecycle-reuse-20261130/`.
