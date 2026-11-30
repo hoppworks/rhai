@@ -918,6 +918,22 @@ scope. The independent combined review passed. Both phases still recorded
 behavior and close intent, not live fd-0 absence. The exact scope was later
 read back absent. Package B, Ticket 03 and release remain open.
 
+The Linux pending-stdin fixture subsequently gained deterministic **live
+fd-0 custody** at `.scratch/all-tickets/linux-stdin-live-fd0-20261130/proof.md`.
+On native LLLM Linux x86_64/Rust 1.77.2, a new public-Engine assertion first
+failed 101 on the old fixture with `fd0_absent_while_live=false`. The child
+fixture now holds a duplicate of the actual pipe reader after closing fd 0;
+the parent checks `/proc/<pid>/fd/0` absent between matching live PID/start/
+parent/group observations, then atomically publishes release of the duplicate.
+The final source passed four `spawn` feature rows (base, `sync`, `unchecked`,
+`sync,unchecked`), each 1/1 with typed BrokenPipe and exact cleanup. Two
+ungated `run` regressions passed on the preceding candidate and remain
+applicable because the later delta only made the `spawn` release publication
+atomic. The first combined review found that race; focused follow-up passed
+after the targeted rerun. Production Unix source did not change. This closes
+the named Linux custody/readback slice only; historical Workhorse proofs keep
+their original narrower scope, and Ticket 03/release remain open.
+
 The native Windows Rust/Cargo 1.77.2 MSVC toolchain prerequisite is accepted
 under `../.scratch/all-tickets/windows-rhai-native-20261028/msrv-bootstrap-20261028/proof.md`.
 The bounded native Job verified both exact versions, original COM1 files and

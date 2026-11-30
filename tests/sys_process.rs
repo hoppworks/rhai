@@ -135,7 +135,30 @@ fn process_fixture() {
             let temporary = intent.with_extension("intent-tmp");
             std::fs::write(&temporary, format!("child-pid={pid} child-start={start_ticks} child-pgid={process_group} stdin-close-intent=true\n")).unwrap();
             std::fs::rename(temporary, intent).unwrap();
+            let closed_path = std::env::var_os("RHAI_SYS_PROCESS_CLOSE_STDIN_CLOSED");
+            let release_path = std::env::var_os("RHAI_SYS_PROCESS_CLOSE_STDIN_RELEASE");
+            assert_eq!(closed_path.is_some(), release_path.is_some(), "post-close observation needs both paths");
+            let held_reader = if closed_path.is_some() {
+                let reader = unsafe { libc::dup(libc::STDIN_FILENO) };
+                assert!(reader >= 0, "hold the actual pipe reader while fd 0 is observed: {}", std::io::Error::last_os_error());
+                Some(reader)
+            } else {
+                None
+            };
             assert_eq!(unsafe { libc::close(libc::STDIN_FILENO) }, 0, "close actual child fd 0: {}", std::io::Error::last_os_error());
+            if let (Some(closed_path), Some(release_path), Some(held_reader)) = (closed_path, release_path, held_reader) {
+                let closed = std::path::PathBuf::from(closed_path);
+                let temporary = closed.with_extension("closed-tmp");
+                std::fs::write(&temporary, format!("child-pid={pid} child-start={start_ticks} child-pgid={process_group} stdin-fd0-closed=true\n")).unwrap();
+                std::fs::rename(temporary, &closed).unwrap();
+                let release = std::path::PathBuf::from(release_path);
+                let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+                while !release.exists() && std::time::Instant::now() < deadline {
+                    std::thread::sleep(std::time::Duration::from_millis(1));
+                }
+                assert_eq!(std::fs::read_to_string(&release).expect("observer release after live fd 0 readback"), "observed exact live child with closed fd 0\n");
+                assert_eq!(unsafe { libc::close(held_reader) }, 0, "release held stdin pipe reader: {}", std::io::Error::last_os_error());
+            }
             // The bounded parent run deadline is only a safety net. Normal completion
             // requires the owning process runner to terminate this still-live child.
             loop {
@@ -5690,17 +5713,21 @@ fn spawn_retains_error_when_child_closes_stdin_with_unsent_input() {
     let prefill_path = records.path().join("spawn-early-close-prefill");
     let close_ack_path = records.path().join("spawn-early-close-close-ack");
     let intent_path = records.path().join("spawn-early-close-intent");
+    let closed_path = records.path().join("spawn-early-close-closed");
+    let release_path = records.path().join("spawn-early-close-release");
     let quote = |path: &std::path::Path| path.to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
     let record = quote(&record_path);
     let ack = quote(&ack_path);
     let prefill = quote(&prefill_path);
     let close_ack = quote(&close_ack_path);
     let intent = quote(&intent_path);
+    let closed = quote(&closed_path);
+    let release = quote(&release_path);
     let input = "i".repeat(INPUT_BYTES);
     let script = format!(
         r#"spawn("{executable}", ["--exact", "process_fixture", "--nocapture", "--quiet"], #{{
             env_clear: true,
-            env: #{{ {FIXTURE_ENV}: "0", {FIXTURE_RECORD_ENV}: "{record}", RHAI_SYS_PROCESS_CLOSE_STDIN_ACK: "{ack}", RHAI_SYS_PROCESS_CLOSE_STDIN_PREFILL: "{prefill}", RHAI_SYS_PROCESS_CLOSE_STDIN_CLOSE_ACK: "{close_ack}", RHAI_SYS_PROCESS_CLOSE_STDIN_INPUT_BYTES: "{INPUT_BYTES}", RHAI_SYS_PROCESS_CLOSE_STDIN_INTENT: "{intent}", RHAI_SYS_PROCESS_CLOSE_STDIN: "1" }},
+            env: #{{ {FIXTURE_ENV}: "0", {FIXTURE_RECORD_ENV}: "{record}", RHAI_SYS_PROCESS_CLOSE_STDIN_ACK: "{ack}", RHAI_SYS_PROCESS_CLOSE_STDIN_PREFILL: "{prefill}", RHAI_SYS_PROCESS_CLOSE_STDIN_CLOSE_ACK: "{close_ack}", RHAI_SYS_PROCESS_CLOSE_STDIN_INPUT_BYTES: "{INPUT_BYTES}", RHAI_SYS_PROCESS_CLOSE_STDIN_INTENT: "{intent}", RHAI_SYS_PROCESS_CLOSE_STDIN_CLOSED: "{closed}", RHAI_SYS_PROCESS_CLOSE_STDIN_RELEASE: "{release}", RHAI_SYS_PROCESS_CLOSE_STDIN: "1" }},
             stdin: "{input}", max_output: 1048576
         }})"#
     );
@@ -5817,8 +5844,30 @@ fn spawn_retains_error_when_child_closes_stdin_with_unsent_input() {
         partial.borrow_mut().push_str(&format!("intent={intent_record:?};"));
         assert!(intent_record.contains(&format!("child-pid={pid} child-start={start} child-pgid={pgid} stdin-close-intent=true")));
 
-        // Preserve this first bounded observation: a correct implementation reports BrokenPipe here;
-        // the baseline currently returns Unit while the child remains live after closing fd 0.
+        let closed_deadline = Instant::now() + Duration::from_secs(4);
+        while !closed_path.exists() && Instant::now() < closed_deadline {
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        let closed_record = std::fs::read_to_string(&closed_path).expect("post-close child receipt");
+        let closed_fields: std::collections::HashMap<_, _> = closed_record.split_whitespace().filter_map(|field| field.split_once('=')).collect();
+        assert_eq!(closed_fields["child-pid"].parse::<i32>().unwrap(), pid);
+        assert_eq!(closed_fields["child-start"].parse::<u64>().unwrap(), start);
+        assert_eq!(closed_fields["child-pgid"].parse::<i32>().unwrap(), pgid);
+        assert_eq!(closed_fields.get("stdin-fd0-closed"), Some(&"true"));
+        let live_before = managed_proc_identity_checked(pid);
+        let fd_observation = std::fs::symlink_metadata(format!("/proc/{pid}/fd/0"));
+        let fd_absent = matches!(&fd_observation, Err(error) if error.kind() == std::io::ErrorKind::NotFound);
+        let live_after = managed_proc_identity_checked(pid);
+        let mut fd_zero_absent_while_live = preclose_live(&live_before) && fd_absent && preclose_live(&live_after);
+        partial.borrow_mut().push_str(&format!("postclose={closed_record:?};fd0_observation={fd_observation:?};fd0_live_before_after={live_before:?}/{live_after:?};"));
+        assert!(fd_zero_absent_while_live, "same exact child must remain live before and after observing its fd 0 absent: before={live_before:?} fd={fd_observation:?} after={live_after:?}");
+        eprintln!("linux-stdin-close-readback child={pid} start={start} fd=0 absent=true live=true post_close_receipt=true");
+        let release_temporary = release_path.with_extension("release-tmp");
+        std::fs::write(&release_temporary, b"observed exact live child with closed fd 0\n").expect("write complete held-reader release");
+        std::fs::rename(&release_temporary, &release_path).expect("publish held-reader release after exact live readback");
+
+        // Preserve this first bounded observation: the correct implementation reports
+        // BrokenPipe; the known-broken baseline returned Unit after fd 0 closed.
         let first = engine.eval_with_scope::<Dynamic>(&mut scope, "child.wait(3.0)");
         partial.borrow_mut().push_str(&format!("first_wait={first:?};"));
         let first_cause = first.as_ref().err().and_then(|error| match error.as_ref() {
@@ -5826,8 +5875,7 @@ fn spawn_retains_error_when_child_closes_stdin_with_unsent_input() {
             _ => None,
         });
         let was_unit = first.as_ref().is_ok_and(Dynamic::is_unit);
-        let mut fd_zero_absent_while_live = false;
-        let mut fd0_live_before_after = None;
+        let mut fd0_live_before_after = Some((live_before, fd_absent, live_after));
         if was_unit {
             let live_before = managed_proc_identity_checked(pid);
             let fd_observation = std::fs::symlink_metadata(format!("/proc/{pid}/fd/0"));
@@ -5840,7 +5888,7 @@ fn spawn_retains_error_when_child_closes_stdin_with_unsent_input() {
             partial
                 .borrow_mut()
                 .push_str(&format!("fd0_observation={fd_observation:?};fd0_live_before_after={fd0_live_before_after:?};"));
-            fd_zero_absent_while_live = exact_live_before_after;
+            fd_zero_absent_while_live &= exact_live_before_after;
         }
 
         let kill_result = engine.eval_with_scope::<Dynamic>(&mut scope, "child.kill()");
@@ -6003,6 +6051,7 @@ fn spawn_retains_error_when_child_closes_stdin_with_unsent_input() {
             assert_eq!(repeated_cause, first_typed_cause, "repeated wait must preserve the complete typed process report");
             assert_eq!(repeated_try_cause, first_typed_cause, "try_wait must preserve the complete typed process report");
         }
+        assert!(fd_zero_absent_while_live, "LIVE_FD0_READBACK_REQUIRED: observe fd 0 absent while the same exact child remains live after close");
         assert!(
             matches!(first_cause, Some(SysError::Process { cause: ProcessCause::Io { op: "write child stdin", target, kind: std::io::ErrorKind::BrokenPipe, message }, .. }) if target == executable && !message.is_empty()),
             "first bounded Child.wait must retain stdin BrokenPipe with executable target and OS message; observed {first_text}; live_fd0_absence={fd_zero_absent_while_live}"

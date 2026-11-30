@@ -2,15 +2,15 @@
 
 ## Decision and next action — 2026-11-30
 
-- Continue the authorized all-tickets implementation. Next strengthen the
-  Linux pending-stdin fixture's live fd-0 readback before final Ticket 03
-  custody claims: the accepted Workhorse and LLLM behavioral rows both report
-  `fd0_absent_while_live=false`. Inspect the existing child fixture/observer
-  handshake, then make one focused public-Engine test/fixture change with a
-  bounded RED/GREEN and combined review. Preserve accepted behavior and avoid
-  rerunning unchanged profiles merely because the session or plan changed.
+- Continue the authorized all-tickets implementation. The Linux live fd-0
+  custody gap is now closed for four named LLLM/Rust 1.77.2 `spawn` profiles
+  by an assertion RED, final GREENs and combined review. Next compare the
+  still-open Ticket 03/feature rows in `docs/sys-package-plan.md` with current
+  source and proofs, then take the first runnable distinct public-Engine
+  behavior on an available machine; preserve accepted evidence and avoid
+  rerunning unchanged rows merely for a new session.
 - The fork `https://github.com/hoppworks/rhai.git` has only remote `main`.
-  Its latest readback was `585782c7dc72d46228dc0b3512b8cef5bb4274ea`
+  Its latest readback was `111d51545b6442fd9491ffc5c2b8632ca57d4ed2`
   before the current evidence-only change. Commit and push atomically to that
   fork only, with author/committer exactly lowercase `hoppworks
   <daniel@hoppworks.de>`; never write to the public original or touch the dirty
@@ -40,6 +40,11 @@
   `linux-spawn-stdin-sync-unchecked-20261130/`. The earlier Linux X21
   zero-cap nine-profile evidence and reviews remain applicable at their exact
   source, lock, toolchain and host bindings.
+- The current Linux test fixture supplies reviewed live fd-0 readback for
+  base, `sync`, `unchecked` and `sync,unchecked` on LLLM/Rust 1.77.2;
+  `linux-stdin-live-fd0-20261130/` records the original assertion RED, final
+  atomic release handshake, four GREENs and exact cleanup. Historical
+  behavioral proofs retain their original narrower source bindings.
 - Native Darwin 1.77.2 pending-stdin BrokenPipe accepts base, `sync`,
   `unchecked` and `sync,unchecked` named rows with real live fd-0 readback, typed error,
   bounded cleanup and combined review; see `darwin-stdin-unchecked-20261130/`
