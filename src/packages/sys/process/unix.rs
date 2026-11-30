@@ -5197,7 +5197,12 @@ mod tests {
     }
 
     #[cfg(not(feature = "no_float"))]
-    fn run_inner_retained_owner_case() {
+    fn run_inner_retained_owner_case(cause_mode: &str) {
+        let output_first = match cause_mode {
+            "timeout" => false,
+            "output" => true,
+            other => panic!("unknown kill-refusal cause mode: {other}"),
+        };
         let record = PathBuf::from(std::env::var_os("RHAI_TEST_OWNER_RECORD").unwrap());
         let returned = PathBuf::from(std::env::var_os("RHAI_TEST_OWNER_RETURNED").unwrap());
         let release = PathBuf::from(std::env::var_os("RHAI_TEST_OWNER_RELEASE").unwrap());
@@ -5211,11 +5216,17 @@ mod tests {
         .unwrap();
         package.register_into_engine(&mut engine);
 
+        let output = if output_first {
+            "i=0; while [ \"$i\" -lt 1025 ]; do printf x; i=$((i + 1)); done; "
+        } else {
+            ""
+        };
         let shell = format!(
-            "tmp=\"$RHAI_TEST_OWNER_RECORD.tmp\"; printf 'child-pid=%s child-ready=1\\n' \"$$\" > \"$tmp\"; mv \"$tmp\" \"$RHAI_TEST_OWNER_RECORD\"; IFS= read -r value < \"$RHAI_TEST_OWNER_RELEASE\""
+            "tmp=\"$RHAI_TEST_OWNER_RECORD.tmp\"; printf 'child-pid=%s child-ready=1\\n' \"$$\" > \"$tmp\"; mv \"$tmp\" \"$RHAI_TEST_OWNER_RECORD\"; {output}IFS= read -r value < \"$RHAI_TEST_OWNER_RELEASE\""
         );
+        let timeout = if output_first { "2.0" } else { "0.1" };
         let script = format!(
-            "run(\"/bin/sh\", #{{ stdin: {}, timeout: 0.1, max_output: 1024, env: #{{ \"RHAI_TEST_OWNER_RECORD\": {}, \"RHAI_TEST_OWNER_RELEASE\": {} }} }})",
+            "run(\"/bin/sh\", #{{ stdin: {}, timeout: {timeout}, max_output: 1024, env: #{{ \"RHAI_TEST_OWNER_RECORD\": {}, \"RHAI_TEST_OWNER_RELEASE\": {} }} }})",
             quote_rhai(&shell),
             quote_rhai(record.to_str().unwrap()),
             quote_rhai(release.to_str().unwrap()),
@@ -5240,24 +5251,32 @@ mod tests {
             );
             thread::sleep(Duration::from_millis(5));
         };
-        let error = result.expect_err("deadline with refused termination must return an error");
+        let error = result.expect_err("primary cause with refused termination must return an error");
         let sys_error = match error.as_ref() {
             EvalAltResult::ErrorRuntime(value, _) => value.clone().try_cast::<SysError>().unwrap(),
             other => panic!("expected SysError::Process, got {other:?}"),
         };
-        let report = match &sys_error {
+        let (cause_snapshot, report_snapshot) = match &sys_error {
             SysError::Process { cause, report } => {
-                assert!(matches!(cause, ProcessCause::Timeout(_)));
-                report.clone()
+                if output_first {
+                    assert!(matches!(cause, ProcessCause::OutputLimit(_)), "output limit must remain primary after kill refusal: {cause:?}");
+                } else {
+                    assert!(matches!(cause, ProcessCause::Timeout(_)));
+                }
+                (cause.clone(), report.clone())
             }
-            other => panic!("expected timeout process error, got {other:?}"),
+            other => panic!("expected process error, got {other:?}"),
         };
         assert!(
-            !report.timed_out(),
+            !report_snapshot.timed_out(),
             "cleanup refusal cannot certify timeout completion"
         );
-        assert!(!report.stdout_complete() && !report.stderr_complete());
-        assert!(report
+        assert!(!report_snapshot.stdout_complete() && !report_snapshot.stderr_complete());
+        if output_first {
+            assert_eq!(report_snapshot.stdout_bytes(), &[b'x'; 1024], "primary overflow prefix changed during kill refusal");
+            assert!(report_snapshot.stderr_bytes().is_empty());
+        }
+        assert!(report_snapshot
             .cleanup_diagnostics()
             .iter()
             .any(|diagnostic| diagnostic
@@ -5268,8 +5287,6 @@ mod tests {
             "owner retired while its child was live"
         );
 
-        drop(sys_error);
-        drop(report);
         drop(error);
         drop(engine);
         drop(package);
@@ -5289,6 +5306,19 @@ mod tests {
             "retained owner did not retire after reap"
         );
         assert_pid_reaped(child_pid);
+        match &sys_error {
+            SysError::Process { cause, report } => {
+                assert_eq!(cause, &cause_snapshot, "primary cause changed after cleanup");
+                assert_eq!(report, &report_snapshot, "published report changed after cleanup");
+            }
+            other => panic!("primary error changed after cleanup: {other:?}"),
+        }
+        println!("retained-owner-kill mode={cause_mode} child_pid={child_pid} cause={} reap=ESRCH report_frozen=true", sys_error.kind());
+        if std::env::var("RHAI_PRIMARY_KILL_WRONG_EXPECTATION").ok().as_deref() == Some(cause_mode) {
+            let wrong_kind = if output_first { "Timeout" } else { "OutputLimit" };
+            assert_eq!(sys_error.kind(), wrong_kind, "deliberately wrong primary cause after secondary kill refusal");
+        }
+        drop(sys_error);
     }
 
     #[cfg(not(feature = "no_float"))]
@@ -6345,13 +6375,11 @@ mod tests {
     }
 
     #[cfg(not(feature = "no_float"))]
-    #[test]
-    fn kill_refusal_returns_boundedly_and_retains_real_child_after_package_drop() {
+    fn kill_refusal_contract(cause_mode: &str, test_name: &str) {
         const CHILD_ROLE: &str = "RHAI_TEST_OWNER_CHILD_ROLE";
-        const TEST_NAME: &str = "packages::sys::process::unix::tests::kill_refusal_returns_boundedly_and_retains_real_child_after_package_drop";
 
         if std::env::var_os(CHILD_ROLE).is_some() {
-            run_inner_retained_owner_case();
+            run_inner_retained_owner_case(cause_mode);
             return;
         }
 
@@ -6361,7 +6389,7 @@ mod tests {
         let release = fixture.0.join("release.fifo");
         create_fifo(&release);
         let nested = Command::new(std::env::current_exe().unwrap())
-            .args(["--exact", TEST_NAME, "--nocapture"])
+            .args(["--exact", test_name, "--nocapture"])
             .env(CHILD_ROLE, "inner")
             .env("RHAI_TEST_OWNER_RECORD", &record)
             .env("RHAI_TEST_OWNER_RETURNED", &returned)
@@ -6402,11 +6430,11 @@ mod tests {
         if record.exists() {
             let pid = record_pid(&record).unwrap();
             println!(
-                "retained-owner-red child_record={} pid={pid}",
+                "retained-owner-kill mode={cause_mode} child_record={} pid={pid}",
                 record.display()
             );
             wait_for_pid_reaped(pid);
-            println!("retained-owner-red child_pid={pid} reap=ESRCH");
+            println!("retained-owner-kill mode={cause_mode} child_pid={pid} reap=ESRCH");
         }
         assert!(
             !watchdog_released_fixture,
@@ -6415,6 +6443,24 @@ mod tests {
         assert!(
             status.success(),
             "nested retained-owner contract failed: {status}"
+        );
+    }
+
+    #[cfg(not(feature = "no_float"))]
+    #[test]
+    fn kill_refusal_returns_boundedly_and_retains_real_child_after_package_drop() {
+        kill_refusal_contract(
+            "timeout",
+            "packages::sys::process::unix::tests::kill_refusal_returns_boundedly_and_retains_real_child_after_package_drop",
+        );
+    }
+
+    #[cfg(not(feature = "no_float"))]
+    #[test]
+    fn output_limit_survives_kill_refusal_and_retains_owner() {
+        kill_refusal_contract(
+            "output",
+            "packages::sys::process::unix::tests::output_limit_survives_kill_refusal_and_retains_owner",
         );
     }
 

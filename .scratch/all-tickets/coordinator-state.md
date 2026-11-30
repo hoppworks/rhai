@@ -77,7 +77,7 @@
 - Darwin1.77.2 pending-stdin BrokenPipe accepts base/`sync`/`unchecked`/`sync,unchecked`
   with live fd-0, typed error, cleanup and review; see `darwin-stdin-unchecked-20261130/`,
   `darwin-stdin-sync-unchecked-20261130/`, `darwin-sync-process-pair-20261130/`.
-- A first-cause passes Linux/Darwin base+combined (`posix-first-cause-20261130/`); primary OutputLimit survives an injected secondary cleanup-wait fault on both hosts base+combined, with first provenance BLOCK then focused PASS, no rerun (`posix-primary-cleanup-fault-20261130/`). E, B Child.wait and 32 POSIX fault rows remain accepted (`posix-process-faults-20261130/`). R6, R5, compiler/package cells retain source-bound proofs. B/C/D/F, Ticket 03/release, Windows and matrix open; production separate.
+- First-cause and primary OutputLimit after injected cleanup-wait and kill-refusal faults pass Darwin/Linux base+combined, with RED/GREEN/review/cleanup (`posix-first-cause-20261130/`, `posix-primary-cleanup-fault-20261130/`, `posix-primary-kill-fault-20261130/`). The wait-fault review first BLOCKed command custody, then focused PASS without rerun. E, B Child.wait and 32 fault rows retain proofs (`posix-process-faults-20261130/`). R6/R5 and compiler/package proofs remain source-bound. B/C/D/F, Ticket 03/release, Windows and matrix remain open; production separate.
 
 ## Custody, causes and boundaries
 

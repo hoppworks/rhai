@@ -1,0 +1,4 @@
+Archive SHA-256: b11578d96392377d367ba4016ab916ade1f612be2922b84a91890d204d9e46b5
+515 archived files compared against the current worktree; none absent.
+Only docs/sys-package-plan.md, src/packages/sys/process/unix.rs and tests/sys_process.rs differ.
+The current Unix test source and integration test were overlaid into the private source copy; the current Darwin fixture, absent from the archive, was copied into the same source copy. Cargo.sys-msrv.lock was copied to Cargo.lock.

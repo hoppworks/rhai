@@ -1,0 +1,3 @@
+darwin: two intended post-reaping RED101, four GREEN0, runner0; exact commands/features, typed cause, output prefix, frozen report, child/ESRCH, source/lock hashes and owned cleanup PASS
+workhorse: two intended post-reaping RED101, four GREEN0, runner0; exact commands/features, typed cause, output prefix, frozen report, child/ESRCH, source/lock hashes and owned cleanup PASS
+Both original manifests validate; Workhorse original and local mirror SHA256SUMS hashes match. Independent combined Standards/Spec review PASS.

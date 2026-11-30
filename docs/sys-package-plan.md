@@ -992,6 +992,21 @@ Standards/Spec reassessment PASS accepted this narrow injected-fault row
 without another build. This is one injected secondary-failure route, not a claim
 about every cleanup error, whole Package B or release.
 
+A separate current-source native Darwin/Workhorse Linux Rust 1.77.2 test
+now exercises primary stdout `OutputLimit` followed by an injected one-shot
+termination refusal. Public `run` returns the typed primary cause, capped
+bytes and refusal diagnostic while retaining the real child after package
+drop; the owner retires and the exact PID reaches `ESRCH` after the owned
+release. The returned cause/report stay frozen. The changed helper also
+reruns the existing Timeout-primary refusal control. Each host has two
+post-reaping wrong-cause RED 101 controls in base `testing-environ,sys`
+and four restored GREEN 0 cases across base and combined
+`testing-environ,sys,net,no_index,sync,metadata,unchecked`.
+The [source-bound proof](../.scratch/all-tickets/posix-primary-kill-fault-20261130/proof.md)
+retains original command logs, scripts, manifests, scoped cleanup and
+combined Standards/Spec PASS. This is one injected secondary-refusal route,
+not an actual kernel refusal or whole Package B/Ticket 03 acceptance.
+
 The current `no_index` post-spawn pipe-setup fixture uses a private `0700`
 shell script and scalar `run`, avoiding the array literal that previously
 failed during Rhai parsing before child startup. The non-`no_index` call is
