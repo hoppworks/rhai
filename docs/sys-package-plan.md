@@ -2674,6 +2674,36 @@ caused wakeup. Earlier accepted base X31 rows retain their scope;
 other profiles, Windows, `no_index`, Ticket 03, Package C and
 A–F/release remain open.
 
+### Native POSIX managed-scope lifecycle and capture reuse (2026-11-30)
+
+The four previously saved current-source full process suites on native Darwin
+arm64 and LLLM Linux x86_64, Rust/Cargo 1.77.2, under
+`testing-environ,sys,net,f32_float` and
+`testing-environ,sys,net,metadata,serde`, each passed the same four public
+managed spawn kill, final-clone-drop, escaped-pipe kill/capture and post-reap
+cancel/capture selectors. The original Cargo and scoped-runner statuses are all
+zero; the saved logs include exact member/sentinel/holder observations and
+fixture cleanup. Source manifests bind both heads to the same optional lock,
+Cargo manifest and Unix runtime; the selected tests and relevant helpers are
+unchanged at the current fork head. The whole process test file changed later,
+so whole-file identity is not inferred.
+
+The initial combined review blocked acceptance only because its source/helper
+and historical assertion-RED check was incomplete. A focused independent
+follow-up completed both Standards and Spec review and passed all 16 exact
+selector/host/profile rows. Historical REDs calibrate the same assertions;
+each current native GREEN proves behavior with its own manifest and lock. The
+older Linux X34 fixture-reaper RED has a different selector and is not used
+as a RED for the named kill test. No build or test was repeated for the review.
+The original receipts, review history, exact scope and limits are in
+`../.scratch/all-tickets/posix-managed-scope-reuse-20261130/proof.md`.
+
+These rows extend only X27 managed true-policy, the X34 matching kill/drop/
+capture subset, X37 group/sentinel and the two named X38 escaped capture
+paths. X34 deadline/output-limit/fault breadth, Windows, excluded `no_index`
+and `no_float` paths, other profiles/toolchains, Package C, Ticket 03,
+A–F and release remain open.
+
 ## Appendix A: precedents, condensed
 
 What each reference contributed to sections 3 and 4. Nothing was copied; each row was

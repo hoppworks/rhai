@@ -2,11 +2,10 @@
 
 ## Decision and next action — 2026-11-30
 
-- Continue all tickets. Prior rows retain acceptance; named POSIX X22–X31
-  advanced. Next inspect X34–X38/matrix; Windows login and macOS F19 remain open.
-- Fork `https://github.com/hoppworks/rhai.git` has only remote `main`; verify
-  HEAD before atomic push. Use lowercase `hoppworks <daniel@hoppworks.de>`;
-  never write upstream or touch dirty project-main/foreign worktrees.
+- Continue all tickets: POSIX X22–X31 and 16 managed X27/X34/X37/X38 rows accepted;
+  next uncovered B/C/F criterion. Windows login and macOS F19 remain open.
+- Fork `https://github.com/hoppworks/rhai.git` has only remote `main`; verify HEAD before atomic push.
+  Use lowercase `hoppworks <daniel@hoppworks.de>`; never write upstream or touch dirty project-main/foreign worktrees.
 - Infrastructure separation at `5b8a8bb74` and optional 1.77.2 lock/CI
   were read. Use `Cargo.sys-msrv.lock` in fresh private optional source;
   `Cargo.msrv.lock` serves core 1.66. Contributor entry is Cargo; hosted
@@ -68,7 +67,9 @@
   rows with RED/GREEN, child readback/ESRCH and focused PASS; see `posix-process-terminal-20261130/`.
 - Direct X25/X26 accepts those six rows: 6 RED101, 6 GREEN0, 2 early cleanup
   controls, immediate ESRCH and focused PASS after BLOCK; see `posix-direct-kill-20261130/`.
-- POSIX X27/shared X28/X29 reuse accepts 13 native rows, direct X28 11 (no_float excluded); see `posix-lifecycle-reuse-20261130/`.
+- POSIX X27/shared X28/X29 reuse accepts 13 native rows, direct X28 11; see `posix-lifecycle-reuse-20261130/`.
+- Darwin/LLLM Linux f32 and metadata+serde suites accept 16 managed X27/X34/X37/X38
+  rows after focused PASS; first BLOCK was a binding gap. See `posix-managed-scope-reuse-20261130/`; no whole ticket closes.
 - POSIX X9/X10 exact override and explicit-key `env_clear` accept Darwin/Linux1.77.2 base/sync+unchecked with two REDs/host, child census/reap and focused PASS; see `posix-process-env-20261130/`.
 - Darwin1.77.2 base/sync+unchecked P2/P10/X2/X8 and X4–X6/X11 accept eight REDs/eight GREENs,
   child readbacks/ESRCH and two reviews; see `darwin-process-no-start-20261130/`, `darwin-process-argv-env-20261130/`.
@@ -78,8 +79,7 @@
 - Darwin1.77.2 pending-stdin BrokenPipe accepts base/`sync`/`unchecked`/`sync,unchecked`
   with live fd-0, typed error, cleanup and review; see `darwin-stdin-unchecked-20261130/`,
   `darwin-stdin-sync-unchecked-20261130/`, `darwin-sync-process-pair-20261130/`.
-- Package A cause and E metadata/docs slices are accepted in `docs/sys-package-plan.md`.
-  B/C/D/F, whole X21/Ticket 03/A–F/release, Windows process/CWD and feature/MSRV matrix remain open; production approval is separate.
+- Package A cause and E metadata/docs slices are accepted; B/C/D/F, whole X21/Ticket 03/A–F/release, Windows process/CWD and feature/MSRV matrix remain open; production approval is separate. See `docs/sys-package-plan.md`.
 
 ## Custody, causes and boundaries
 
