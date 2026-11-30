@@ -3018,6 +3018,24 @@ The earlier accepted X23 cells were reused without rerunning them.
 The delayed PID probe and unexercised watchdog path limit the claim;
 Windows, other profiles, whole Ticket 03/Package C and release remain open.
 
+### Current native POSIX `no_index` alone (2026-11-30)
+
+The current integrated source also passes the exact
+`testing-environ,sys,net,no_index` profile without `sync` or `metadata` on
+native Darwin arm64 and LLLM Linux x86_64, Rust/Cargo 1.77.2. Three controlled
+public-Engine assertion REDs per host failed as intended after real host-file,
+scalar-process or TCP-peer effects. The restored eleven-target integration
+suites passed **106/0/0** on Darwin and **104/0/0** on Linux; the
+`net_metadata` target selected zero tests because `metadata` is off. The
+combined test read fresh host-file bytes and independent TCP-peer bytes; the
+full process target observed a public Child PID match and reaping. The clean
+source archive, optional-package lock, exact commands, raw statuses, 23 remote
+and 22 local original checksums, later exact scope-absence readbacks, and
+initial BLOCK plus focused PASS review are bound in
+[`posix-current-noindex-only-20261130/proof.md`](../.scratch/all-tickets/posix-current-noindex-only-20261130/proof.md).
+Only this profile and its selected assertions are accepted. Native Windows,
+other feature rows, all of Ticket 03 and release closure remain open.
+
 ## Appendix A: precedents, condensed
 
 What each reference contributed to sections 3 and 4. Nothing was copied; each row was

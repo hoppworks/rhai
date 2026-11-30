@@ -1,0 +1,5 @@
+**Standards: PASS. Spec: PASS.** The new custody readback resolves both narrow blockers.
+
+The [transcript](/Users/hoppworks/.codex/worktrees/rhai-x14-zero-cap-20261113/.scratch/all-tickets/posix-current-noindex-only-20261130/custody-readback-transcript.txt) records the traced commands, strict SSH host-key checking, and OpenSSH’s match for the `lllm` ED25519 key at `known_hosts:17`. It binds the checksum check to the stated remote original directory and records 23 `OK` lines. It also records successful absence probes for the exact Linux and Darwin outer-session paths, followed by exit 0.
+
+The absence checks are later readbacks, as [proof.md](/Users/hoppworks/.codex/worktrees/rhai-x14-zero-cap-20261113/.scratch/all-tickets/posix-current-noindex-only-20261130/proof.md) states. The previously accepted test evidence and its platform and feature limits remain unchanged. No remaining blocker was found within this focused review.

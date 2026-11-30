@@ -1,0 +1,24 @@
+cargo-version.txt: OK
+cleanup.txt: OK
+combined-red.log: OK
+combined-red.status: OK
+green.log: OK
+green.status: OK
+host.txt: OK
+inputs.sha256: OK
+launch.sh: OK
+post-inputs.sha256: OK
+preflight-inputs.sha256: OK
+preflight.txt: OK
+process-red.log: OK
+process-red.status: OK
+run.sh: OK
+runner.status: OK
+runner.stderr: OK
+runner.stdout: OK
+rust-version.txt: OK
+session-dir.txt: OK
+source.tar.gz: OK
+tcp-red.log: OK
+tcp-red.status: OK
+remote_sha256check_rc=0

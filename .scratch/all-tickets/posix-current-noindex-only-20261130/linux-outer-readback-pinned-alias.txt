@@ -1,0 +1,2 @@
+linux_owned_session_absent=yes
+ssh_rc=0

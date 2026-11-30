@@ -2,8 +2,7 @@
 
 ## Decision and next action — 2026-11-30
 
-- Continue all tickets: current POSIX X21 metadata/serde+sync same-step,
-  cap and deadline rows accepted; next B/C/F criterion. Windows guest access and macOS F19 remain open.
+- Next: remaining B/C/F criterion. Windows guest access and macOS F19 remain open.
 - Fork `https://github.com/hoppworks/rhai.git` has only remote `main`; verify HEAD before atomic push.
   Use lowercase `hoppworks <daniel@hoppworks.de>`; never write upstream or touch dirty project-main/foreign worktrees.
 - Infrastructure separation at `5b8a8bb74` was checked; Agent Skills `d602442` and its own uncommitted retirement were read, remote unchanged; contributor entry is Cargo, hosted Actions unobserved.
@@ -41,7 +40,8 @@
   `darwin-current-sys-net-20261130/`. Dedicated measurements remain separate.
 - Current Darwin/Linux `no_index+sync+metadata` accepts three REDs and
   110/0/0 versus 108/0/0 suites; `unchecked` accepts five REDs and 159/0/2
-  versus 166/0/3. Two `posix-current-*-20261130/` proofs bind lock and review.
+  versus 166/0/3. `no_index` alone adds three REDs/host and 106/0/0 versus
+  104/0/0 suites after custody BLOCK and focused PASS; three `posix-current-*-20261130/` proofs bind scope/review.
 - Current numeric integration at `5fbc738f1` accepts four REDs per host:
   `f32_float` Darwin 166/0/2, Linux 173/0/3; `only_i32,no_float` Darwin
   142/0/2, Linux 141/0/2; `posix-current-numeric-20261130/` binds review.
