@@ -4,14 +4,17 @@
 
 - Continue the authorized all-tickets implementation. The Linux live fd-0
   custody gap is now closed for four named LLLM/Rust 1.77.2 `spawn` profiles
-  by an assertion RED, final GREENs and combined review. Next compare the
-  still-open Ticket 03/feature rows in `docs/sys-package-plan.md` with current
-  source and proofs, then take the first runnable distinct public-Engine
-  behavior on an available machine; preserve accepted evidence and avoid
-  rerunning unchanged rows merely for a new session.
+  by an assertion RED, final GREENs and combined review. The current-source
+  Linux default `sys`/`net` integration suite also passed 171/0/3 at the new
+  optional lock after a combined host-file RED and independent review. Next
+  extend the existing native Darwin X21 controlled same-step precedence
+  selectors to integer timeout under `no_float`, where the fractional-only
+  helper is currently cfg-excluded; pair with public cap/timeout companions
+  in one private scope. Reuse unchanged proof and do not repeat it for a new
+  session.
 - The fork `https://github.com/hoppworks/rhai.git` has only remote `main`.
-  Its latest readback was `111d51545b6442fd9491ffc5c2b8632ca57d4ed2`
-  before the current evidence-only change. Commit and push atomically to that
+  Its source HEAD before the current evidence-only change was `84c1c8511`.
+  Verify remote HEAD before each atomic commit/push to that
   fork only, with author/committer exactly lowercase `hoppworks
   <daniel@hoppworks.de>`; never write to the public original or touch the dirty
   project-main checkout and foreign worktrees.
@@ -45,6 +48,12 @@
   `linux-stdin-live-fd0-20261130/` records the original assertion RED, final
   atomic release handshake, four GREENs and exact cleanup. Historical
   behavioral proofs retain their original narrower source bindings.
+- The current-source LLLM Linux/Rust 1.77.2 `testing-environ,sys,net`
+  ten-target suite accepts a deliberate combined host-file RED101 and
+  restored 171/0/3 GREEN with public Engine, file/peer/child readbacks,
+  optional lock, scoped cleanup and combined review. See
+  `linux-current-sys-net-20261130/proof.md`. The two dedicated measurement
+  cases remain outside this suite; its X30 isolated case ran in a child.
 - Native Darwin 1.77.2 pending-stdin BrokenPipe accepts base, `sync`,
   `unchecked` and `sync,unchecked` named rows with real live fd-0 readback, typed error,
   bounded cleanup and combined review; see `darwin-stdin-unchecked-20261130/`
@@ -71,9 +80,9 @@
   The separate CWD candidate is in foreign work; the earlier RhaiTest login
   had an expired-password gate. User directed independent tickets while the
   native guest is unavailable. Do not touch a shared VM or foreign session.
-- Workhorse is currently running a foreign Tauron `cargo mutants` build. The
-  pending Linux `sync,unchecked` process row must wait for a free heavy-build
-  slot; work on independent criteria without competing for that machine.
+- The Linux `sync,unchecked` process row and four live fd-0 rows are accepted
+  on LLLM. The prior Workhorse Tauron build observation is historical;
+  inspect current capacity before any new heavy run on either machine.
 - Prior consumed attempts, root causes, accepted evidence and human limits
   remain in `.scratch/all-tickets/`, `docs/sys-package-plan.md`, and the
   historical state at commit `ebff5c3` (`git show

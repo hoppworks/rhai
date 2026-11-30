@@ -2013,6 +2013,21 @@ See `.scratch/all-tickets/release-matrix-20261028/posix-combined-default-proof.m
 This closes only these two executed default-profile slices. Windows broad
 combined suites, other profiles and full release acceptance remain open.
 
+At fork-main `84c1c8511a774ee1fbc1ca563e8dd994f3bdae62`, native LLLM
+Linux x86_64/Rust-Cargo 1.77.2 now also accepts the current optional-lock
+`testing-environ,sys,net` ten-target integration slice. A deliberate wrong
+host-file expectation failed at the exact combined public-Engine assertion
+(Cargo 101); the restored suite passed 171/0/3 ignored. Real host-file,
+TCP-peer, typed-error and child readbacks are in the named tests. The nested
+`FAILED` text in the GREEN log belongs to intentional shared-child panic
+controllers, not the top-level suite. The source archive, exact optional
+lock, toolchain, 17 original export hashes, private-build cleanup and
+independent Standards/Spec PASS are in
+`.scratch/all-tickets/linux-current-sys-net-20261130/proof.md`. Two ignored
+measurement targets still need their dedicated drivers; the isolated X30
+case ran and passed in a child. This current-source Linux slice does not
+close other feature profiles, native platforms, Ticket 03, A–F or release.
+
 Native Windows 11 `10.0.26300.0` now also accepts the current-source
 Rust/Cargo 1.77.2 default `testing-environ,sys,net` combined package slice.
 All 448 source files and the exact lock matched fork-main `ea56b03f9`; ten
