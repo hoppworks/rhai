@@ -383,7 +383,11 @@ fn test_configured_root_symlink_then_parent_uses_os_resolution() {
     assert_eq!(e.eval::<String>(r#"read_file("marker.txt")"#).unwrap(), "OS-selected root");
     e.run(r#"write_file("created.txt", "script data")"#).unwrap();
     assert_eq!(std::fs::read(t.path().join("real/allowed/created.txt")).unwrap(), b"script data");
-    assert!(!t.exists("lexical/allowed/created.txt"));
+    assert_eq!(std::fs::read(t.path().join("lexical/allowed/marker.txt")).unwrap(), b"lexical sentinel");
+    let lexical_created = t.exists("lexical/allowed/created.txt");
+    eprintln!("p14_root_selection real_payload=script data lexical_marker=lexical sentinel lexical_created={lexical_created}");
+    let expected_lexical_created = std::env::var_os("RHAI_P14_WRONG_LEXICAL_EXPECTATION").is_some();
+    assert_eq!(lexical_created, expected_lexical_created, "configured root must not write into the lexical substitute");
 }
 
 // Absolute paths containing `..`: allowed while they stay lexically inside the root.

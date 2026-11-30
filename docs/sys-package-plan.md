@@ -2458,6 +2458,19 @@ are recorded in [the X13 proof](../.scratch/all-tickets/posix-x13-four-mib-20261
 The combined independent review passed. This closes no Windows, other
 process behavior, unrun profile or full Ticket 03/release criterion.
 
+### Native POSIX P14 configured-root resolution (2026-11-30)
+
+The P14 test now independently checks that `lexical/link/../allowed` selects
+the OS-resolved `real/allowed` root, writes only there, and preserves the
+lexical substitute's original marker. A test-only wrong expectation after
+the real file readbacks returned the intended RED 101 on Darwin and LLLM
+Linux, both Rust/Cargo 1.77.2. Restored complete `sys_policy` targets passed
+27/0/0 and 25/0/0 respectively under `testing-environ,sys`, and 29/0/0 and
+27/0/0 under `testing-environ,sys,net,no_index,sync,metadata,unchecked`.
+Source/lock, exact commands and cleanup are in [the P14 proof](../.scratch/all-tickets/posix-p14-root-20261130/proof.md).
+The combined review passed. This is the P14 POSIX root-selection slice;
+Windows, other F23 spellings and full Ticket 02/release remain open.
+
 ## Appendix A: precedents, condensed
 
 What each reference contributed to sections 3 and 4. Nothing was copied; each row was
