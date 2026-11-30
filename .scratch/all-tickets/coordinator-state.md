@@ -8,7 +8,7 @@
   Use lowercase `hoppworks <daniel@hoppworks.de>`; never write upstream or touch dirty project-main/foreign worktrees.
 - Infrastructure separation at `5b8a8bb74` was checked; Agent Skills `d602442` and its own uncommitted retirement were read, remote unchanged; contributor entry is Cargo, hosted Actions unobserved.
   `Cargo.msrv.lock` serves core1.66, `Cargo.sys-msrv.lock` optional1.77.2.
-  Current Darwin+Workhorse Linux core check/lib/Engine PASS: `core-msrv-*-20261130/`.
+  Current POSIX Core1.66 check/lib/Engine and default 379/0/1 suite PASS: `core-msrv-*-20261130/`, `core-msrv-full-suite-20261130/`.
 
 ## Accepted named evidence and remaining scope
 

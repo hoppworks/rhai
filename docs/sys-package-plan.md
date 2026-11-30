@@ -2764,8 +2764,25 @@ The independently reviewed original logs, source/lock/host/toolchain,
 status and cleanup records are bound at
 `../.scratch/all-tickets/core-msrv-linux-current-20261130/proof.md`.
 
-Other core tests and Windows, optional-package MSRV, other release feature
-rows, Ticket 03 and full release remain open.
+The later current default Core suite proof covers the remaining standard
+Core test command on these two native hosts. Windows, other Core feature
+combinations, optional-package MSRV, other release feature rows, Ticket 03
+and full release remain open.
+
+### Current native POSIX default Core Rust 1.66 suite (2026-11-30)
+
+The current fork source passed `cargo +1.66.0 test --locked --
+--test-threads=1` with the separate Core lock on native Darwin arm64 and
+Workhorse Linux x86_64. Each run returned Cargo 0 with 77 top-level result
+groups totaling 379 passed, zero failed and one explicitly ignored
+context-dependent documentation example. The unchanged prior public
+Engine wrong-expectation control remains applicable to its original
+behavior; the new suites were independently run at the current revision.
+Both private runtimes were retired after verified evidence export. One
+combined independent Standards/Spec review passed both host cells; see
+[`core-msrv-full-suite-20261130/proof.md`](../.scratch/all-tickets/core-msrv-full-suite-20261130/proof.md).
+This is default Core compatibility, not optional-package or complete
+release acceptance; Windows and other feature combinations remain open.
 
 ### Current native POSIX X36 setup-failure profiles (2026-11-30)
 
