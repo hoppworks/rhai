@@ -7,13 +7,13 @@
   by an assertion RED, final GREENs and combined review. The current-source
   Linux default `sys`/`net` integration suite also passed 171/0/3 at the new
   optional lock after a combined host-file RED and independent review. Next
-  extend X21's controlled same-step precedence to the still-unproven
-  `sync,unchecked,no_float` interaction with the existing public cap/timeout
-  companions, first checking exact source/profile applicability. The new
-  `no_float` and `sync,no_float` Darwin/Linux rows are accepted below. Reuse
-  unchanged proof and do not repeat it for a new session.
+  address native Darwin X30's still-open repeated-public-run descriptor
+  stability criterion. First inspect the existing Linux isolated census and
+  identify a Darwin-owned FD readback without changing its accepted Linux
+  path. The X21 `no_float`/`unchecked` interactions below are accepted;
+  reuse unchanged proof rather than rerunning for a new session.
 - The fork `https://github.com/hoppworks/rhai.git` has only remote `main`.
-  Its source HEAD before the current X21 test-only change was `a6d986d72`.
+  Its source HEAD before this evidence-only addition was `2154a57bb`.
   Verify remote HEAD before each atomic commit/push to that
   fork only, with author/committer exactly lowercase `hoppworks
   <daniel@hoppworks.de>`; never write to the public original or touch the dirty
@@ -34,12 +34,12 @@
   `darwin-x21-overlap-sync-unchecked-20261130/`, and
   `darwin-x21-sync-unchecked-20261129/` and
   `darwin-sync-process-pair-20261130/`.
-- Native Darwin and LLLM Linux/Rust 1.77.2 X21 now also accept controlled
-  same-step precedence plus public cap/deadline companions under `no_float`
-  and `sync,no_float`; `posix-x21-nofloat-overlap-20261130/proof.md` records
-  RED/GREEN, source/lock, one combined review and exact cleanup. Darwin's
-  outer launcher lost the direct runner return code after all Cargo results;
-  no clean launcher exit is claimed. Other X21 profiles remain open.
+- Native Darwin and LLLM Linux/Rust 1.77.2 X21 accept controlled same-step
+  precedence plus public cap/deadline companions under `no_float`, `sync,no_float`,
+  `unchecked,no_float` and `sync,unchecked,no_float`. The two `posix-x21-*-overlap-20261130/`
+  proofs bind RED/GREEN, source/lock, combined reviews and cleanup. The first
+  Darwin outer launcher lost its direct runner return code after all Cargo
+  results; no clean exit is claimed for that run. Other X21 profiles remain open.
 - Linux 1.77.2 pending-stdin BrokenPipe `unchecked` accepts the named public
   process row by reused assertion RED, GREEN and combined review. Historical
   Cargo-home isolation and live fd-0 absence are unproven; see

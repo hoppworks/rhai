@@ -1625,6 +1625,20 @@ See `.scratch/all-tickets/posix-x21-nofloat-overlap-20261130/proof.md` for
 source/lock/host bindings and original exports. This closes only these
 named OS/profile behaviors, not all X21, Ticket 03 or release.
 
+The same clean fork-main source `2154a57bb` also passed the controlled X21
+overlap and public cap/active-deadline companions on native Darwin and LLLM
+Linux under `testing-environ,sys,unchecked,no_float` and
+`testing-environ,sys,sync,unchecked,no_float`. For each OS/profile, three
+private wrong-assertion controls returned the intended Cargo 101 after real
+child observations, and restored library/cap/deadline selectors passed
+2/2, 1/1 and 1/1 with Cargo and scoped-runner exit 0. The same current
+optional lock and restored source hashes were checked on both machines;
+54 Darwin and 55 Linux original export files passed hash verification, and
+both exact owned sessions were removed. One combined independent Standards/
+Spec review passed for the named rows. See
+`.scratch/all-tickets/posix-x21-unchecked-nofloat-overlap-20261130/proof.md`.
+Other profiles, native Windows, whole X21/Ticket 03 and release stay open.
+
 The crosswalk above preserves rather than reduces the original contracts. It is
 an applicability map, not new execution evidence. Package B remains open, and
 all partial/open rows still require their listed real observations at an
