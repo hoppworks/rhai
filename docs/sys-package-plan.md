@@ -2892,6 +2892,20 @@ source/lock binding, reviews and cleanup. The timeout failure branch was not
 exercised. Native Windows, other feature rows, full R5/Ticket 06 and release
 remain open.
 
+### Native POSIX R5/P11 feature expansion (2026-11-30)
+
+Three unchanged public Engine tests—R5 `type_of(Child)`, P11 absolute
+outside-root `run` and P11 absolute/parent-escape `spawn`—now pass on native
+Darwin and Workhorse Linux/Rust 1.77.2 under each of `f32_float`,
+`metadata,serde` and `sync,unchecked`. All 18 exact selector/host/profile
+commands returned Cargo 0 with independent child PID/reaping or denial and
+sentinel readbacks. Earlier host-specific assertion REDs calibrate the same
+unchanged test functions and product paths; no new RED run is claimed for
+the added profiles. [The bound matrix proof](../.scratch/all-tickets/posix-r5-p11-feature-expansion-20261130/proof.md)
+records original logs, optional-lock and source hashes, exact cleanup and
+combined Standards/Spec PASS. Other profiles, native Windows, whole R5/P11,
+Tickets 03/06 and release remain open.
+
 ## Appendix A: precedents, condensed
 
 What each reference contributed to sections 3 and 4. Nothing was copied; each row was

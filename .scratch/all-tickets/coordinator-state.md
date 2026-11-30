@@ -2,7 +2,7 @@
 
 ## Decision and next action — 2026-11-30
 
-- Continue all tickets: six each POSIX P11 `run`/`spawn` cwd and R5 rows, X22–X31, 16 X27/X34/X37/X38, 14 more X34, eight X35 and 16 X36 rows accepted;
+- Continue all tickets: 12 each POSIX P11 `run`/`spawn` cwd and R5 rows, X22–X31, 16 X27/X34/X37/X38, 14 more X34, eight X35 and 16 X36 rows accepted;
   next B/C/F criterion; Windows login and macOS F19 remain open.
 - Fork `https://github.com/hoppworks/rhai.git` has only remote `main`; verify HEAD before atomic push.
   Use lowercase `hoppworks <daniel@hoppworks.de>`; never write upstream or touch dirty project-main/foreign worktrees.
@@ -52,7 +52,7 @@
   passes 105/103 with four REDs and review; see `posix-current-sync-unchecked-20261130/`.
 - POSIX E4 raw OS bytes and `env_var`/`env_vars` omission pass Darwin/Linux
   base+three profiles with RED101/review/cleanup; see `posix-e4-raw-env-20261130/proof.md`.
-- POSIX P11/X7 cwd base/sync+unchecked PASS (`posix-p11-x7-cwd-20261130/`; first BLOCK retained); absolute `run` and absolute/parent-escape `spawn` cwd add six native 1.77.2 rows each (`posix-p11-absolute-cwd-20261130/`, `posix-p11-spawn-cwd-20261130/`; BLOCK/compile history retained);
+- POSIX P11/X7 cwd base/sync+unchecked PASS (`posix-p11-x7-cwd-20261130/`; first BLOCK retained); absolute `run` and absolute/parent-escape `spawn` cwd add 12 native 1.77.2 rows each after shared profile expansion (`posix-p11-absolute-cwd-20261130/`, `posix-p11-spawn-cwd-20261130/`, `posix-r5-p11-feature-expansion-20261130/`; BLOCK/compile history retained);
   P14/F23 current f32+metadata/serde add eight RED/GREEN rows (`posix-p14-f23-current-20261130/`).
 - POSIX X1/X3/X12/X15 capture and X14/X16/X17 I/O accept Darwin/Linux1.77.2 base/sync+unchecked
   with RED/GREEN/readback/review; see `posix-process-capture-20261130/`, `posix-process-io-20261130/`.
@@ -79,7 +79,7 @@
 - Darwin1.77.2 pending-stdin BrokenPipe accepts base/`sync`/`unchecked`/`sync,unchecked`
   with live fd-0, typed error, cleanup and review; see `darwin-stdin-unchecked-20261130/`,
   `darwin-stdin-sync-unchecked-20261130/`, `darwin-sync-process-pair-20261130/`.
-- Package A/E and six Unix R5 rows (`posix-r5-child-type-20261130/`) are accepted; B/C/D/F, whole X21/Ticket 03/A–F/release, Windows and feature/MSRV matrix remain open; production approval is separate.
+- Package A/E and 12 Unix R5 rows (`posix-r5-child-type-20261130/`, `posix-r5-p11-feature-expansion-20261130/`) are accepted; B/C/D/F, whole X21/Ticket 03/A–F/release, Windows and feature/MSRV matrix remain open; production approval is separate.
 
 ## Custody, causes and boundaries
 
