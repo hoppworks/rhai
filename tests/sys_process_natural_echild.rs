@@ -18,7 +18,31 @@ const ROLE: &str = "RHAI_NATURAL_ECHILD_ROLE";
 const ROOT: &str = "RHAI_NATURAL_ECHILD_ROOT";
 const SCOPE: &str = "RHAI_NATURAL_ECHILD_SCOPE";
 const API: &str = "RHAI_NATURAL_ECHILD_API";
+const MODE: &str = "RHAI_NATURAL_ECHILD_MODE";
 const FIXTURE: &str = "natural_echild_fixture";
+const OUTPUT_CHILD: &str = r#"#!/bin/sh
+set -eu
+root=$RHAI_NATURAL_ECHILD_ROOT
+printf 'pid=%s\n' "$$" > "$root/child-ready.tmp"
+/bin/mv "$root/child-ready.tmp" "$root/child-ready"
+i=0
+while [ ! -f "$root/release" ]; do
+  i=$((i + 1))
+  [ "$i" -lt 200 ] || exit 98
+  /bin/sleep 0.05
+done
+printf 'pid=%s output=1\n' "$$" > "$root/child-output.tmp"
+/bin/mv "$root/child-output.tmp" "$root/child-output"
+printf x
+i=0
+while [ ! -f "$root/exit-release" ]; do
+  i=$((i + 1))
+  [ "$i" -lt 200 ] || exit 99
+  /bin/sleep 0.05
+done
+printf 'pid=%s exit=0\n' "$$" > "$root/child-exit.tmp"
+/bin/mv "$root/child-exit.tmp" "$root/child-exit"
+"#;
 
 fn record(root: &Path, name: &str, value: &str) {
     let target = root.join(name);
@@ -74,13 +98,21 @@ fn natural_echild_fixture() {
             assert_ne!(previous, libc::SIG_ERR, "ignore child exits in isolated Engine host");
             let scope = std::env::var(SCOPE).expect("selected process scope");
             let api = std::env::var(API).expect("selected public process API");
+            let output_first = std::env::var(MODE).as_deref() == Ok("output");
             let scope_value = match scope.as_str() {
                 "direct" => ProcessScope::DirectChild,
                 "managed" => ProcessScope::Managed,
                 other => panic!("unknown process scope {other}"),
             };
             let executable = std::env::current_exe().unwrap().to_string_lossy().to_string();
-            let program = if cfg!(feature = "no_index") {
+            let program = if output_first {
+                let script = root.join("natural-echild-output");
+                fs::write(&script, OUTPUT_CHILD).unwrap();
+                let mut permissions = fs::metadata(&script).unwrap().permissions();
+                permissions.set_mode(0o700);
+                fs::set_permissions(&script, permissions).unwrap();
+                script.to_string_lossy().to_string()
+            } else if cfg!(feature = "no_index") {
                 let wrapper = root.join("natural-echild-child");
                 fs::write(&wrapper, format!("#!/bin/sh\nexec {} --exact {FIXTURE} --nocapture --quiet\n", quote_shell(&executable))).unwrap();
                 let mut permissions = fs::metadata(&wrapper).unwrap().permissions();
@@ -94,15 +126,16 @@ fn natural_echild_fixture() {
                 SysConfig::default()
                     .programs(ProgramPolicy::AllowList(vec![program.clone()]))
                     .process_scope(scope_value)
-                    .max_output(4096),
+                    .max_output(if output_first { 0 } else { 4096 }),
             );
             let timeout = if cfg!(feature = "no_float") { "5" } else { "5.0" };
             let program = quote_rhai(&program);
-            let args = if cfg!(feature = "no_index") { String::new() } else { format!("[\"--exact\", \"{FIXTURE}\", \"--nocapture\", \"--quiet\"], ") };
+            let args = if output_first || cfg!(feature = "no_index") { String::new() } else { format!("[\"--exact\", \"{FIXTURE}\", \"--nocapture\", \"--quiet\"], ") };
             let root_literal = quote_rhai(root.to_str().unwrap());
-            let options = format!("#{{ env_clear: true, env: #{{ \"{ROLE}\": \"child\", \"{ROOT}\": {root_literal} }}, max_output: 4096 }}");
+            let limit = if output_first { 0 } else { 4096 };
+            let options = format!("#{{ env_clear: true, env: #{{ \"{ROLE}\": \"child\", \"{ROOT}\": {root_literal} }}, max_output: {limit} }}");
             let script = match api.as_str() {
-                "run" => format!("run({program}, {args}#{{ env_clear: true, env: #{{ \"{ROLE}\": \"child\", \"{ROOT}\": {root_literal} }}, timeout: {timeout}, max_output: 4096 }})"),
+                "run" => format!("run({program}, {args}#{{ env_clear: true, env: #{{ \"{ROLE}\": \"child\", \"{ROOT}\": {root_literal} }}, timeout: {timeout}, max_output: {limit} }})"),
                 "spawn_wait" => format!("let child = spawn({program}, {args}{options}); child.wait()"),
                 other => panic!("unknown public process API {other}"),
             };
@@ -117,11 +150,17 @@ fn natural_echild_fixture() {
             };
             let echild = io::Error::from_raw_os_error(libc::ECHILD);
             let wait_operation = if api == "run" { "wait for process" } else { "wait for child" };
-            assert!(
-                matches!(cause, ProcessCause::Io { op, kind, message, .. }
-                    if *op == wait_operation && *kind == echild.kind() && message == &echild.to_string()),
-                "natural ECHILD must retain the OS wait error: {cause:?}"
-            );
+            if output_first {
+                let expected_limit_message = if api == "run" { "exceeded 0 output bytes" } else { "exceeded max_output of 0 bytes" };
+                assert!(matches!(cause, ProcessCause::OutputLimit(message) if message.contains(expected_limit_message)), "first OutputLimit must survive natural ECHILD: {cause:?}");
+                assert!(report.stdout_bytes().is_empty(), "zero cap captured stdout bytes: {report:?}");
+            } else {
+                assert!(
+                    matches!(cause, ProcessCause::Io { op, kind, message, .. }
+                        if *op == wait_operation && *kind == echild.kind() && message == &echild.to_string()),
+                    "natural ECHILD must retain the OS wait error: {cause:?}"
+                );
+            }
             assert!(report.exit_code().is_none(), "auto-reaped child has no observed exit status: {report:?}");
             assert!(report.exit_signal().is_none(), "auto-reaped child has no observed exit signal: {report:?}");
             assert!(!report.timed_out(), "lost custody is not a completed timeout: {report:?}");
@@ -129,7 +168,11 @@ fn natural_echild_fixture() {
                 report.cleanup_diagnostics().iter().any(|d| d.operation() == "reap child" && d.message().contains("custody was lost")),
                 "lost child custody needs an honest diagnostic: {report:?}"
             );
-            record(&root, "api-result", &format!("api={api} scope={scope} cause=Io errno=ECHILD wait_op={} exit=None timed_out=false custody_lost=true\n", wait_operation.replace(' ', "_")));
+            if output_first {
+                record(&root, "api-result", &format!("api={api} scope={scope} cause=OutputLimit custody=ECHILD exit=None timed_out=false custody_lost=true stdout_len=0\n"));
+            } else {
+                record(&root, "api-result", &format!("api={api} scope={scope} cause=Io errno=ECHILD wait_op={} exit=None timed_out=false custody_lost=true\n", wait_operation.replace(' ', "_")));
+            }
         }
         other => panic!("unknown fixture role {other}"),
     }
@@ -143,6 +186,7 @@ struct OwnedHost {
 impl Drop for OwnedHost {
     fn drop(&mut self) {
         let _ = fs::write(self.root.join("release"), b"release fixture child\n");
+        let _ = fs::write(self.root.join("exit-release"), b"retire any surviving fixture child\n");
         // Let the exact recorded child take its own bounded exit before retiring
         // the host and fixture root, including after a failed outer assertion.
         let child_pid = fs::read_to_string(self.root.join("child-ready"))
@@ -163,7 +207,16 @@ impl Drop for OwnedHost {
     }
 }
 
-fn check_natural_echild(api: &str, scope: &str) {
+fn ps_field(pid: i32, name: &str) -> String {
+    let output = Command::new("/bin/ps")
+        .args(["-o", &format!("{name}="), "-p", &pid.to_string()])
+        .output()
+        .expect("read exact fixture process from the OS");
+    assert!(output.status.success(), "ps {name} failed for {pid}: {output:?}");
+    String::from_utf8(output.stdout).expect("OS process field is UTF-8").trim().to_string()
+}
+
+fn check_natural_echild(api: &str, scope: &str, output_first: bool) {
     let fixture = TempDir::new();
     let root = fixture.path();
     let host = Command::new(std::env::current_exe().expect("test executable"))
@@ -173,6 +226,7 @@ fn check_natural_echild(api: &str, scope: &str) {
         .env(ROOT, root)
         .env(SCOPE, scope)
         .env(API, api)
+        .env(MODE, if output_first { "output" } else { "no-primary" })
         .stdin(Stdio::null())
         .stdout(Stdio::inherit())
         .stderr(Stdio::inherit())
@@ -183,9 +237,13 @@ fn check_natural_echild(api: &str, scope: &str) {
     wait_for(&root.join("child-ready"), Duration::from_secs(4));
     let ready = fs::read_to_string(root.join("child-ready")).unwrap();
     let child_pid: i32 = field(&ready, "pid").parse().unwrap();
-    let parent: i32 = field(&ready, "parent").parse().unwrap();
-    let group: i32 = field(&ready, "group").parse().unwrap();
-    if cfg!(feature = "no_index") {
+    let parent: i32 = if output_first { ps_field(child_pid, "ppid").parse().unwrap() } else { field(&ready, "parent").parse().unwrap() };
+    let group: i32 = if output_first { ps_field(child_pid, "pgid").parse().unwrap() } else { field(&ready, "group").parse().unwrap() };
+    if output_first {
+        let script = root.join("natural-echild-output");
+        assert_eq!(fs::read_to_string(&script).unwrap(), OUTPUT_CHILD, "output child script changed");
+        assert_eq!(fs::metadata(&script).unwrap().permissions().mode() & 0o777, 0o700);
+    } else if cfg!(feature = "no_index") {
         let wrapper = root.join("natural-echild-child");
         let executable = std::env::current_exe().unwrap().to_string_lossy().to_string();
         let expected = format!("#!/bin/sh\nexec {} --exact {FIXTURE} --nocapture --quiet\n", quote_shell(&executable));
@@ -198,7 +256,12 @@ fn check_natural_echild(api: &str, scope: &str) {
     if scope == "managed" {
         assert_eq!(group, child_pid, "Managed child needs its own process group");
     }
-    fs::write(root.join("release"), b"observed live child; exit now\n").unwrap();
+    fs::write(root.join("release"), b"observed live child; continue fixture\n").unwrap();
+    if output_first {
+        wait_for(&root.join("child-output"), Duration::from_secs(5));
+        assert_eq!(fs::read_to_string(root.join("child-output")).unwrap(), format!("pid={child_pid} output=1\n"));
+        eprintln!("natural_echild_output_started api={api} scope={scope} host={host_pid} child={child_pid}");
+    }
     let deadline = Instant::now() + Duration::from_secs(9);
     let status = loop {
         match owned.host.as_mut().unwrap().try_wait() {
@@ -208,39 +271,78 @@ fn check_natural_echild(api: &str, scope: &str) {
         }
     };
     owned.host = None;
-    let exited = fs::read_to_string(root.join("child-exit")).expect("child exit record");
-    assert_eq!(exited, format!("pid={child_pid} exit=0\n"));
+    if output_first {
+        assert!(!root.join("child-exit").exists(), "output child exited on its own before Engine cancellation");
+    } else {
+        let exited = fs::read_to_string(root.join("child-exit")).expect("child exit record");
+        assert_eq!(exited, format!("pid={child_pid} exit=0\n"));
+    }
     assert_eq!(unsafe { libc::kill(child_pid, 0) }, -1, "auto-reaped child still exists");
     assert_eq!(io::Error::last_os_error().raw_os_error(), Some(libc::ESRCH));
+    if output_first && scope == "managed" {
+        assert_eq!(unsafe { libc::kill(-group, 0) }, -1, "managed output child group remains present");
+        assert_eq!(io::Error::last_os_error().raw_os_error(), Some(libc::ESRCH));
+    }
     eprintln!("natural_echild_cleanup api={api} scope={scope} host={host_pid} child={child_pid} group={group} child=ESRCH");
     assert!(status.success(), "isolated Engine host failed after exact child cleanup: {status}");
     let api_record = fs::read_to_string(root.join("api-result")).expect("public Engine result");
     let wait_operation = if api == "run" { "wait for process" } else { "wait for child" };
-    assert!(
-        api_record.contains(&format!("api={api} scope={scope} cause=Io errno=ECHILD wait_op={} exit=None timed_out=false custody_lost=true", wait_operation.replace(' ', "_"))),
-        "unexpected Engine result: {api_record}"
+    let actual = if output_first {
+        format!("api={api} scope={scope} cause=OutputLimit custody=ECHILD exit=None timed_out=false custody_lost=true stdout_len=0")
+    } else {
+        format!("api={api} scope={scope} cause=Io errno=ECHILD wait_op={} exit=None timed_out=false custody_lost=true", wait_operation.replace(' ', "_"))
+    };
+    assert!(api_record.contains(&actual), "unexpected Engine result: {api_record}");
+    eprintln!(
+        "natural_echild api={api} scope={scope} host={host_pid} child={child_pid} group={group} cause={} custody_lost=true child=ESRCH",
+        if output_first { "OutputLimit" } else { "Io" }
     );
-    eprintln!("natural_echild api={api} scope={scope} host={host_pid} child={child_pid} group={group} cause=Io errno=ECHILD custody_lost=true child=ESRCH");
-    let expected = if std::env::var_os("RHAI_NATURAL_ECHILD_WRONG_EXPECTATION").is_some() { "cause=Timeout" } else { "cause=Io" };
+    let expected = if std::env::var_os("RHAI_NATURAL_ECHILD_WRONG_EXPECTATION").is_some() {
+        "cause=Timeout"
+    } else if output_first {
+        "cause=OutputLimit"
+    } else {
+        "cause=Io"
+    };
     assert!(api_record.contains(expected), "deliberately wrong cause expectation after exact cleanup: expected {expected}, observed {api_record}");
 }
 
 #[test]
 fn direct_run_reports_natural_echild_without_success() {
-    check_natural_echild("run", "direct");
+    check_natural_echild("run", "direct", false);
 }
 
 #[test]
 fn managed_run_reports_natural_echild_without_success() {
-    check_natural_echild("run", "managed");
+    check_natural_echild("run", "managed", false);
 }
 
 #[test]
 fn direct_spawn_wait_reports_natural_echild_without_success() {
-    check_natural_echild("spawn_wait", "direct");
+    check_natural_echild("spawn_wait", "direct", false);
 }
 
 #[test]
 fn managed_spawn_wait_reports_natural_echild_without_success() {
-    check_natural_echild("spawn_wait", "managed");
+    check_natural_echild("spawn_wait", "managed", false);
+}
+
+#[test]
+fn direct_run_keeps_output_limit_before_natural_echild() {
+    check_natural_echild("run", "direct", true);
+}
+
+#[test]
+fn managed_run_keeps_output_limit_before_natural_echild() {
+    check_natural_echild("run", "managed", true);
+}
+
+#[test]
+fn direct_spawn_wait_keeps_output_limit_before_natural_echild() {
+    check_natural_echild("spawn_wait", "direct", true);
+}
+
+#[test]
+fn managed_spawn_wait_keeps_output_limit_before_natural_echild() {
+    check_natural_echild("spawn_wait", "managed", true);
 }

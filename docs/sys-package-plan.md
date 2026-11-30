@@ -3217,8 +3217,32 @@ Timeout variant passed again in both profiles. The
 records original commands and scoped cleanup. The initial combined review
 BLOCKed an unsupported exit-status claim; two new assertions and a full
 affected-case rerun resolved it. Focused Standards/Spec recheck **PASS**.
-This fault is injected, so natural ECHILD with a prior cause, the separate
-`spawn` pump, Managed scope, Windows and whole B/Ticket 03 remain open.
+That injected proof alone did not establish natural ECHILD with a prior cause,
+the separate `spawn` pump or Managed scope; the native test below covers the
+named cases. Other faults, Windows and whole B/Ticket 03 remain open.
+
+### Native POSIX OutputLimit before natural ECHILD (2026-11-30)
+
+A separate public-Engine test now makes stdout `OutputLimit` occur before
+natural OS `ECHILD`: an allowed child script emits one byte above a zero-byte
+cap and remains alive until the Engine cancels it, while only its isolated
+Engine host ignores `SIGCHLD`. Both `run` and `spawn`/`Child.wait` retain the
+first cause and report lost custody under DirectChild and Managed on native
+Darwin and Workhorse Linux/Rust 1.77.2. The report has zero captured stdout,
+no observed exit status and no completed timeout. The observer checked the
+child's parent/group before release, its output marker, no voluntary-exit
+marker, and exact child/group absence afterward. Each host has four intended
+post-cleanup wrong-cause RED 101 controls, a ten-test base GREEN 0 and a
+ten-test combined GREEN 0 under
+`testing-environ,sys,net,no_index,sync,metadata,unchecked,no_float`. The
+changed fixture's four no-primary routes also passed in both profiles. Fresh
+readback found 40 host/child PIDs and ten Managed groups `ESRCH` per host.
+The [source-bound proof](../.scratch/all-tickets/posix-natural-echild-output-overlap-20261130/proof.md)
+retains the two earlier fixture mistakes and the base-run checker-count error
+without counting them as product failures or intentional RED. Valid base logs
+were rechecked offline; only the missing combined profile was rebuilt. The
+single independent combined Standards/Spec review **passed** without findings.
+Other faults, Windows, B/C, Ticket 03 and release acceptance remain open.
 
 ### Current native POSIX core Rust 1.66 gates (2026-11-30)
 
