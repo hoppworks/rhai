@@ -6,21 +6,20 @@
 - Fork `https://github.com/hoppworks/rhai.git` has only remote `main`; verify HEAD before atomic push.
   Use lowercase `hoppworks <daniel@hoppworks.de>`; never write upstream or touch dirty project-main/foreign worktrees.
 - Infrastructure separation at `5b8a8bb74` was checked; Agent Skills `d602442` and its own uncommitted retirement were read, remote unchanged; contributor entry is Cargo, hosted Actions unobserved.
+  Workhorse runner: `/var/home/workhorse/projects/agent-skills/`; same revision/hash; foreign scratch untouched.
   `Cargo.msrv.lock` serves core1.66, `Cargo.sys-msrv.lock` optional1.77.2.
   Current POSIX Core1.66 check/lib/Engine and default 379/0/1 suite PASS; optional1.77.2 sys+net check PASS: `core-msrv-*-20261130/`, `core-msrv-full-suite-20261130/`, `sysnet-msrv-current-20261130/`.
 
 ## Accepted named evidence and remaining scope
 
-- Native Darwin1.77.2 X21 accepts cap+1 `unchecked`, overlap/deadline and
-  zero-cap across base/sync/sync+unchecked, with RED/GREEN, child readback,
-  cleanup and reviews. See `darwin-x21-*-20261130/`,
-  `darwin-x21-sync-unchecked-20261129/`, `darwin-sync-process-pair-20261130/`.
+- Darwin1.77.2 X21 cap+1, overlap/deadline and zero-cap base/sync/sync+unchecked accepted; see `darwin-x21-*-20261130/`, `darwin-x21-sync-unchecked-20261129/`, `darwin-sync-process-pair-20261130/`.
 - Native Darwin/LLLM1.77.2 X21 accepts same-step plus cap/deadline companions
   under four no_float profiles, net+f32_float and net+only_i32/no_float;
   `posix-x21-*-overlap-20261130/` binds RED/GREEN/review/cleanup. The first
   Darwin launcher lost its runner code; no clean exit is claimed for it.
 - Current Darwin/LLLM1.77.2 X21 metadata/serde+sync accepts four same-step/cap and four reused deadline rows:
   16 RED101/GREEN0 Cargo results, child/owner readbacks and follow-up PASS after fixture-transfer BLOCK; see `posix-x21-metadata-sync-reuse-20261130/`.
+- Current Darwin/Workhorse1.77.2 `no_index` scalar zero cap adds 12 RED101 and six 7/0/0 process-target GREENs across three profiles, with PID/ESRCH, cleanup and combined PASS; see `posix-x21-noindex-zero-cap-20261130/`. Managed remains open.
 - Linux 1.77.2 pending-stdin BrokenPipe `unchecked` accepts the named public
   process row by reused assertion RED, GREEN and combined review. Historical
   Cargo-home isolation and live fd-0 absence are unproven; see
@@ -94,7 +93,7 @@
 - Own Workhorse VM `rhai-codex-20261130-7fdd1744` runs with disk/NVRAM at
   `/var/lib/libvirt/images/rhai-codex-20261130-7fdd1744/`; owner scope is
   `/root/.local/share/agent-builds/rhai/rhai-windows-fresh-20261130-7fdd1744/`.
-  Retire by 2026-12-01T12:00+01. Latest read-only screen black, guest ports closed;
+  Retire by 2026-12-01T12:00+01. Latest 17:33 read-only screen black, guest ports closed;
   no console input. Earlier login needed password change; originals off, CWD candidate foreign.
 - Current Linux F19 (7) and POSIX F22 (36) rows PASS by saved suites and review (`posix-f19-f22-current-reuse-20261130/`); macOS F19 remains APFS `EILSEQ`/HFS+ `%FF`, own probe retired.
-- Prior attempts/causes/proofs/limits: `.scratch/all-tickets/`, `docs/sys-package-plan.md`, `git show ebff5c3:.scratch/all-tickets/coordinator-state.md`; no budget/approval reset. P11 `spawn`: five Darwin/three Workhorse scopes, two pre-assertion compile stops, two Standards BLOCKs, final focused PASS; two fresh advisory launches failed before analysis (403).
+- Prior causes, budgets, approvals and proofs remain in `.scratch/all-tickets/`, `docs/sys-package-plan.md`, and `git show ebff5c3:.scratch/all-tickets/coordinator-state.md`; no reset.

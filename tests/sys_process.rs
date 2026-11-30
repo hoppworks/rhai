@@ -7454,6 +7454,62 @@ fn run_without_arguments_works_and_array_overloads_are_absent() {
     eprintln!("no-index array-taking run overload absent=true");
 }
 
+/// A scalar process call retains zero output bytes and reaps the real child.
+#[cfg(feature = "no_index")]
+#[test]
+fn scalar_zero_output_cap_reports_limit_and_reaps() {
+    let engine = engine(SysConfig::permissive().programs(ProgramPolicy::Any));
+    for stream in ["none", "stdout", "stderr"] {
+        let records = TempDir::new();
+        let record_path = records.path().join(format!("scalar-zero-cap-{stream}.txt"));
+        let record_literal = record_path.to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
+        let output = match stream {
+            "none" => "",
+            "stdout" => "; printf x",
+            "stderr" => "; printf x >&2",
+            _ => unreachable!(),
+        };
+        let script = format!(r#"run("/bin/sh", #{{ env_clear: true, env: #{{ RECORD: "{record_literal}" }}, stdin: "printf 'child-pid=%s\\n' \"$$\" > \"$RECORD\"{output}", max_output: 0, timeout: 5 }})"#);
+        let outcome = engine.eval::<Map>(&script);
+
+        // The record and OS probe precede the deliberately wrong prefix controls.
+        let record = std::fs::read_to_string(&record_path).expect("scalar child PID record");
+        let pid: libc::pid_t = record.trim().strip_prefix("child-pid=").unwrap().parse().unwrap();
+        assert_eq!(unsafe { libc::kill(pid, 0) }, -1, "scalar zero-cap {stream} child {pid} is still present");
+        assert_eq!(std::io::Error::last_os_error().raw_os_error(), Some(libc::ESRCH));
+        eprintln!("x21_no_index_zero_cap stream={stream} child_pid={pid} child_absent=true");
+
+        if stream == "none" {
+            let result = outcome.expect("silent scalar child must succeed under a zero cap");
+            assert!(result["success"].as_bool().unwrap());
+            assert_eq!(result["code"].as_int().unwrap(), 0);
+            assert!(result["stdout_complete"].as_bool().unwrap());
+            assert!(result["stderr_complete"].as_bool().unwrap());
+            assert!(result["stdout"].as_immutable_string_ref().unwrap().is_empty());
+            assert!(result["stderr"].as_immutable_string_ref().unwrap().is_empty());
+            continue;
+        }
+
+        let error = outcome.expect_err("scalar child output must exceed the zero cap");
+        let sys_error = match error.as_ref() {
+            EvalAltResult::ErrorRuntime(value, _) => value.clone().try_cast::<SysError>().expect("typed SysError"),
+            other => panic!("unexpected scalar output-limit error: {other:?}"),
+        };
+        let SysError::Process { cause: ProcessCause::OutputLimit(_), report } = sys_error else {
+            panic!("expected scalar OutputLimit process report, got {sys_error:?}");
+        };
+        let wrong_stream = std::env::var("RHAI_NO_INDEX_ZERO_CAP_WRONG_STREAM").ok();
+        let expected_prefix: &[u8] = if wrong_stream.as_deref() == Some(stream) { b"x" } else { b"" };
+        if stream == "stdout" {
+            assert_eq!(report.stdout_bytes(), expected_prefix, "no-index scalar stdout prefix");
+            assert!(!report.stdout_complete());
+        } else {
+            assert_eq!(report.stderr_bytes(), expected_prefix, "no-index scalar stderr prefix");
+            assert!(!report.stderr_complete());
+        }
+    }
+}
+
 /// The public Child type name is stable even when array indexing is disabled.
 #[test]
 fn spawned_child_has_public_type_name_and_is_reaped() {

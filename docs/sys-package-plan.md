@@ -3036,6 +3036,24 @@ initial BLOCK plus focused PASS review are bound in
 Only this profile and its selected assertions are accepted. Native Windows,
 other feature rows, all of Ticket 03 and release closure remain open.
 
+### Native POSIX X21 scalar zero cap under `no_index` (2026-11-30)
+
+The new public-Engine regression exercises `run(program, options)` without
+array arguments, using a real `/bin/sh` child that writes its PID. At cap
+zero, silence succeeds with complete empty streams; one-byte stdout and
+stderr independently produce typed `OutputLimit`, an empty retained prefix
+and incomplete affected stream. The test observes each PID reaped before
+its prefix assertion. Native Darwin and Workhorse Linux/Rust 1.77.2 passed
+two deliberate post-readback assertion REDs and the full seven-test
+`sys_process` target GREEN under each of `no_index`,
+`no_index,sync,metadata` and `no_index,sync,metadata,unchecked` with
+`testing-environ,sys,net`: **12 RED101, six GREEN0** across both hosts.
+The source archive, optional lock, 39 original files per host, remote
+checksum/cleanup receipt and combined Standards/Spec PASS are in
+[`posix-x21-noindex-zero-cap-20261130/proof.md`](../.scratch/all-tickets/posix-x21-noindex-zero-cap-20261130/proof.md).
+This closes those named default-DirectChild X21 rows only; Managed,
+Windows, other paths and full Ticket 03/release remain open.
+
 ## Appendix A: precedents, condensed
 
 What each reference contributed to sections 3 and 4. Nothing was copied; each row was
