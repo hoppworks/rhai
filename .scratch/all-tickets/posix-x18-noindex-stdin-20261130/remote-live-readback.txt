@@ -1,0 +1,9 @@
+c384c0beb3a15a61fad6db4b0a3dc7f71a956709af99b7075ece55cda9903444  /root/projects/rhai-dev-infra/verification-20261130-x18-noindex-stdin/workhorse/SHA256SUMS
+90cc4392afbbff3fff1bb7c3a4ba1f0941d6ec343630af668155eecc0a167b6c  /root/projects/rhai-dev-infra/verification-20261130-x18-noindex-stdin/workhorse-followup/SHA256SUMS
+both_scopes_absent=true
+101
+0
+1
+0
+0
+0

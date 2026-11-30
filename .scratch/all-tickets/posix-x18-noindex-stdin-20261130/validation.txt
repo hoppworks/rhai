@@ -1,0 +1,10 @@
+darwin: RED101 intended assertion after child EOF and ESRCH; first outer1 stale checker
+darwin: combined GREEN0 child EOF and ESRCH
+darwin: base GREEN0 child EOF and ESRCH
+darwin: integer GREEN0 child EOF and ESRCH
+darwin: identical source/build input hashes across attempts; followup runner0 and scope absent
+workhorse: RED101 intended assertion after child EOF and ESRCH; first outer1 stale checker
+workhorse: combined GREEN0 child EOF and ESRCH
+workhorse: base GREEN0 child EOF and ESRCH
+workhorse: integer GREEN0 child EOF and ESRCH
+workhorse: identical source/build input hashes across attempts; followup runner0 and scope absent

@@ -7486,6 +7486,45 @@ fn scalar_run_with_cwd_works_without_collections() {
     assert!(matches!(missing_raw_api.as_ref(), rhai::EvalAltResult::ErrorFunctionNotFound(name, _) if name.starts_with("run_raw")), "run_raw remains registered: {missing_raw_api:?}");
 }
 
+/// Unit stdin closes the pipe promptly through the scalar process API.
+#[cfg(feature = "no_index")]
+#[test]
+fn scalar_unit_stdin_reaches_child_eof_without_collections() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let temp = TempDir::new();
+    let script_path = temp.path().join("stdin-eof-child.sh");
+    let record_path = temp.path().join("stdin-eof-record.txt");
+    std::fs::write(&script_path, b"#!/bin/sh\nif IFS= read -r line; then\n  printf 'child-pid=%s stdin-eof=0\\n' \"$$\" > \"$RECORD\"\n  printf 'unexpected-input'\nelse\n  printf 'child-pid=%s stdin-eof=1\\n' \"$$\" > \"$RECORD\"\n  printf 'stdin-eof'\nfi\n").unwrap();
+    std::fs::set_permissions(&script_path, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let quote = |text: &str| text.replace('\\', "\\\\").replace('"', "\\\"");
+    let program = script_path.to_string_lossy().to_string();
+    let record = record_path.to_string_lossy();
+    let engine = engine(SysConfig::default().programs(ProgramPolicy::AllowList(vec![program.clone()])));
+    let script = format!(
+        r#"run("{}", #{{ stdin: (), timeout: 5, env_clear: true, env: #{{ RECORD: "{}" }} }})"#,
+        quote(&program), quote(&record)
+    );
+    let result = engine.eval::<Map>(&script).expect("public scalar run with unit stdin");
+    assert!(result["success"].as_bool().unwrap());
+    assert_eq!(result["code"].as_int().unwrap(), 0);
+    assert!(result["stdout_complete"].as_bool().unwrap());
+    assert!(result["stderr_complete"].as_bool().unwrap());
+    assert_eq!(result["stderr"].as_immutable_string_ref().unwrap().as_str(), "");
+
+    let child_record = std::fs::read_to_string(&record_path).expect("child-written stdin observation");
+    let mut fields = child_record.split_whitespace();
+    let pid: libc::pid_t = fields.next().unwrap().strip_prefix("child-pid=").unwrap().parse().unwrap();
+    assert_eq!(fields.next(), Some("stdin-eof=1"), "child did not observe EOF: {child_record:?}");
+    assert_eq!(fields.next(), None, "unexpected child record fields: {child_record:?}");
+    assert_eq!(unsafe { libc::kill(pid, 0) }, -1, "Child {pid} remains after public run");
+    assert_eq!(std::io::Error::last_os_error().raw_os_error(), Some(libc::ESRCH));
+    eprintln!("x18_no_index child_pid={pid} child_stdin_eof=true reap=ESRCH");
+
+    let expected = if std::env::var_os("RHAI_X18_NOINDEX_WRONG_EXPECTATION").is_some() { "stdin-not-eof" } else { "stdin-eof" };
+    assert_eq!(result["stdout"].as_immutable_string_ref().unwrap().as_str(), expected, "X18 scalar stdin EOF output");
+}
+
 /// The scalar no-argument process API works while array-taking overloads stay absent.
 #[cfg(feature = "no_index")]
 #[test]

@@ -56,7 +56,7 @@
   with RED/GREEN/readback/review; see `posix-process-capture-20261130/`, `posix-process-io-20261130/`.
 - Current Darwin/Workhorse f32+metadata/serde full process targets accept 48 named rows after focused controls;
   first review 36 PASS/12 BLOCK, then all PASS; see `posix-current-process-delta-20261130/`.
-- POSIX X18 accepts 14 recorded-source 1.77.2 Darwin/Linux rows by old RED plus native GREEN/reaping reuse; see `posix-x18-reuse-20261130/`.
+- POSIX X18: 14 recorded-source Darwin/Linux rows reused; six native `no_index` scalar EOF rows RED/GREEN/reap PASS (`posix-x18-reuse-20261130/`, `posix-x18-noindex-stdin-20261130/`; first outer checker failures retained).
 - POSIX X19/X20 accepts Darwin/Linux1.77.2 base/sync+unchecked with RED/GREEN,
   child ESRCH and bounded X19 watchdog; see `posix-process-deadline-20261130/` (first review BLOCK retained).
 - POSIX X22–X24 accepts six Darwin/Linux1.77.2 base/sync+unchecked/i32+no_float
