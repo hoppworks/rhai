@@ -138,7 +138,36 @@ A later live Workhorse original-manifest and scope readback has SHA-256
 The [combined ECHILD review](echild-independent-review.md) returned Standards
 PASS and Spec PASS for the four narrow rows.
 
-All 22 accepted rows use injected fault seams with real public Rhai `run`
+## Numeric profile expansion
+
+Darwin and Workhorse Linux each add the post-spawn pipe-setup selector under
+`testing-environ,sys,net,only_i32,no_float`, and all three initial fault
+selectors under `testing-environ,sys,net,f32_float,metadata,serde`: eight
+host/profile/selector rows. The frozen-snapshot and kill-refusal selectors
+are cfg-excluded under `no_float`, so they are not claimed there. Both hosts
+used Rust/Cargo 1.77.2, the same immutable source archive, selected source
+hashes and optional lock. The existing three assertion-only controls ran in
+disposable source. Each of the eight REDs returned Cargo 101 with its
+deliberate post-cleanup assertion, final `0 passed / 1 failed`, a child
+marker and exact-PID `reap=ESRCH`; byte-exact restoration gave eight Cargo 0
+GREENs, final `1 passed / 0 failed` and the same readbacks. Both outer
+runners exited 0, pre/post inputs match, and the exact own scopes were
+removed after export.
+
+Original records are under
+`/Users/hoppworks/projects/rhai-dev-infra/verification-20261130-posix-fault-numeric-darwin/`
+and `/root/projects/rhai-dev-infra/verification-20261130-posix-fault-numeric-workhorse/`;
+the Linux mirror is
+`/Users/hoppworks/projects/rhai-dev-infra/verification-20261130-posix-fault-numeric-linux-mirror/`.
+The Darwin and Linux manifest hashes are
+`6856acc7f1940084fd955aa129f0f28dd960c4b50941bdd9b3b23772d6647a3b`
+and `9e1b1c606ed9c53a9484e7b53e9a89d976295c67704c9b0811cc6547e8dcab31`.
+A later live Workhorse original-manifest/scope readback has SHA-256
+`def746cb900616a721db7930a3910270d3f4a5a89bd75dee3cf8b5958e6e7c1d`.
+The [combined numeric review](numeric-independent-review.md) returned
+Standards PASS and Spec PASS, zero findings, for these eight rows.
+
+All 30 accepted rows use injected fault seams with real public Rhai `run`
 calls and child processes. The ECHILD operation-count assertion covers an
 observed post-quarantine worker traversal, not unlimited future time. The
 `ESRCH` readback establishes PID absence at that point, not which actor

@@ -952,8 +952,13 @@ Its scalar public `run` reaches a real child, reports lost custody, retains
 the owner and records no further numeric child operations through an observed
 later worker traversal. Four deliberate RED101s and restored GREEN0s include
 PID `ESRCH` readback, exact scoped cleanup and combined Standards/Spec PASS;
-the same proof records the bounded inference. Other cleanup faults, feature
-profiles, Windows and whole Package B remain open.
+the same proof records the bounded inference. The numeric expansion adds the
+pipe-setup selector in `only_i32,no_float` and all three initial selectors in
+`f32_float,metadata,serde` on each native host: eight intended RED101s,
+eight restored GREEN0s, child/ESRCH readback, exact cleanup and combined
+Standards/Spec PASS. The two other selectors are cfg-excluded under
+`no_float`. Other cleanup faults, feature profiles, Windows and whole Package
+B remain open.
 
 The native Darwin arm64/macOS 27.2.1, Rust/Cargo 1.77.2
 `testing-environ,sys,unchecked` pending-stdin BrokenPipe selector now has a
