@@ -1532,7 +1532,7 @@ row is closed by a source test alone or by an unreviewed/provisional result.
 |---|---|---|
 | P2 | `tests/sys_process.rs::default_and_nonmatching_process_policies_deny_public_run_without_starting_child`; Linux proof in `.scratch/all-tickets/process-policy-proof/attempt-02/proof.md` | Partial: Workhorse Linux x86_64/Rust 1.96.0 proves public Engine denial under default policy and no child marker. Strict native OS/MSRV and feature-matrix rows remain open. The reviewed Linux package-minimum addendum `.scratch/rhai-wayfinder-replan-20261008/results/linux-process-minimum-20261008T201200Z-6e2ba1d7/proof.md` additionally accepts this exact public-Engine assertion at Rust/Cargo1.77.2, `testing-environ,sys`, with unchanged oracles, reused original RED controls and fresh native GREEN/readback/reap. Other uncovered native/feature rows remain open. |
 | P10 | Same public Engine test and proof; exact allow-list success control | Partial: Workhorse Linux x86_64/Rust 1.96.0 proves a nonmatching allow-list returns `Denied`, leaves its child marker absent, and has an exact-match success control. Strict native OS/MSRV and feature-matrix rows remain open. The reviewed Linux package-minimum addendum `.scratch/rhai-wayfinder-replan-20261008/results/linux-process-minimum-20261008T201200Z-6e2ba1d7/proof.md` additionally accepts this exact public-Engine assertion at Rust/Cargo1.77.2, `testing-environ,sys`, with unchanged oracles, reused original RED controls and fresh native GREEN/readback/reap. Other uncovered native/feature rows remain open. |
-| P11 | `process_cwd_uses_the_opened_filesystem_capability_after_root_replacement`; `linux-process-options-proof.md` | Partial: Linux capability-held cwd and denied symlink escape are accepted in named rows; escape denial proves no fixture record, not absence of every transient process, and does not cover every outside-root cwd form. |
+| P11 | `process_cwd_uses_the_opened_filesystem_capability_after_root_replacement`; `scalar_run_denies_absolute_cwd_outside_root_before_child_start`; `linux-process-options-proof.md`; the named POSIX P11/X7 and absolute-cwd proofs below | Partial: the named native POSIX rows cover opened-root replacement, denied symlink escape and denied absolute sibling cwd with unchanged sentinel, absent fixture record, valid-child control and reaping. Marker absence is not a census of every transient process. Other cwd forms, Windows and feature rows remain open. |
 | P13 | `tests/sys_process_windows.rs`; `.scratch/all-tickets/windows-rhai-native-20261028/attempt49/proof.md`; `attempt50/proof.md`; `attempt51/proof.md`; `attempt53/proof.md` | Partial: native Windows Rust/Cargo 1.93.0 with `testing-environ,sys,metadata` proves default `.bat`/`.cmd` denial with no child record and explicit no-argument opt-in. Attempt50's public script argument created an extra file; attempt51's unchanged assertion passed after the narrow encoding fix and rejected an inverted expectation. Attempt53 reran the named cases on the final normal-path candidate. Other metacharacters, batch argument reconstruction, `spawn`, feature/MSRV rows and general security acceptance remain open. |
 | X1 | `scalar_run_with_cwd_works_without_collections`; `linux-scalar-process-proof.md` | Accepted for named Linux feature rows: public Engine success, exit 0 and independent child record; no wider matrix follows. |
 | X2 | tests/sys_process.rs::missing_program_and_cwd_report_not_found_without_starting_child; .scratch/all-tickets/process-not-found-proof/proof.md | Partial: Workhorse Linux x86_64/Rust 1.93.0 proves public Engine run returns Io/NotFound for a missing program and the fixture record stays absent, with a valid-child control and independent reaping readback. Other OS, MSRV and feature rows remain open. The reviewed Linux package-minimum addendum `.scratch/rhai-wayfinder-replan-20261008/results/linux-process-minimum-20261008T201200Z-6e2ba1d7/proof.md` additionally accepts this exact public-Engine assertion at Rust/Cargo1.77.2, `testing-environ,sys`, with unchanged oracles, reused original RED controls and fresh native GREEN/readback/reap. Other uncovered native/feature rows remain open. |
@@ -2525,6 +2525,20 @@ the focused corrected review passed after both native cases were repeated.
 [The P11/X7 proof](../.scratch/all-tickets/posix-p11-x7-cwd-20261130/proof.md)
 preserves both attempts. This closes only the named root-replacement and
 symlink-escape path; other cwd forms, Windows, Ticket 03 and release remain open.
+
+### Native POSIX P11 absolute outside-root cwd (2026-11-30)
+
+The public Engine rejects an absolute `cwd` in a sibling directory as typed
+`Denied` before the fixture child writes any record, while its outside
+sentinel remains unchanged. An allowed in-root absolute cwd starts a real
+child, returns success and exact stdout, writes its PID and is independently
+observed reaped. Native Darwin and Workhorse Linux/Rust 1.77.2 each have one
+intended assertion RED 101 and three restored GREENs under the combined
+`net,no_index,sync,metadata`, base, and `only_i32,no_float` profiles.
+[The source-bound proof](../.scratch/all-tickets/posix-p11-absolute-cwd-20261130/proof.md)
+records exact source/optional lock, original logs, checksum validation,
+owned-scope cleanup and combined Standards/Spec PASS. This accepts six
+named P11 rows, not full P11, Windows, Ticket 03 or release.
 
 ### Native POSIX X1/X3/X12/X15 capture and result data (2026-11-30)
 
