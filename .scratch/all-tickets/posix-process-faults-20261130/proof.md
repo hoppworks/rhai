@@ -1,0 +1,76 @@
+# POSIX process fault-path controls — 2026-11-30
+
+## Accepted scope
+
+Three existing injected fault-path selectors pass on native Darwin arm64
+(kernel 27.2.0) and Workhorse Linux x86_64 (kernel 7.3.5), each under
+Rust/Cargo 1.77.2 and `testing-environ,sys,net`. This is six host/selector
+rows, not acceptance of every process fault, Package B, Windows, or release.
+The selected current `src/packages/sys/process/unix.rs` SHA-256 is
+`d821d9543f919622eedd33a388f7fb5486afeca43852d3c1b35a7596ffec0f71`;
+the optional `Cargo.sys-msrv.lock` SHA-256 is
+`0b18f344792b1ee3fb22de5da918c4bec0b911c3d6a5f12800879d1848adceff`.
+The immutable source archive SHA-256 is
+`b11578d96392377d367ba4016ab916ade1f612be2922b84a91890d204d9e46b5`.
+The original and restored input records match the relevant current checkout
+files. The source archive was extracted into an owned, disposable runtime;
+`Cargo.sys-msrv.lock` was copied to `Cargo.lock` there.
+
+| Selector suffix | Public behavior and independent observation |
+| --- | --- |
+| `non_consuming_cleanup_wait_failure_publishes_frozen_snapshot` | An injected non-consuming cleanup wait failure after timeout returns within two seconds. Its published timeout cause, unavailable exit and incomplete report remain frozen after the retained owner retires and the child PID reaches `ESRCH`. |
+| `post_spawn_pipe_setup_failure_preserves_cause_and_reaps_child` | A real child signals readiness before an injected pipe-configuration failure. The public error preserves the typed configuration cause and incomplete report; the owner retires and that child PID reaches `ESRCH`. |
+| `kill_refusal_returns_boundedly_and_retains_real_child_after_package_drop` | An injected one-shot termination refusal returns a bounded timeout error and incomplete report. The real child and owner remain present after package drop; after release, the owner retires and the PID reaches `ESRCH`. |
+
+Each selector used the canonical command below from the extracted source root,
+with an explicit working directory, private `CARGO_HOME` and `CARGO_TARGET_DIR`
+under `AGENT_RUNTIME_DIR`, and `TMPDIR` set to its unique owned scope for
+`tools/run_scoped.py --timeout 1800`:
+
+```sh
+cargo +1.77.2 test --locked --features testing-environ,sys,net --lib \
+  "packages::sys::process::unix::tests::<selector>" \
+  -- --exact --nocapture --test-threads=1
+```
+
+The first runs had six valid Cargo 0 GREENs, but both outer runners exited 1
+because their checker incorrectly required zero filtered tests. The saved-result
+replay corrected that classification without rerunning Cargo; it did not turn
+the original runner exits into zero. Those original logs and replay are under
+`/Users/hoppworks/projects/rhai-dev-infra/verification-20261130-posix-process-faults-darwin/`
+and `/Users/hoppworks/projects/rhai-dev-infra/verification-20261130-posix-process-faults-linux-mirror/`. Their manifest
+hashes are `4dce7ac7679451e794fd9c6d7ff0231c3461fb08d7829e67b4cd7be6e70502c5`
+and `b76ceb76057181e98d124907d8dd711e41c0fdf612dff17d2ccadc9b7ac2025f`.
+
+The focused follow-up made three assertion-only changes in a *private test
+copy*: wrong frozen cause, wrong configure-pipe cause, and wrong post-reap
+owner-retirement expectation. The mutant source SHA-256 was
+`eaf974d88185129fed9f6a663421949a6c8c01b1523c0c6222b95acd916971aa`.
+On each host all three REDs returned Cargo 101 with the respective deliberate
+assertion, final libtest `0 passed / 1 failed`, child marker and exact-PID
+`reap=ESRCH`. The original source was restored byte-for-byte before all three
+GREENs per host; each returned Cargo 0, final `1 passed / 0 failed`, and the
+same child/reap readback. Darwin reported 28 other tests filtered per selector;
+Linux reported 30. Both new outer runners exited 0. The pre/post input hash
+records match, source manifest checks passed, and the unique empty own session
+scopes were removed. No repository product code or tests changed.
+
+Original follow-up files are under
+`/Users/hoppworks/projects/rhai-dev-infra/verification-20261130-posix-process-faults-followup-darwin/`
+and `/root/projects/rhai-dev-infra/verification-20261130-posix-process-faults-followup-workhorse/`;
+the latter is mirrored locally at
+`/Users/hoppworks/projects/rhai-dev-infra/verification-20261130-posix-process-faults-followup-linux-mirror/`.
+The 33-entry follow-up manifest hashes are
+`f05b6b5e0c65c58452c7d3e9452ff585df7c17c43a309912f4d381c31849d323`
+and `be81045b08fe4deb63ec59be92ae20e172cb142bb49cbc4b3995ad630fe873c7`.
+A later live Workhorse readback verified its original manifest and absence of
+its exact session scope; the saved readback SHA-256 is
+`5f730b0225c5a2ffc6ed1cca830609808a4f00d7575985ee467198b4c71cfdb1`.
+The [combined independent review](independent-review.md) returned Standards
+PASS and Spec PASS for these six narrow rows, while retaining the original
+checker failure and source/environment limitations.
+
+These tests inject the faults through existing seams while exercising real
+public Rhai `run` calls and child processes. They do not show a kernel
+independently produced those failures. Other feature profiles, Windows,
+remaining Package B semantics, full Ticket 03 and release remain open.

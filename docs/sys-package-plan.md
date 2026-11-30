@@ -927,7 +927,20 @@ accepted assertion-control source; the historical RED calibrates only its
 normal-exit assertion. Saved complete targets supply both real-child GREEN
 branches and exact reaping; the combined applicability review passed without
 another build. See the [Unix wait proof](../.scratch/rhai-wayfinder-replan-20261008/results/unix-wait-20261008T131127Z-3fcea4ec/proof.md).
-Secondary cleanup faults, unchecked, Windows and whole Package B remain open.
+Three injected POSIX process fault paths now have assertion-sensitive
+RED101/GREEN0 pairs on current-source native Darwin and Workhorse Linux,
+Rust/Cargo 1.77.2, `testing-environ,sys,net`: non-consuming cleanup wait
+failure, post-spawn pipe setup failure, and one-shot kill refusal after
+package drop. Each public Rhai `run` case checks bounded return, its typed
+cause/report and real-child custody/reaping with exact-PID `ESRCH` readback.
+The first six GREENs remain valid despite an outer checker failure on filtered
+test counts; a saved-result replay classified them. A follow-up used three
+wrong post-cleanup assertions in private extracted test source, restored the
+original source, and passed both outer runners. The [fault-path proof](../.scratch/all-tickets/posix-process-faults-20261130/proof.md)
+and combined Standards/Spec PASS bind the six narrow host/selector rows.
+The faults are injected, not observed as independently occurring kernel
+failures. Other cleanup faults, `unchecked`, Windows and whole Package B remain
+open.
 
 The native Darwin arm64/macOS 27.2.1, Rust/Cargo 1.77.2
 `testing-environ,sys,unchecked` pending-stdin BrokenPipe selector now has a
