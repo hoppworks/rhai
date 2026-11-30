@@ -1607,6 +1607,24 @@ assertion. All three restored GREEN commands passed under the tracked optional
 MSRV lock, and the independent combined review passed. This closes only the
 named feature/platform behavior row; X21, Ticket 03 and release stay open.
 
+Native Darwin arm64 and LLLM Linux x86_64/Rust-Cargo 1.77.2 now also accept
+the controlled X21 same-step overflow/deadline precedence under
+`testing-environ,sys,no_float` and `testing-environ,sys,sync,no_float`.
+The existing Unix test module selects an integer one-second script timeout
+for `no_float`; the Linux-only child start-ticks parser is now compiled for
+that profile. Each host/profile has wrong-cause DirectChild/Managed REDs
+after real child/reaping observations, plus public cap and active-stream
+deadline companion REDs, followed by restored 2/2, 1/1 and 1/1 GREENs.
+The combined independent Standards/Spec review passed after two proof
+wording corrections. Linux attempt 01's library compile failure is excluded
+as a RED; attempt 02 passed and cleaned its exact scope. The Darwin outer
+launcher lost the direct scoped-runner exit code on a zsh reserved-variable
+assignment after the twelve Cargo statuses and terminal marker were saved;
+the private runtime and owned outer session were independently cleaned.
+See `.scratch/all-tickets/posix-x21-nofloat-overlap-20261130/proof.md` for
+source/lock/host bindings and original exports. This closes only these
+named OS/profile behaviors, not all X21, Ticket 03 or release.
+
 The crosswalk above preserves rather than reduces the original contracts. It is
 an applicability map, not new execution evidence. Package B remains open, and
 all partial/open rows still require their listed real observations at an

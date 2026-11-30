@@ -4533,7 +4533,7 @@ mod tests {
             .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
     }
 
-    #[cfg(all(target_os = "linux", not(feature = "no_float")))]
+    #[cfg(target_os = "linux")]
     fn record_field_ticks(path: &Path, field: &str) -> io::Result<u64> {
         let record = fs::read_to_string(path)?;
         let prefix = format!("{field}=");
@@ -4759,7 +4759,7 @@ mod tests {
         drop(package);
     }
 
-    #[cfg(all(any(target_os = "linux", target_os = "macos"), not(feature = "no_float")))]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     fn readable_output_overflow_wins_when_run_deadline_expires_in_same_step(
         name: &str,
         scope: crate::packages::sys::ProcessScope,
@@ -4789,8 +4789,9 @@ mod tests {
             "/bin/mv \"$tmp\" \"$RHAI_TEST_OVERLAP_READY\"; ",
             "exec /bin/sleep 30",
         );
+        let timeout_literal = if cfg!(feature = "no_float") { "1" } else { "0.1" };
         let script = format!(
-            "run(\"/bin/sh\", [\"-c\", {}], #{{ timeout: 0.1, max_output: 1, env: #{{ \"RHAI_TEST_CHILD_MODE\": \"overlap\", \"RHAI_TEST_OVERLAP_READY\": {} }} }})",
+            "run(\"/bin/sh\", [\"-c\", {}], #{{ timeout: {timeout_literal}, max_output: 1, env: #{{ \"RHAI_TEST_CHILD_MODE\": \"overlap\", \"RHAI_TEST_OVERLAP_READY\": {} }} }})",
             quote_rhai(child_script),
             quote_rhai(readiness.to_str().unwrap()),
         );
@@ -4880,7 +4881,7 @@ mod tests {
         drop(package);
     }
 
-    #[cfg(all(any(target_os = "linux", target_os = "macos"), not(feature = "no_float")))]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     #[test]
     fn readable_output_overflow_wins_when_deadline_expires_direct_child() {
         readable_output_overflow_wins_when_run_deadline_expires_in_same_step(
@@ -4889,7 +4890,7 @@ mod tests {
         );
     }
 
-    #[cfg(all(any(target_os = "linux", target_os = "macos"), not(feature = "no_float")))]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     #[test]
     fn readable_output_overflow_wins_when_deadline_expires_managed() {
         readable_output_overflow_wins_when_run_deadline_expires_in_same_step(
