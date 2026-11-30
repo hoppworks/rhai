@@ -2,9 +2,10 @@
 
 ## Update — 2026-11-30
 
-- Native Darwin 1.77.2 X21: cap+1 `unchecked` and same-step overflow/deadline
-  DirectChild/Managed accepted with bound RED/GREEN and combined reviews.
-  Proofs: `darwin-x21-cap1-unchecked-20261130/` and `darwin-x21-overlap-20261130/`.
+- Native Darwin 1.77.2 X21: cap+1 `unchecked` and same-step
+  overflow/deadline DirectChild/Managed in base and `sync` accepted with
+  RED/GREEN and combined reviews. Proofs: `darwin-x21-cap1-unchecked-20261130/`,
+  `darwin-x21-overlap-20261130/`, `darwin-x21-overlap-sync-20261130/`.
 - Linux 1.77.2 `unchecked` pending-stdin BrokenPipe is accepted by reuse and
   combined review. Cache custody and live fd-0 absence remain unproven; see
   `linux-spawn-stdin-unchecked-20261113/proof.md`.
