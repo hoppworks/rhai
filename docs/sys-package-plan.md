@@ -3054,6 +3054,24 @@ checksum/cleanup receipt and combined Standards/Spec PASS are in
 This closes those named default-DirectChild X21 rows only; Managed,
 Windows, other paths and full Ticket 03/release remain open.
 
+### Native POSIX X21 `no_index` Managed zero cap (2026-11-30)
+
+The scalar zero-cap regression now also runs with host-selected
+`ProcessScope::Managed`. The real shell writes PID and PGID; the test checks
+the public call's terminal outcome, exact PID absence, `PGID == PID` and
+process-group absence before its output-prefix assertion. The existing
+DirectChild test runs through the same helper in this current source.
+Across native Darwin and Workhorse Linux/Rust-Cargo 1.77.2 under `no_index`,
+`no_index,sync,metadata` and `no_index,sync,metadata,unchecked`, 24 selected
+wrong-prefix controls failed at their intended post-readback assertion.
+All six full `sys_process` targets then passed **8/0/0**, covering both
+scopes and silent/stdout/stderr branches. The independent combined review
+returned Standards/Spec PASS; the source/lock, 51 originals per host,
+remote checksum, group readbacks and exact scoped cleanup are bound in
+[`posix-x21-noindex-managed-20261130/proof.md`](../.scratch/all-tickets/posix-x21-noindex-managed-20261130/proof.md).
+This closes those named POSIX rows, not Windows, other output-limit paths,
+full X21/Ticket 03 or release.
+
 ## Appendix A: precedents, condensed
 
 What each reference contributed to sections 3 and 4. Nothing was copied; each row was

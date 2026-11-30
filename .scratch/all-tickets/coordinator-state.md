@@ -19,7 +19,7 @@
   Darwin launcher lost its runner code; no clean exit is claimed for it.
 - Current Darwin/LLLM1.77.2 X21 metadata/serde+sync accepts four same-step/cap and four reused deadline rows:
   16 RED101/GREEN0 Cargo results, child/owner readbacks and follow-up PASS after fixture-transfer BLOCK; see `posix-x21-metadata-sync-reuse-20261130/`.
-- Current Darwin/Workhorse1.77.2 `no_index` scalar zero cap adds 12 RED101 and six 7/0/0 process-target GREENs across three profiles, with PID/ESRCH, cleanup and combined PASS; see `posix-x21-noindex-zero-cap-20261130/`. Managed remains open.
+- Current Darwin/Workhorse1.77.2 `no_index` scalar zero cap accepts DirectChild+Managed in three profiles: 24 RED101, six 8/0/0 targets, PID/PGID/ESRCH and combined PASS; see `posix-x21-noindex-*-20261130/`.
 - Linux 1.77.2 pending-stdin BrokenPipe `unchecked` accepts the named public
   process row by reused assertion RED, GREEN and combined review. Historical
   Cargo-home isolation and live fd-0 absence are unproven; see
