@@ -87,10 +87,11 @@
   Export/checksum proof, then exact cleanup; preserve foreign resources.
 - Windows current-lock cross-check passes 11/11 library and 3/3 test profiles
   (`windows-cross-current-20261130/`); native guest behavior remains open.
-- Own Workhorse VM `rhai-codex-20261130-7fdd1744` runs with disk/NVRAM at
-  `/var/lib/libvirt/images/rhai-codex-20261130-7fdd1744/`; owner scope is
-  `/root/.local/share/agent-builds/rhai/rhai-windows-fresh-20261130-7fdd1744/`.
-  Retire by 2026-12-01T12:00+01. Authorized ACPI reboot restored the login screen;
-  RhaiTest requires an expired-password change by the user. No guest test began; foreign VMs untouched.
+- Own Workhorse clone `rhai-codex-20261130-7fdd1744` retired: black
+  screen, ACPI shutdown timed out after 60s; idle clone force-stopped, undefined,
+  disk/NVRAM removed. Fifteen originals hash-verified at
+  `/Users/hoppworks/projects/rhai-dev-infra/verification-20261130-windows-fresh-vm/`;
+  remote owner scope retired; original `rhai-win11-quality` untouched. No guest test;
+  native Windows needs accessible RhaiTest (expired password).
 - F19 Linux seven and F22 POSIX36 reused rows PASS; Darwin F19 five Rock Ridge ISO rows RED/GREEN/review/cleanup PASS (`posix-f19-f22-current-reuse-20261130/`, `darwin-f19-rockridge-20261130/`). Default APFS skips; Windows open.
 - Prior causes, budgets, approvals and proofs remain in `.scratch/all-tickets/`, `docs/sys-package-plan.md`, and `git show ebff5c3:.scratch/all-tickets/coordinator-state.md`; no reset.
