@@ -975,6 +975,23 @@ Standards/Spec PASS. The two other selectors are cfg-excluded under
 `no_float`. Other cleanup faults, feature profiles, Windows and whole Package
 B remain open.
 
+A current-source native Darwin/Workhorse Linux Rust 1.77.2 test now covers a
+primary stdout `OutputLimit` followed by an injected, non-consuming cleanup
+wait failure. Public `run` returns the OutputLimit cause, capped bytes and
+diagnostic without substituting the secondary error. The report remains
+unchanged after the retained owner is released and its child is independently
+reaped. The existing Timeout-primary counterpart was rerun on the changed
+helper. Each host has two post-reaping wrong-cause RED 101 controls in base
+`testing-environ,sys` and four restored GREEN 0 cases across base and
+combined `testing-environ,sys,net,no_index,sync,metadata,unchecked`.
+The [source-bound proof](../.scratch/all-tickets/posix-primary-cleanup-fault-20261130/proof.md)
+retains original logs, statuses, watchdog and scoped cleanup. Its retained
+pre-run scripts and runner hash support the exact command and feature
+reconstruction after an initial provenance BLOCK; focused combined
+Standards/Spec reassessment PASS accepted this narrow injected-fault row
+without another build. This is one injected secondary-failure route, not a claim
+about every cleanup error, whole Package B or release.
+
 The current `no_index` post-spawn pipe-setup fixture uses a private `0700`
 shell script and scalar `run`, avoiding the array literal that previously
 failed during Rhai parsing before child startup. The non-`no_index` call is

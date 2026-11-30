@@ -5292,7 +5292,12 @@ mod tests {
     }
 
     #[cfg(not(feature = "no_float"))]
-    fn run_inner_wait_failure_case() {
+    fn run_inner_wait_failure_case(cause_mode: &str) {
+        let output_first = match cause_mode {
+            "timeout" => false,
+            "output" => true,
+            other => panic!("unknown wait-failure cause mode: {other}"),
+        };
         let record = PathBuf::from(std::env::var_os("RHAI_TEST_OWNER_RECORD").unwrap());
         let returned = PathBuf::from(std::env::var_os("RHAI_TEST_OWNER_RETURNED").unwrap());
         let release = PathBuf::from(std::env::var_os("RHAI_TEST_OWNER_RELEASE").unwrap());
@@ -5306,11 +5311,17 @@ mod tests {
         .unwrap();
         package.register_into_engine(&mut engine);
 
+        let output = if output_first {
+            "i=0; while [ \"$i\" -lt 1025 ]; do printf x; i=$((i + 1)); done; "
+        } else {
+            ""
+        };
         let shell = format!(
-            "tmp=\"$RHAI_TEST_OWNER_RECORD.tmp\"; printf 'child-pid=%s child-ready=1\\n' \"$$\" > \"$tmp\"; mv \"$tmp\" \"$RHAI_TEST_OWNER_RECORD\"; IFS= read -r value < \"$RHAI_TEST_OWNER_RELEASE\""
+            "tmp=\"$RHAI_TEST_OWNER_RECORD.tmp\"; printf 'child-pid=%s child-ready=1\\n' \"$$\" > \"$tmp\"; mv \"$tmp\" \"$RHAI_TEST_OWNER_RECORD\"; {output}IFS= read -r value < \"$RHAI_TEST_OWNER_RELEASE\""
         );
+        let timeout = if output_first { "2.0" } else { "0.1" };
         let script = format!(
-            "run(\"/bin/sh\", #{{ stdin: {}, timeout: 0.1, max_output: 1024, env: #{{ \"RHAI_TEST_OWNER_RECORD\": {}, \"RHAI_TEST_OWNER_RELEASE\": {} }} }})",
+            "run(\"/bin/sh\", #{{ stdin: {}, timeout: {timeout}, max_output: 1024, env: #{{ \"RHAI_TEST_OWNER_RECORD\": {}, \"RHAI_TEST_OWNER_RELEASE\": {} }} }})",
             quote_rhai(&shell),
             quote_rhai(record.to_str().unwrap()),
             quote_rhai(release.to_str().unwrap()),
@@ -5335,14 +5346,18 @@ mod tests {
             );
             thread::sleep(Duration::from_millis(5));
         };
-        let error = result.expect_err("deadline must return an incomplete-cleanup error");
+        let error = result.expect_err("primary cause must return an incomplete-cleanup error");
         let sys_error = match error.as_ref() {
             EvalAltResult::ErrorRuntime(value, _) => value.clone().try_cast::<SysError>().unwrap(),
             other => panic!("expected SysError::Process, got {other:?}"),
         };
         let (cause_snapshot, report_snapshot) = match &sys_error {
             SysError::Process { cause, report } => {
-                assert!(matches!(cause, ProcessCause::Timeout(_)));
+                if output_first {
+                    assert!(matches!(cause, ProcessCause::OutputLimit(_)), "output limit must remain primary after cleanup failure: {cause:?}");
+                } else {
+                    assert!(matches!(cause, ProcessCause::Timeout(_)));
+                }
                 (cause.clone(), report.clone())
             }
             other => panic!("expected timeout process error, got {other:?}"),
@@ -5353,6 +5368,10 @@ mod tests {
         );
         assert!(!report_snapshot.timed_out());
         assert!(!report_snapshot.stdout_complete() && !report_snapshot.stderr_complete());
+        if output_first {
+            assert_eq!(report_snapshot.stdout_bytes(), &[b'x'; 1024], "primary overflow prefix changed during cleanup failure");
+            assert!(report_snapshot.stderr_bytes().is_empty());
+        }
         assert!(report_snapshot
             .cleanup_diagnostics()
             .iter()
@@ -5368,7 +5387,7 @@ mod tests {
         );
 
         println!(
-            "retained-owner-wait child_record={} pid={child_pid}",
+            "retained-owner-wait mode={cause_mode} child_record={} pid={child_pid}",
             record.display()
         );
         assert_pid_alive(child_pid);
@@ -5395,7 +5414,11 @@ mod tests {
             }
             other => panic!("primary error changed after cleanup: {other:?}"),
         }
-        println!("retained-owner-wait child_pid={child_pid} reap=ESRCH");
+        println!("retained-owner-wait mode={cause_mode} child_pid={child_pid} cause={} reap=ESRCH report_frozen=true", sys_error.kind());
+        if std::env::var("RHAI_PRIMARY_CLEANUP_WRONG_EXPECTATION").ok().as_deref() == Some(cause_mode) {
+            let wrong_kind = if output_first { "Timeout" } else { "OutputLimit" };
+            assert_eq!(sys_error.kind(), wrong_kind, "deliberately wrong primary cause after secondary cleanup failure");
+        }
         drop(error);
         drop(sys_error);
         drop(engine);
@@ -5573,13 +5596,11 @@ mod tests {
     }
 
     #[cfg(not(feature = "no_float"))]
-    #[test]
-    fn non_consuming_cleanup_wait_failure_publishes_frozen_snapshot() {
+    fn wait_failure_contract(cause_mode: &str, test_name: &str) {
         const CHILD_ROLE: &str = "RHAI_TEST_OWNER_WAIT_CHILD_ROLE";
-        const TEST_NAME: &str = "packages::sys::process::unix::tests::non_consuming_cleanup_wait_failure_publishes_frozen_snapshot";
 
         if std::env::var_os(CHILD_ROLE).is_some() {
-            run_inner_wait_failure_case();
+            run_inner_wait_failure_case(cause_mode);
             return;
         }
 
@@ -5589,7 +5610,7 @@ mod tests {
         let release = fixture.0.join("release.fifo");
         create_fifo(&release);
         let nested = Command::new(std::env::current_exe().unwrap())
-            .args(["--exact", TEST_NAME, "--nocapture"])
+            .args(["--exact", test_name, "--nocapture"])
             .env(CHILD_ROLE, "inner")
             .env("RHAI_TEST_OWNER_RECORD", &record)
             .env("RHAI_TEST_OWNER_RETURNED", &returned)
@@ -5630,11 +5651,11 @@ mod tests {
         if record.exists() {
             let pid = record_pid(&record).unwrap();
             println!(
-                "retained-owner-wait child_record={} pid={pid}",
+                "retained-owner-wait mode={cause_mode} child_record={} pid={pid}",
                 record.display()
             );
             wait_for_pid_reaped(pid);
-            println!("retained-owner-wait child_pid={pid} reap=ESRCH");
+            println!("retained-owner-wait mode={cause_mode} child_pid={pid} reap=ESRCH");
         }
         assert!(
             !watchdog_released_fixture,
@@ -5643,6 +5664,24 @@ mod tests {
         assert!(
             status.success(),
             "nested incomplete-cleanup contract failed: {status}"
+        );
+    }
+
+    #[cfg(not(feature = "no_float"))]
+    #[test]
+    fn non_consuming_cleanup_wait_failure_publishes_frozen_snapshot() {
+        wait_failure_contract(
+            "timeout",
+            "packages::sys::process::unix::tests::non_consuming_cleanup_wait_failure_publishes_frozen_snapshot",
+        );
+    }
+
+    #[cfg(not(feature = "no_float"))]
+    #[test]
+    fn output_limit_cause_survives_secondary_cleanup_wait_failure() {
+        wait_failure_contract(
+            "output",
+            "packages::sys::process::unix::tests::output_limit_cause_survives_secondary_cleanup_wait_failure",
         );
     }
 

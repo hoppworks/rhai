@@ -1,0 +1,2 @@
+darwin: two intended RED101, four GREEN0, runner0, input hashes and cleanup PASS
+linux: two intended RED101, four GREEN0, runner0, input hashes and cleanup PASS

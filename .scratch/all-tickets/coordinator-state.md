@@ -2,11 +2,11 @@
 
 ## Decision and next action — 2026-11-30
 
-- Next: B/C/F; Windows password pending; macOS F19 open.
+- Next: advance B/C/F; Windows password pending; macOS F19 open.
 - Fork `https://github.com/hoppworks/rhai.git` has only remote `main`; verify HEAD before atomic push.
   Use lowercase `hoppworks <daniel@hoppworks.de>`; never write upstream or touch dirty project-main/foreign worktrees.
 - Infrastructure split `5b8a8bb74` and Agent Skills `d602442`+retirement checked; contributor entry Cargo.
-  Workhorse runner: `/var/home/workhorse/projects/agent-skills/`; same revision/hash.
+  Workhorse runner: `/var/home/workhorse/projects/agent-skills/`; same hash.
   `Cargo.msrv.lock` serves core1.66, `Cargo.sys-msrv.lock` optional1.77.2.
   Current POSIX Core1.66 check/lib/Engine and default 379/0/1 suite PASS; optional1.77.2 sys+net check PASS: `core-msrv-*-20261130/`, `core-msrv-full-suite-20261130/`, `sysnet-msrv-current-20261130/`.
 
@@ -77,7 +77,7 @@
 - Darwin1.77.2 pending-stdin BrokenPipe accepts base/`sync`/`unchecked`/`sync,unchecked`
   with live fd-0, typed error, cleanup and review; see `darwin-stdin-unchecked-20261130/`,
   `darwin-stdin-sync-unchecked-20261130/`, `darwin-sync-process-pair-20261130/`.
-- A first-cause now passes native Linux/Darwin base+combined (`posix-first-cause-20261130/`); E, B Child.wait and 32 POSIX fault rows remain accepted (`posix-process-faults-20261130/`, including failed-prep history). R6, R5, 16 compiler and six package-alone cells retain their source-bound proofs. B/C/D/F, Ticket 03/release, Windows and remaining matrix open; production separate.
+- A first-cause passes Linux/Darwin base+combined (`posix-first-cause-20261130/`); primary OutputLimit survives an injected secondary cleanup-wait fault on both hosts base+combined, with first provenance BLOCK then focused PASS, no rerun (`posix-primary-cleanup-fault-20261130/`). E, B Child.wait and 32 POSIX fault rows remain accepted (`posix-process-faults-20261130/`). R6, R5, compiler/package cells retain source-bound proofs. B/C/D/F, Ticket 03/release, Windows and matrix open; production separate.
 
 ## Custody, causes and boundaries
 
