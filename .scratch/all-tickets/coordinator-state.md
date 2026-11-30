@@ -2,8 +2,8 @@
 
 ## Decision and next action — 2026-11-30
 
-- Continue all tickets: 12 each POSIX P11 `run`/`spawn` cwd and R5 rows, X22–X31 plus four X23 feature cells, 16 X27/X34/X37/X38, 14 more X34, eight X35 and 16 X36 rows accepted;
-  next B/C/F criterion; Windows login and macOS F19 remain open.
+- Continue all tickets: current POSIX X21 metadata/serde+sync same-step,
+  cap and deadline rows accepted; next B/C/F criterion. Windows login and macOS F19 remain open.
 - Fork `https://github.com/hoppworks/rhai.git` has only remote `main`; verify HEAD before atomic push.
   Use lowercase `hoppworks <daniel@hoppworks.de>`; never write upstream or touch dirty project-main/foreign worktrees.
 - Infrastructure separation at `5b8a8bb74` was checked; Agent Skills `d602442` and its own uncommitted retirement were read, remote unchanged; contributor entry is Cargo, hosted Actions unobserved.
@@ -16,12 +16,12 @@
   zero-cap across base/sync/sync+unchecked, with RED/GREEN, child readback,
   cleanup and reviews. See `darwin-x21-*-20261130/`,
   `darwin-x21-sync-unchecked-20261129/`, `darwin-sync-process-pair-20261130/`.
-- Native Darwin and LLLM Linux/Rust 1.77.2 X21 accept controlled same-step
-  precedence plus public cap/deadline companions under four no_float profiles,
-  combined-net `f32_float` and `only_i32,no_float`. The `posix-x21-*-overlap-20261130/`
-  proofs bind RED/GREEN, source/lock, combined reviews and cleanup. The first
-  Darwin outer launcher lost its direct runner return code after all Cargo
-  results; no clean exit is claimed for that run. Other X21 profiles remain open.
+- Native Darwin/LLLM1.77.2 X21 accepts same-step plus cap/deadline companions
+  under four no_float profiles, net+f32_float and net+only_i32/no_float;
+  `posix-x21-*-overlap-20261130/` binds RED/GREEN/review/cleanup. The first
+  Darwin launcher lost its runner code; no clean exit is claimed for it.
+- Current Darwin/LLLM1.77.2 X21 metadata/serde+sync accepts four same-step/cap and four reused deadline rows:
+  16 RED101/GREEN0 Cargo results, child/owner readbacks and follow-up PASS after fixture-transfer BLOCK; see `posix-x21-metadata-sync-reuse-20261130/`.
 - Linux 1.77.2 pending-stdin BrokenPipe `unchecked` accepts the named public
   process row by reused assertion RED, GREEN and combined review. Historical
   Cargo-home isolation and live fd-0 absence are unproven; see

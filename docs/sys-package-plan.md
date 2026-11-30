@@ -1700,6 +1700,25 @@ cleanup and one combined independent Standards/Spec review passed. See
 `.scratch/all-tickets/posix-x21-numeric-overlap-20261130/proof.md`. The
 `net` feature was enabled, but these selectors did not exercise TCP. This
 closes four named process behavior rows only, not X21, Ticket 03 or release.
+
+The current runtime source also accepts X21 controlled DirectChild/Managed
+same-step overflow/deadline precedence and public cap+1 on native Darwin and
+LLLM Linux/Rust-Cargo 1.77.2 under `testing-environ,sys,net,metadata,serde`
+and `testing-environ,sys,net,sync`. The first combined review accepted the
+four active-stream deadline companions by unchanged-source reuse, but BLOCKed
+the cap+1 transfer because the used child-fixture output branch had changed.
+One bounded current-source build scope per host then ran library and cap
+wrong-assertion REDs and restored GREENs in both profiles: 16 named Cargo
+commands with statuses 101/0, DirectChild/Managed same-poll observations,
+real child/reaping readbacks and exact 4096-byte prefixes. Both runners and
+cleanup passed. The focused combined follow-up review returned Standards and
+Spec PASS; see
+`.scratch/all-tickets/posix-x21-metadata-sync-reuse-20261130/proof.md` for
+source/lock/host binding, the initial BLOCK, manifests and original logs.
+The deadline selector was not rerun; its prior accepted RED sensitivity and
+GREEN real-OS evidence remain applicable. These are named process rows, not
+TCP from the enabled `net` flag, whole X21, Ticket 03 or release acceptance.
+
 Earlier `no_index,sync,metadata` results remain accepted at their original
 source/lock bindings; changed test/fixture inputs and the current optional
 lock warrant targeted current-source checks, not a blanket repeat of history.
