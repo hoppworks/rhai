@@ -6555,6 +6555,9 @@ fn run_io_contract_empty_output() {
     let child_record = std::fs::read_to_string(&record_path).unwrap();
     assert_child_record(&record_path, 0);
     eprintln!("x14_empty_output stdout_len=0 stderr_len=0 child_record={:?} child_reaped=true", child_record.trim());
+    if std::env::var("RHAI_PROCESS_IO_WRONG_EXPECTATION").ok().as_deref() == Some("x14") {
+        assert!(!result["stdout"].as_immutable_string_ref().unwrap().is_empty(), "X14 deliberate wrong empty output expectation");
+    }
 }
 
 #[test]
@@ -6622,6 +6625,9 @@ fn run_io_contract_string_stdin_round_trip() {
     let child_record = std::fs::read_to_string(&record_path).unwrap();
     assert_child_record(&record_path, 0);
     eprintln!("x16_string_stdin bytes={} exact_round_trip=true child_record={:?} child_reaped=true", expected.len(), child_record.trim());
+    if std::env::var("RHAI_PROCESS_IO_WRONG_EXPECTATION").ok().as_deref() == Some("x16") {
+        assert_ne!(result["stdout"].as_immutable_string_ref().unwrap().as_str(), expected, "X16 deliberate wrong string stdin expectation");
+    }
 }
 
 #[test]
@@ -6680,6 +6686,9 @@ fn run_io_contract_blob_stdin_round_trip_with_concurrent_output() {
         stderr.len(),
         child_record.trim()
     );
+    if std::env::var("RHAI_PROCESS_IO_WRONG_EXPECTATION").ok().as_deref() == Some("x17") {
+        assert!(stdout != expected_stdout, "X17 deliberate wrong concurrent Blob output expectation");
+    }
 }
 
 #[test]

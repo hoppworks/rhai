@@ -2,8 +2,8 @@
 
 ## Decision and next action — 2026-11-30
 
-- Continue all tickets. POSIX X1/X3/X7/X9/X10/X12/X13/X15/P11/P14/F23 and Darwin P2/P10/X2/X4–X6/X8/X11 accepted.
-  Next inspect X14/X16/X17 current-source proof; Windows login and macOS F19 remain open.
+- Continue all tickets. POSIX X1/X3/X7/X9/X10/X12–X17/P11/P14/F23 and Darwin P2/P10/X2/X4–X6/X8/X11 accepted.
+  Next inspect X18 current-source proof; Windows login and macOS F19 remain open.
 - Fork `https://github.com/hoppworks/rhai.git` has only remote `main`; verify
   HEAD before atomic push. Use lowercase `hoppworks <daniel@hoppworks.de>`;
   never write upstream or touch dirty project-main/foreign worktrees.
@@ -64,11 +64,12 @@
   with child PID/CWD readback, RED/GREEN and focused correction review; see `posix-p11-x7-cwd-20261130/` (attempt01 BLOCK retained).
 - POSIX X1/X3/X12/X15 capture accepts Darwin/Linux1.77.2 base/sync+unchecked,
   four REDs/host, distinct raw/text child records and combined review; see `posix-process-capture-20261130/`.
+- POSIX X14/X16/X17 I/O accepts Darwin/Linux1.77.2 base/sync+unchecked,
+  three REDs/host, three GREENs/profile and combined PASS; see `posix-process-io-20261130/`.
 - POSIX X9/X10 exact override and only-explicit-keys `env_clear` accept Darwin/Linux1.77.2
   base/sync+unchecked with two REDs/host, child census/reap and focused PASS; see `posix-process-env-20261130/`.
-- Darwin1.77.2 base/sync+unchecked P2/P10/X2/X8 and X4–X6/X11 accept eight
-  REDs/eight GREENs, child readbacks/ESRCH and two combined reviews; see
-  `darwin-process-no-start-20261130/`, `darwin-process-argv-env-20261130/`.
+- Darwin1.77.2 base/sync+unchecked P2/P10/X2/X8 and X4–X6/X11 accept eight REDs/eight GREENs,
+  child readbacks/ESRCH and two reviews; see `darwin-process-no-start-20261130/`, `darwin-process-argv-env-20261130/`.
 - Darwin/Linux1.77.2 X30: 200 public `run` calls, stable FDs in base/unchecked
   and six sync/no_float profiles; `posix-x30-*-20261130/proof.md` binds RED/GREEN/census/review/cleanup (no reaping/Windows claim).
 - Darwin1.77.2 pending-stdin BrokenPipe accepts base, `sync`, `unchecked`
@@ -76,8 +77,7 @@
   see `darwin-stdin-unchecked-20261130/`, `darwin-stdin-sync-unchecked-20261130/`
   and `darwin-sync-process-pair-20261130/`.
 - Package A cause and E metadata/docs slices are accepted in `docs/sys-package-plan.md`.
-  B/C/D/F, whole X21/Ticket 03/A–F/release, Windows process/CWD and feature/MSRV
-  matrix remain open; named rows do not close tickets. Production approval is separate.
+  B/C/D/F, whole X21/Ticket 03/A–F/release, Windows process/CWD and feature/MSRV matrix remain open; production approval is separate.
 
 ## Custody, causes and boundaries
 

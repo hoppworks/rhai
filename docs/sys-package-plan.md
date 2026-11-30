@@ -2552,6 +2552,21 @@ proof](../.scratch/all-tickets/posix-process-env-20261130/proof.md) preserves
 both attempts. X11 is unchanged and retains its prior evidence. Other
 profiles, Windows, Ticket 03 and A–F/release remain open.
 
+### Native POSIX X14/X16/X17 process I/O (2026-11-30)
+
+The three public-Engine `run`/`run_raw` tests now have opt-in final wrong
+expectations after real child records and direct-child reaping. Native Darwin
+and LLLM Linux/Rust 1.77.2 each produced three intended RED 101 controls
+and a restored `3 passed; 0 failed` result under both `testing-environ,sys`
+and `testing-environ,sys,sync,unchecked`. The cases independently verify
+empty output, exact 51-byte string stdin and a varied 1 MiB Blob stdin
+while 256 KiB per output stream are captured. [The process I/O
+proof](../.scratch/all-tickets/posix-process-io-20261130/proof.md) binds
+source, lock, original logs, cleanup and combined PASS. The old Linux
+RED-control directory cited by the 1.93.0 Darwin proof is absent, so this
+package uses fresh controls. Other profiles, Windows, Ticket 03 and
+A–F/release remain open.
+
 ## Appendix A: precedents, condensed
 
 What each reference contributed to sections 3 and 4. Nothing was copied; each row was
