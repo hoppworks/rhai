@@ -1,6 +1,8 @@
 # POSIX X30 repeated public `run` FD stability — 2026-11-30
 
-Status: candidate for one combined independent Standards/Spec review.
+Status: accepted for the named Darwin/Linux base and `unchecked` endpoint-FD
+rows. The combined independent Standards/Spec review passed; its original is
+`/Users/hoppworks/projects/rhai-dev-infra/verification-20261130-x30-darwin-fd/independent-review.md`.
 The named X30 criterion is 200 sequential public Rhai `run` calls without
 an increase in the host test process's descriptor count. This package adds
 a native Darwin census and rechecks the affected Linux path at the same

@@ -2,14 +2,13 @@
 
 ## Decision and next action — 2026-11-30
 
-- Continue authorized all-tickets implementation. The current X30 native
-  Darwin/Linux base and unchecked FD-stability rows are accepted below.
-  Next prove the still-open `sync` and `sync,unchecked` X30 profiles on the
-  available POSIX hosts with the existing isolated public Engine test and
-  one bounded build per machine. Reuse accepted evidence and do not repeat
-  unchanged criteria for a new session.
+- Continue authorized all-tickets implementation. Native Darwin/Linux X30
+  endpoint FD stability now has reviewed base, unchecked and six additional
+  sync/no_float interaction rows. Next run the current-source Darwin combined
+  `testing-environ,sys,net` Cargo integration targets with real OS readback;
+  reuse unchanged evidence and inspect actual capacity before launch.
 - The fork `https://github.com/hoppworks/rhai.git` has only remote `main`.
-  Its source HEAD before this X30 test addition was `dab1616d4`.
+  Its source HEAD before this X30 feature addition was `765cca811`.
   Verify remote HEAD before each atomic commit/push to that
   fork only, with author/committer exactly lowercase `hoppworks
   <daniel@hoppworks.de>`; never write to the public original or touch the dirty
@@ -57,9 +56,10 @@
   `linux-current-sys-net-20261130/proof.md`. The two dedicated measurement
   cases remain outside this suite; its X30 isolated case ran in a child.
 - Native Darwin and LLLM Linux/Rust 1.77.2 X30 accept 200 public `run` calls
-  with FD endpoint counts stable under base and `unchecked`. The saved
-  `posix-x30-fd-stability-20261130/proof.md` binds wrong-count REDs, GREENs,
-  independent OS FD census, one review and exact scoped cleanup. It does
+  with FD endpoint counts stable under base, `unchecked` and six sync/no_float
+  interactions. The two `posix-x30-*-20261130/proof.md` records bind
+  wrong-count REDs, GREENs, independent OS FD censuses, combined reviews and
+  exact scoped cleanup. They do
   not claim independent reaping for each `true` child or Windows handles.
 - Native Darwin 1.77.2 pending-stdin BrokenPipe accepts base, `sync`,
   `unchecked` and `sync,unchecked` named rows with real live fd-0 readback, typed error,
@@ -78,7 +78,8 @@
   independent file/peer/child readback; bind source, lock, features, toolchain
   and environment. For expected RED, require Cargo status plus the intended
   assertion and test result, even when `--nocapture` splits output lines.
-- One heavy build per machine at a time. New owned builds use a unique session
+- Inspect actual CPU/RAM/disk and foreign work before heavy launches; there is
+  no inherited machine-wide run slot. New owned builds use a unique session
   under `~/.local/share/agent-builds/rhai/` as absolute `TMPDIR` for
   `tools/run_scoped.py`, with private `CARGO_HOME`/target under
   `AGENT_RUNTIME_DIR`. Export and checksum evidence before exact own cleanup.

@@ -597,6 +597,22 @@ accepts endpoint FD stability for those named OS/profiles; no per-child PID
 reaping, intermediate peak, Windows handle count, other features or whole
 Ticket 03 is inferred.
 
+At the same current-source X30 seam, native Darwin arm64 and LLLM Linux
+x86_64/Rust-Cargo 1.77.2 now also accept the `sync`, `sync,unchecked`,
+`no_float`, `sync,no_float`, `unchecked,no_float`, and
+`sync,unchecked,no_float` endpoint-FD rows. The test-only Unix `CommandExt`
+import is available under `no_float`; no production source changed. Each
+host/profile completed 200 public Engine `run` calls before an intentionally
+wrong final FD expectation failed (Cargo 101), then passed the restored
+assertion (Cargo 0). All Darwin runs observed FDs 4→4; all Linux runs observed
+tasks 3→3, FDs 4→4 and cleanup workers 1→1. Original source/lock and
+toolchain hashes, 51/55 verified export files, runner 0 and exact own-scope
+cleanup passed one combined independent Standards/Spec review. See
+`.scratch/all-tickets/posix-x30-feature-matrix-20261130/proof.md`. This
+accepts the twelve named endpoint rows only; Windows handles, intermediate
+peaks, independent reaping of each child, other features and whole X30,
+Ticket 03 or release acceptance remain open.
+
 
 **Native f32 process addendum (combined review READY, 2026-10-08).**
 Darwin arm64 and Linux x86_64, Rust1.77.2,

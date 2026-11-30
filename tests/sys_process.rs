@@ -13,8 +13,10 @@ use rhai::Blob;
 use rhai::{Dynamic, Engine, EvalAltResult, Map, Scope};
 #[cfg(not(feature = "no_index"))]
 use std::io::{Read, Write};
+#[cfg(all(unix, not(feature = "no_index")))]
+use std::os::unix::process::CommandExt;
 #[cfg(all(unix, not(feature = "no_index"), not(feature = "no_float")))]
-use std::os::unix::process::{CommandExt, ExitStatusExt};
+use std::os::unix::process::ExitStatusExt;
 #[cfg(not(feature = "no_index"))]
 use std::process;
 #[cfg(not(feature = "no_index"))]
