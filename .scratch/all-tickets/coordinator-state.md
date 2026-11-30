@@ -3,12 +3,12 @@
 ## Decision and next action — 2026-11-30
 
 - Continue authorized all-tickets implementation. Native Darwin/Linux X30
-  endpoint FD stability now has reviewed base, unchecked and six additional
-  sync/no_float interaction rows. Next run the current-source Darwin combined
-  `testing-environ,sys,net` Cargo integration targets with real OS readback;
-  reuse unchanged evidence and inspect actual capacity before launch.
+  endpoint FD stability has reviewed base, unchecked and six sync/no_float
+  interaction rows. Current-source Darwin `testing-environ,sys,net` is now
+  accepted. Next verify the required `no_index+sync+metadata` POSIX feature
+  gate with supported public Engine targets; reuse unchanged evidence.
 - The fork `https://github.com/hoppworks/rhai.git` has only remote `main`.
-  Its source HEAD before this X30 feature addition was `765cca811`.
+  Its source HEAD before this Darwin integration proof was `b9b0bdd6b`.
   Verify remote HEAD before each atomic commit/push to that
   fork only, with author/committer exactly lowercase `hoppworks
   <daniel@hoppworks.de>`; never write to the public original or touch the dirty
@@ -49,12 +49,12 @@
   `linux-stdin-live-fd0-20261130/` records the original assertion RED, final
   atomic release handshake, four GREENs and exact cleanup. Historical
   behavioral proofs retain their original narrower source bindings.
-- The current-source LLLM Linux/Rust 1.77.2 `testing-environ,sys,net`
-  ten-target suite accepts a deliberate combined host-file RED101 and
-  restored 171/0/3 GREEN with public Engine, file/peer/child readbacks,
-  optional lock, scoped cleanup and combined review. See
-  `linux-current-sys-net-20261130/proof.md`. The two dedicated measurement
-  cases remain outside this suite; its X30 isolated case ran in a child.
+- LLLM Linux/Rust 1.77.2 `testing-environ,sys,net` accepts a deliberate
+  host-file RED101 and restored 171/0/3 GREEN at its source; current-source
+  Darwin accepts the same default targets with RED101 and 164/0/2 GREEN.
+  Both bind Engine file/peer/child readbacks, optional lock, scoped cleanup
+  and combined review. See `linux-current-sys-net-20261130/` and
+  `darwin-current-sys-net-20261130/`. Dedicated measurements remain separate.
 - Native Darwin and LLLM Linux/Rust 1.77.2 X30 accept 200 public `run` calls
   with FD endpoint counts stable under base, `unchecked` and six sync/no_float
   interactions. The two `posix-x30-*-20261130/proof.md` records bind

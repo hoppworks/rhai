@@ -2091,6 +2091,21 @@ measurement targets still need their dedicated drivers; the isolated X30
 case ran and passed in a child. This current-source Linux slice does not
 close other feature profiles, native platforms, Ticket 03, A–F or release.
 
+At current fork-main `b9b0bdd6b73207ca95a6cd5b1faa9ab1f7b6435c`,
+native Darwin arm64/Rust-Cargo 1.77.2 also accepts the optional-lock
+`testing-environ,sys,net` ten-target integration slice. A deliberately wrong
+host-file expectation failed at the fresh public-Engine readback assertion
+(Cargo 101); the restored suite passed 164 tests with 0 failed and 2 ignored.
+The combined test independently verifies host-file bytes, TCP-peer bytes in
+both directions and typed errors; process targets exercise real child
+effects and cleanup. Nested `FAILED` lines are intentional child panic
+controls, while the top-level process target passed 54/0/2. Source archive,
+lock, toolchain, 21 hashed original files, runner 0 and exact own cleanup
+passed one combined independent Standards/Spec review. See
+`.scratch/all-tickets/darwin-current-sys-net-20261130/proof.md`. The older
+Linux current-source slice retains its own revision and counts. Other
+features, native Windows, Ticket 03, A–F and release remain open.
+
 Native Windows 11 `10.0.26300.0` now also accepts the current-source
 Rust/Cargo 1.77.2 default `testing-environ,sys,net` combined package slice.
 All 448 source files and the exact lock matched fork-main `ea56b03f9`; ten
