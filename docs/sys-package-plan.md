@@ -582,6 +582,21 @@ checks. All nine test-output hashes and 21 staged/exported file hashes matched
 the Workhorse readback. The private runtime and exact owned scope were removed;
 no private Cargo build is reusable.
 
+The current-source X30 test now has native Darwin arm64/Rust-Cargo 1.77.2
+`testing-environ,sys` and `testing-environ,sys,unchecked` rows. Its isolated
+child runs `/usr/bin/true` through the public Engine 200 times and compares
+fresh `/dev/fd` counts; both restored profiles observed 4→4. Deliberately
+wrong `baseline + 1` controls failed after the 200 calls. The affected
+Linux test path was rechecked at the identical candidate source and optional
+lock: base and unchecked restored to 3→3 tasks, 4→4 FDs and 1→1 cleanup
+workers after matching wrong-count controls. All eight Cargo runs, both
+scoped runners, 28-file Darwin and 30-file Linux exports, exact owned
+cleanup and one combined independent Standards/Spec review passed. See
+`.scratch/all-tickets/posix-x30-fd-stability-20261130/proof.md`. This
+accepts endpoint FD stability for those named OS/profiles; no per-child PID
+reaping, intermediate peak, Windows handle count, other features or whole
+Ticket 03 is inferred.
+
 
 **Native f32 process addendum (combined review READY, 2026-10-08).**
 Darwin arm64 and Linux x86_64, Rust1.77.2,

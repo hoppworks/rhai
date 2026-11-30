@@ -483,6 +483,26 @@ fn resource_census_wait_for_baseline(expected: (usize, usize, usize)) -> (usize,
     }
 }
 
+#[cfg(all(target_os = "macos", not(feature = "no_index")))]
+fn darwin_fd_census_snapshot() -> usize {
+    std::fs::read_dir("/dev/fd")
+        .expect("read this process's descriptor directory")
+        .map(|entry| entry.expect("read this process's descriptor entry"))
+        .count()
+}
+
+#[cfg(all(target_os = "macos", not(feature = "no_index")))]
+fn darwin_fd_census_wait_for_baseline(expected: usize) -> usize {
+    let deadline = Instant::now() + Duration::from_secs(2);
+    loop {
+        let observed = darwin_fd_census_snapshot();
+        if observed == expected || Instant::now() >= deadline {
+            return observed;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
 #[cfg(all(target_os = "linux", not(feature = "no_index")))]
 fn resource_census_fields(path: &std::path::Path) -> Option<std::collections::HashMap<String, u64>> {
     Some(
@@ -5425,7 +5445,7 @@ fn run_reports_a_real_unix_child_signal_without_an_exit_code() {
 }
 
 #[test]
-#[cfg(all(target_os = "linux", not(feature = "no_index")))]
+#[cfg(all(any(target_os = "linux", target_os = "macos"), not(feature = "no_index")))]
 fn repeated_public_run_calls_keep_fd_count_stable() {
     let executable = std::env::current_exe().expect("locate sys_process test executable");
     let output = TempDir::new();
@@ -5476,18 +5496,22 @@ fn repeated_public_run_calls_keep_fd_count_stable() {
     eprint!("{stdout}{stderr}");
 }
 #[test]
-#[ignore = "run by the public X30 test in a fresh process for a stable /proc census"]
-#[cfg(all(target_os = "linux", not(feature = "no_index")))]
+#[ignore = "run by the public X30 test in a fresh process for a stable descriptor census"]
+#[cfg(all(any(target_os = "linux", target_os = "macos"), not(feature = "no_index")))]
 fn repeated_public_run_calls_keep_fd_count_stable_isolated() {
     let engine = engine(SysConfig::default().programs(ProgramPolicy::Any));
-    let run_once = || engine.eval::<Map>(r#"run("/bin/true")"#).unwrap_or_else(|error| panic!("public Engine run failed: {error:?}"));
+    let true_script = if cfg!(target_os = "macos") { r#"run("/usr/bin/true")"# } else { r#"run("/bin/true")"# };
+    let run_once = || engine.eval::<Map>(true_script).unwrap_or_else(|error| panic!("public Engine run failed: {error:?}"));
 
     // The first run may start the package's persistent cleanup worker. Establish
     // the descriptor baseline after that one-time initialization.
     let warmup = run_once();
     assert!(warmup["success"].as_bool().unwrap(), "warm-up result: {warmup:?}");
     assert_eq!(warmup["code"].as_int(), Ok(0), "warm-up result: {warmup:?}");
+    #[cfg(target_os = "linux")]
     let baseline = resource_census_snapshot();
+    #[cfg(target_os = "macos")]
+    let baseline = darwin_fd_census_snapshot();
 
     for iteration in 0..200 {
         let result = run_once();
@@ -5495,12 +5519,21 @@ fn repeated_public_run_calls_keep_fd_count_stable_isolated() {
         assert_eq!(result["code"].as_int(), Ok(0), "iteration {iteration}: {result:?}");
     }
 
-    let after = resource_census_wait_for_baseline(baseline);
-    assert_eq!(after.1, baseline.1, "200 sequential public run calls changed the descriptor count");
-    eprintln!(
-        "x30_process_run_fd_stability iterations=200 baseline_tasks={} baseline_fds={} baseline_cleanup_workers={} after_tasks={} after_fds={} after_cleanup_workers={}",
-        baseline.0, baseline.1, baseline.2, after.0, after.1, after.2
-    );
+    #[cfg(target_os = "linux")]
+    {
+        let after = resource_census_wait_for_baseline(baseline);
+        assert_eq!(after.1, baseline.1, "200 sequential public run calls changed the descriptor count");
+        eprintln!(
+            "x30_process_run_fd_stability iterations=200 baseline_tasks={} baseline_fds={} baseline_cleanup_workers={} after_tasks={} after_fds={} after_cleanup_workers={}",
+            baseline.0, baseline.1, baseline.2, after.0, after.1, after.2
+        );
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let after = darwin_fd_census_wait_for_baseline(baseline);
+        assert_eq!(after, baseline, "200 sequential public run calls changed the descriptor count");
+        eprintln!("x30_process_run_fd_stability iterations=200 platform=darwin baseline_fds={baseline} after_fds={after}");
+    }
 }
 
 #[test]

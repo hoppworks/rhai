@@ -2,18 +2,14 @@
 
 ## Decision and next action — 2026-11-30
 
-- Continue the authorized all-tickets implementation. The Linux live fd-0
-  custody gap is now closed for four named LLLM/Rust 1.77.2 `spawn` profiles
-  by an assertion RED, final GREENs and combined review. The current-source
-  Linux default `sys`/`net` integration suite also passed 171/0/3 at the new
-  optional lock after a combined host-file RED and independent review. Next
-  address native Darwin X30's still-open repeated-public-run descriptor
-  stability criterion. First inspect the existing Linux isolated census and
-  identify a Darwin-owned FD readback without changing its accepted Linux
-  path. The X21 `no_float`/`unchecked` interactions below are accepted;
-  reuse unchanged proof rather than rerunning for a new session.
+- Continue authorized all-tickets implementation. The current X30 native
+  Darwin/Linux base and unchecked FD-stability rows are accepted below.
+  Next prove the still-open `sync` and `sync,unchecked` X30 profiles on the
+  available POSIX hosts with the existing isolated public Engine test and
+  one bounded build per machine. Reuse accepted evidence and do not repeat
+  unchanged criteria for a new session.
 - The fork `https://github.com/hoppworks/rhai.git` has only remote `main`.
-  Its source HEAD before this evidence-only addition was `2154a57bb`.
+  Its source HEAD before this X30 test addition was `dab1616d4`.
   Verify remote HEAD before each atomic commit/push to that
   fork only, with author/committer exactly lowercase `hoppworks
   <daniel@hoppworks.de>`; never write to the public original or touch the dirty
@@ -60,6 +56,11 @@
   optional lock, scoped cleanup and combined review. See
   `linux-current-sys-net-20261130/proof.md`. The two dedicated measurement
   cases remain outside this suite; its X30 isolated case ran in a child.
+- Native Darwin and LLLM Linux/Rust 1.77.2 X30 accept 200 public `run` calls
+  with FD endpoint counts stable under base and `unchecked`. The saved
+  `posix-x30-fd-stability-20261130/proof.md` binds wrong-count REDs, GREENs,
+  independent OS FD census, one review and exact scoped cleanup. It does
+  not claim independent reaping for each `true` child or Windows handles.
 - Native Darwin 1.77.2 pending-stdin BrokenPipe accepts base, `sync`,
   `unchecked` and `sync,unchecked` named rows with real live fd-0 readback, typed error,
   bounded cleanup and combined review; see `darwin-stdin-unchecked-20261130/`
