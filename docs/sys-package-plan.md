@@ -2738,6 +2738,23 @@ status and cleanup records are bound at
 Other core tests and Windows, optional-package MSRV, other release feature
 rows, Ticket 03 and full release remain open.
 
+### Current native POSIX X36 setup-failure profiles (2026-11-30)
+
+The four public-Engine managed setup selectors now pass on native Darwin
+arm64 and Workhorse Linux x86_64 at Rust/Cargo 1.77.2 under both
+`testing-environ,sys,net,f32_float` and
+`testing-environ,sys,net,metadata,serde`. Each profile ran the common unit
+target and independently checked eight exact child PIDs and process groups
+for ESRCH after public `run` and `spawn` failure. The initial curated
+archives omitted `build.template` and stopped in `build.rs` before tests;
+the corrected identical source archive passed on both hosts with private
+builds, exported original results, exact cleanup and one combined independent
+PASS review. The earlier native assertion REDs calibrate unchanged setup
+assertions only; current GREENs establish the new source, lock and profiles.
+See `../.scratch/all-tickets/posix-x36-current-matrix-20261130/proof.md`.
+This adds sixteen named X36 rows, without closing X36, Ticket 03, B/C/F or
+the Windows/release matrix.
+
 ## Appendix A: precedents, condensed
 
 What each reference contributed to sections 3 and 4. Nothing was copied; each row was

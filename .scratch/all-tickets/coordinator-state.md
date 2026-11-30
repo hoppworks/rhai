@@ -2,8 +2,8 @@
 
 ## Decision and next action — 2026-11-30
 
-- Continue all tickets: POSIX X22–X31 and 16 managed X27/X34/X37/X38 rows accepted;
-  next uncovered B/C/F criterion. Windows login and macOS F19 remain open.
+- Continue all tickets: POSIX X22–X31, 16 X27/X34/X37/X38 and 16 current X36 rows accepted;
+  next B/C/F criterion; Windows login and macOS F19 remain open.
 - Fork `https://github.com/hoppworks/rhai.git` has only remote `main`; verify HEAD before atomic push.
   Use lowercase `hoppworks <daniel@hoppworks.de>`; never write upstream or touch dirty project-main/foreign worktrees.
 - Infrastructure separation at `5b8a8bb74` was checked; contributor entry is Cargo, hosted Actions unobserved.
@@ -58,8 +58,7 @@
   four REDs/host, distinct raw/text child records and combined review; see `posix-process-capture-20261130/`.
 - POSIX X14/X16/X17 I/O accepts Darwin/Linux1.77.2 base/sync+unchecked,
   three REDs/host, three GREENs/profile and combined PASS; see `posix-process-io-20261130/`.
-- POSIX X18 accepts 14 recorded-source 1.77.2 Darwin/Linux integration rows
-  by exact old RED assertion plus native GREEN/reaping reuse; see `posix-x18-reuse-20261130/`.
+- POSIX X18 accepts 14 recorded-source 1.77.2 Darwin/Linux rows by old RED plus native GREEN/reaping reuse; see `posix-x18-reuse-20261130/`.
 - POSIX X19/X20 accepts Darwin/Linux1.77.2 base/sync+unchecked with RED/GREEN,
   child ESRCH and bounded X19 watchdog; see `posix-process-deadline-20261130/` (first review BLOCK retained).
 - POSIX X22–X24 accepts six Darwin/Linux1.77.2 base/sync+unchecked/i32+no_float
@@ -69,6 +68,8 @@
 - POSIX X27/shared X28/X29 reuse accepts 13 native rows, direct X28 11; see `posix-lifecycle-reuse-20261130/`.
 - Darwin/LLLM Linux f32 and metadata+serde suites accept 16 managed X27/X34/X37/X38
   rows after focused PASS; first BLOCK was a binding gap. See `posix-managed-scope-reuse-20261130/`; no whole ticket closes.
+- Darwin/Workhorse Linux1.77.2 f32 and metadata+serde accept 16 X36 rows, 32 PID/group readbacks and PASS;
+  see `posix-x36-current-matrix-20261130/`; initial archives lacked build.template and stopped before tests.
 - POSIX X9/X10 exact override and explicit-key `env_clear` accept Darwin/Linux1.77.2 base/sync+unchecked with two REDs/host, child census/reap and focused PASS; see `posix-process-env-20261130/`.
 - Darwin1.77.2 base/sync+unchecked P2/P10/X2/X8 and X4–X6/X11 accept eight REDs/eight GREENs,
   child readbacks/ESRCH and two reviews; see `darwin-process-no-start-20261130/`, `darwin-process-argv-env-20261130/`.
