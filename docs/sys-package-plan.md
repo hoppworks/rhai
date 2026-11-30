@@ -3117,6 +3117,23 @@ no-match exit code 1 and empty output; its focused recheck **passed**. This
 tests a foreign group member, not an actual leader descendant; other
 X35/platform/release claims remain open.
 
+### Current-source Linux X35 held descendants (2026-11-30)
+
+The public Engine test for a Managed leader with worker/leaf zombies held by a
+separate fixture reaper no longer accepts a successful report at its API
+return boundary. It requires the typed incomplete-group
+`observe_process_group_closure` / `TimedOut` error and matching diagnostic.
+Current Workhorse Linux/Rust 1.77.2 passed a deliberately wrong post-cleanup
+success expectation RED 101 and restored GREEN 0 under base and
+`net,sync,metadata,unchecked` profiles. Native PIDFD/start/parent/group,
+direct-leader reap, exact held zombie states and complete captures were checked
+at return; separate host readback found 12 PIDs and three groups `ESRCH` after
+exact cleanup. The
+[source-bound proof](../.scratch/all-tickets/linux-managed-held-zombie-current-20261130/proof.md)
+retains the saved-trace parser preflight, commands and scope cleanup. Combined
+Standards/Spec review **passed**. This extends the historical Linux proof to
+the tested current-source profiles only; other X35/platform/release work is open.
+
 ### Current native POSIX core Rust 1.66 gates (2026-11-30)
 
 The infrastructure split changed `Cargo.msrv.lock` at `5b8a8bb74`, so the

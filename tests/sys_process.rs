@@ -3116,8 +3116,8 @@ fn managed_run_reports_while_fixture_reaper_holds_stopped_zombies() {
     let api_result = std::fs::read_to_string(api_result_path).unwrap();
     assert!(api_result.contains(&format!("host={host_pid} host_start={host_start}")), "API result belongs to unexpected host: {api_result}");
     assert!(api_result.contains("success=true") || api_result.contains("success=false"), "API outcome receipt is malformed: {api_result}");
-    let recognized_api_outcome = api_result.contains("api_success=true api_outcome=success_report") || (api_result.contains("api_success=false api_outcome=typed_process_io cause_op=observe_process_group_closure cause_op_matches=true") && api_result.contains("diagnostic=true"));
-    assert!(recognized_api_outcome, "API result must be a successful report or the typed managed group-closure error with its matching diagnostic: {api_result}");
+    let incomplete_api_outcome = api_result.contains("api_success=false api_outcome=typed_process_io cause_op=observe_process_group_closure cause_op_matches=true kind=TimedOut") && api_result.contains("diagnostic=true");
+    assert!(incomplete_api_outcome, "held zombies must produce the typed incomplete managed group-closure error: {api_result}");
     assert!(api_result.contains("exit=Some("), "API result must retain the exact direct leader's exit status: {api_result}");
     assert!(api_result.contains("stdout_complete=true stderr_complete=true"), "API return must include complete local capture facts: {api_result}");
     assert_managed_pidfds_exited(&pidfds);
@@ -3167,6 +3167,9 @@ fn managed_run_reports_while_fixture_reaper_holds_stopped_zombies() {
     assert!(cleanup.contains(&format!("leaf={} reaped=true", leaf_fields["pid"])), "leaf was not reaped by the fixture-owned reaper: {cleanup}");
     eprintln!("managed_held_zombie_boundary host_live_at_return=true leader={} leader_start={leader_start} leader_reaped=true worker={} worker_start={worker_start} worker_state=Z worker_pgid={} leaf={} leaf_start={leaf_start} leaf_state=Z leaf_pgid={} group={group} kill_zero_result={group_result} kill_zero_errno={group_errno} capture_complete=true {api_result} held={held:?} reaper_status={status:?}", leader_fields["pid"], worker_fields["pid"], worker_now.2, leaf_fields["pid"], leaf_now.2);
     eprintln!("managed_held_zombie_cleanup worker={} reaped=true leaf={} reaped=true", worker_fields["pid"], leaf_fields["pid"]);
+    if std::env::var_os("RHAI_LINUX_HELD_WRONG_EXPECTATION").is_some() {
+        assert!(api_result.contains("api_success=true"), "deliberately wrong held-zombie success expectation after exact cleanup");
+    }
 }
 
 /// Public Child.kill returns a failed child report after exact managed-group closure.
