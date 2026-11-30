@@ -3053,6 +3053,17 @@ the combined Standards/Spec review **passed** after correcting the description
 of the fixture-local subreaper. Other fault modes/profiles, Windows Jobs and
 whole X34 remain open.
 
+The same native Darwin/Workhorse Linux descendant-fault selector now compiles
+with integer Rhai timeout under `no_float`; the float path keeps its prior
+literal. Each host has one deliberate post-cleanup no-float RED 101 and four
+restored GREEN 0 results: base, `no_float`, `only_i32,no_float`, and
+`net,sync,metadata,unchecked,no_float`. Separate host readbacks found 15
+PIDs and five groups `ESRCH` per host; Linux recorded ten exact adopted-child
+waits. The [source-bound profile proof](../.scratch/all-tickets/posix-managed-desc-no-float-20261130/proof.md)
+retains commands, manifests and scoped cleanup; combined Standards/Spec review
+**passed**.
+`no_index`, other fault modes, Windows Jobs and whole X34 remain open.
+
 ### Current native POSIX core Rust 1.66 gates (2026-11-30)
 
 The infrastructure split changed `Cargo.msrv.lock` at `5b8a8bb74`, so the
