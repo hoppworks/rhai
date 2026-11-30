@@ -5823,47 +5823,29 @@ mod tests {
         );
     }
 
-    #[cfg(all(
-        any(target_os = "linux", target_os = "macos"),
-        not(feature = "no_index")
-    ))]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     const MANAGED_DESC_LEADER: &str =
         "packages::sys::process::unix::tests::managed_wait_fault_descendant_leader_fixture";
-    #[cfg(all(
-        any(target_os = "linux", target_os = "macos"),
-        not(feature = "no_index")
-    ))]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     const MANAGED_DESC_WORKER: &str =
         "packages::sys::process::unix::tests::managed_wait_fault_descendant_worker_fixture";
-    #[cfg(all(
-        any(target_os = "linux", target_os = "macos"),
-        not(feature = "no_index")
-    ))]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     const MANAGED_DESC_LEAF: &str =
         "packages::sys::process::unix::tests::managed_wait_fault_descendant_leaf_fixture";
 
-    #[cfg(all(
-        any(target_os = "linux", target_os = "macos"),
-        not(feature = "no_index")
-    ))]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     fn managed_desc_root() -> PathBuf {
         PathBuf::from(std::env::var_os("RHAI_MANAGED_DESC_ROOT").expect("owned descendant root"))
     }
 
-    #[cfg(all(
-        any(target_os = "linux", target_os = "macos"),
-        not(feature = "no_index")
-    ))]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     fn managed_desc_record(path: &Path, contents: &str) {
         let temporary = path.with_extension(format!("{}.tmp", std::process::id()));
         fs::write(&temporary, contents).expect("write owned descendant record");
         fs::rename(&temporary, path).expect("publish owned descendant record");
     }
 
-    #[cfg(all(
-        any(target_os = "linux", target_os = "macos"),
-        not(feature = "no_index")
-    ))]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     fn managed_desc_wait(path: &Path, duration: Duration) -> bool {
         let deadline = Instant::now() + duration;
         while !path.exists() && Instant::now() < deadline {
@@ -5872,10 +5854,7 @@ mod tests {
         path.exists()
     }
 
-    #[cfg(all(
-        any(target_os = "linux", target_os = "macos"),
-        not(feature = "no_index")
-    ))]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     #[derive(Clone, Debug)]
     struct ManagedDescIdentity {
         pid: i32,
@@ -5886,7 +5865,7 @@ mod tests {
         state: u32,
     }
 
-    #[cfg(all(target_os = "macos", not(feature = "no_index")))]
+    #[cfg(target_os = "macos")]
     fn managed_desc_identity(pid: i32) -> io::Result<Option<ManagedDescIdentity>> {
         let mut info = std::mem::MaybeUninit::<libc::proc_bsdinfo>::uninit();
         let size = std::mem::size_of::<libc::proc_bsdinfo>() as i32;
@@ -5933,7 +5912,7 @@ mod tests {
         }))
     }
 
-    #[cfg(all(target_os = "linux", not(feature = "no_index")))]
+    #[cfg(target_os = "linux")]
     fn managed_desc_identity(pid: i32) -> io::Result<Option<ManagedDescIdentity>> {
         let stat = match fs::read_to_string(format!("/proc/{pid}/stat")) {
             Ok(stat) => stat,
@@ -5974,10 +5953,7 @@ mod tests {
         }))
     }
 
-    #[cfg(all(
-        any(target_os = "linux", target_os = "macos"),
-        not(feature = "no_index")
-    ))]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     fn managed_desc_is_live(member: &ManagedDescIdentity) -> bool {
         #[cfg(target_os = "macos")]
         {
@@ -5989,7 +5965,7 @@ mod tests {
         }
     }
 
-    #[cfg(all(target_os = "linux", not(feature = "no_index")))]
+    #[cfg(target_os = "linux")]
     fn managed_desc_reap_adopted(members: &[ManagedDescIdentity; 3]) {
         let deadline = Instant::now() + Duration::from_secs(5);
         let mut reaped = [false; 2];
@@ -6026,10 +6002,7 @@ mod tests {
         }
     }
 
-    #[cfg(all(
-        any(target_os = "linux", target_os = "macos"),
-        not(feature = "no_index")
-    ))]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     fn managed_desc_observe(root: &Path, host_pid: i32) -> [ManagedDescIdentity; 3] {
         for name in ["leader-record", "worker-record", "leaf-record"] {
             assert!(
@@ -6091,10 +6064,7 @@ mod tests {
         members
     }
 
-    #[cfg(all(
-        any(target_os = "linux", target_os = "macos"),
-        not(feature = "no_index")
-    ))]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     #[test]
     fn managed_wait_fault_descendant_leaf_fixture() {
         if std::env::var("RHAI_MANAGED_DESC_ROLE").ok().as_deref() != Some("leaf") {
@@ -6111,10 +6081,7 @@ mod tests {
         );
     }
 
-    #[cfg(all(
-        any(target_os = "linux", target_os = "macos"),
-        not(feature = "no_index")
-    ))]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     #[test]
     fn managed_wait_fault_descendant_worker_fixture() {
         if std::env::var("RHAI_MANAGED_DESC_ROLE").ok().as_deref() != Some("worker") {
@@ -6143,10 +6110,7 @@ mod tests {
             .expect("reap exact fixture leaf after fallback release");
     }
 
-    #[cfg(all(
-        any(target_os = "linux", target_os = "macos"),
-        not(feature = "no_index")
-    ))]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     #[test]
     fn managed_wait_fault_descendant_leader_fixture() {
         if std::env::var("RHAI_MANAGED_DESC_ROLE").ok().as_deref() != Some("leader") {
@@ -6192,10 +6156,7 @@ mod tests {
         worker.wait().expect("reap worker after fallback release");
     }
 
-    #[cfg(all(
-        any(target_os = "linux", target_os = "macos"),
-        not(feature = "no_index")
-    ))]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     #[test]
     fn managed_output_limit_wait_fault_closes_leader_worker_and_leaf() {
         const SELF: &str = "packages::sys::process::unix::tests::managed_output_limit_wait_fault_closes_leader_worker_and_leaf";
@@ -6227,10 +6188,26 @@ mod tests {
                 .unwrap()
                 .to_string_lossy()
                 .to_string();
+            #[cfg(feature = "no_index")]
+            let program = {
+                let wrapper = root.join("leader-wrapper.sh");
+                let shell_quote = |value: &str| format!("'{}'", value.replace('\'', "'\\''"));
+                let contents = format!(
+                    "#!/bin/sh\nexec {} --exact {} --nocapture --quiet\n",
+                    shell_quote(&executable),
+                    shell_quote(MANAGED_DESC_LEADER)
+                );
+                fs::write(&wrapper, contents).expect("write owned scalar-run wrapper");
+                fs::set_permissions(&wrapper, fs::Permissions::from_mode(0o700))
+                    .expect("make owned scalar-run wrapper executable");
+                wrapper.to_str().unwrap().to_string()
+            };
+            #[cfg(not(feature = "no_index"))]
+            let program = executable;
             let mut engine = Engine::new();
             let package = SysPackage::new(
                 SysConfig::default()
-                    .programs(ProgramPolicy::AllowList(vec![executable.clone()]))
+                    .programs(ProgramPolicy::AllowList(vec![program.clone()]))
                     .process_scope(ProcessScope::Managed)
                     .max_output(4096),
             )
@@ -6242,9 +6219,17 @@ mod tests {
             } else {
                 "6.0"
             };
+            let options = format!(
+                "#{{ env_clear: true, env: #{{ \"RHAI_MANAGED_DESC_ROLE\": \"leader\", \"RHAI_MANAGED_DESC_ROOT\": {root_literal} }}, timeout: {timeout}, max_output: 4096 }}"
+            );
+            #[cfg(feature = "no_index")]
+            let script = format!("run({}, {options})", quote_rhai(&program));
+            #[cfg(not(feature = "no_index"))]
             let script = format!(
-                "run({}, [\"--exact\", {}, \"--nocapture\", \"--quiet\"], #{{ env_clear: true, env: #{{ \"RHAI_MANAGED_DESC_ROLE\": \"leader\", \"RHAI_MANAGED_DESC_ROOT\": {root_literal} }}, timeout: {timeout}, max_output: 4096 }})",
-                quote_rhai(&executable), quote_rhai(MANAGED_DESC_LEADER));
+                "run({}, [\"--exact\", {}, \"--nocapture\", \"--quiet\"], {options})",
+                quote_rhai(&program),
+                quote_rhai(MANAGED_DESC_LEADER)
+            );
             let host_pid = std::process::id() as i32;
             let observer_root = root.clone();
             let observer = thread::spawn(move || managed_desc_observe(&observer_root, host_pid));

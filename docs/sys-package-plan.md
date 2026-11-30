@@ -3062,7 +3062,23 @@ PIDs and five groups `ESRCH` per host; Linux recorded ten exact adopted-child
 waits. The [source-bound profile proof](../.scratch/all-tickets/posix-managed-desc-no-float-20261130/proof.md)
 retains commands, manifests and scoped cleanup; combined Standards/Spec review
 **passed**.
-`no_index`, other fault modes, Windows Jobs and whole X34 remain open.
+That proof did not cover `no_index`, other fault modes, Windows Jobs or whole
+X34.
+
+The named descendant-fault test now uses the public scalar `run(program,
+options)` API under `no_index`. A mode-0700 script in the owned fixture root
+`exec`s the exact self-reexec leader, preserving its PID and Managed group;
+the ordinary argument-array path remains for other profiles. Native Darwin
+and Workhorse Linux/Rust 1.77.2 each passed one post-cleanup no-index RED 101
+and five GREEN 0 results: base, `no_index`, `no_index,no_float`,
+`no_index,sync,metadata`, and
+`net,no_index,sync,metadata,unchecked,no_float`. Separate host readbacks
+found 18 PIDs and six groups `ESRCH` per host, and Linux recorded 12 exact
+adopted-child waits. The [source-bound profile proof](../.scratch/all-tickets/posix-managed-desc-no-index-20261130/proof.md)
+retains scripts, commands, manifests and cleanup; combined Standards/Spec
+review **passed**.
+Natural wait faults, held-zombie boundaries, Windows Jobs and whole X34
+remain open.
 
 ### Current native POSIX core Rust 1.66 gates (2026-11-30)
 
