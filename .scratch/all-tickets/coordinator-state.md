@@ -2,7 +2,7 @@
 
 ## Decision and next action — 2026-11-30
 
-- Next: B/C/F gaps; Windows password pending.
+- Next: inspect public Child.wait natural ECHILD gap; Windows password pending.
 - Fork `https://github.com/hoppworks/rhai.git` has only remote `main`; verify HEAD before push.
   Use lowercase `hoppworks <daniel@hoppworks.de>`; never write upstream or touch dirty project-main/foreign worktrees.
 - Infrastructure split `5b8a8bb74` and Agent Skills `d602442`+retirement checked; contributor entry Cargo.
@@ -74,7 +74,7 @@
 - Darwin1.77.2 pending-stdin BrokenPipe accepts base/`sync`/`unchecked`/`sync,unchecked`
   with live fd-0, typed error, cleanup and review; see `darwin-stdin-unchecked-20261130/`,
   `darwin-stdin-sync-unchecked-20261130/`, `darwin-sync-process-pair-20261130/`.
-- First-cause/Direct faults accepted (`posix-first-cause-20261130/`, `posix-primary-*-20261130/`). Managed leader fault/ACK passes POSIX base+no_float/i32 (`posix-managed-wait-fault-20261130/`, `posix-managed-no-float-20261130/`). POSIX descendant output fault base/no_float/no_index and timeout fault base/combined pass RED/GREEN/readback/review (`posix-managed-desc-*-20261130/`). E/B Child.wait/32 retain proof (`posix-process-faults-20261130/`). R6/R5/compiler source-bound. B/C/D/F, Ticket 03/release, natural faults, Windows/matrix open; production separate.
+- First-cause/Direct faults (`posix-first-cause-20261130/`, `posix-primary-*-20261130/`), Managed leader and descendant injected faults (`posix-managed-*-20261130/`), and E/B Child.wait/32 (`posix-process-faults-20261130/`) retain accepted proof. Native `ECHILD` Direct+Managed base/combined Darwin/Linux1.77.2 RED/GREEN/readback/review PASS (`posix-natural-echild-20261130/`). R6/R5/compiler source-bound. B/C/D/F, Ticket 03/release, other faults, Windows/matrix open; production separate.
 
 ## Custody, causes and boundaries
 

@@ -3134,6 +3134,26 @@ retains the saved-trace parser preflight, commands and scope cleanup. Combined
 Standards/Spec review **passed**. This extends the historical Linux proof to
 the tested current-source profiles only; other X35/platform/release work is open.
 
+### Native POSIX natural child-custody loss (2026-11-30)
+
+An isolated Engine host ignores `SIGCHLD` while public `run` starts a real
+child under `DirectChild` or `Managed`. A separate process verifies that exact
+child live with the expected parent/group before release. On native Darwin
+and Workhorse Linux/Rust 1.77.2, the OS automatically reaps it; the Engine
+returns a typed process error carrying the actual `ECHILD` wait failure, no
+invented exit status or completed timeout, and a lost-custody diagnostic.
+Each host passed four intended post-cleanup RED 101 controls and four GREEN 0
+cases across `testing-environ,sys` and
+`testing-environ,sys,net,sync,metadata,unchecked,no_float`. A fresh observer
+found 16 recorded PIDs and four Managed groups absent per host. The earlier
+offline-cache and result-parser stops are retained separately; their outputs
+were not counted as RED. The
+[source-bound proof](../.scratch/all-tickets/posix-natural-echild-20261130/proof.md)
+includes original logs, manifests, scoped cleanup and a single independent
+combined Standards/Spec **PASS**. This closes only the named natural fault
+mechanism, not arbitrary wait faults, `no_index`, Windows Jobs, whole B/C,
+Ticket 03 or release acceptance.
+
 ### Current native POSIX core Rust 1.66 gates (2026-11-30)
 
 The infrastructure split changed `Cargo.msrv.lock` at `5b8a8bb74`, so the
