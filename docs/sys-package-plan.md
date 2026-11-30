@@ -2797,8 +2797,28 @@ scopes were removed. A single independent Standards/Spec review passed
 both cells; see
 [`sysnet-msrv-current-20261130/proof.md`](../.scratch/all-tickets/sysnet-msrv-current-20261130/proof.md).
 This is the combined optional compiler gate only. Native Windows,
-package-alone/negative/other feature gates, behavior coverage and full
+package-alone/negative cells beyond the POSIX proof below, other feature
+gates, behavior coverage and full
 release remain open at their respective bindings.
+
+### Current native POSIX package and negative compiler gates (2026-11-30)
+
+The current source and optional lock passed eight feature checks per
+native host at Rust/Cargo 1.77.2. On Darwin and Workhorse Linux,
+`testing-environ,sys`, `testing-environ,net` and
+`testing-environ,net,no_object` compiled. `sys,no_std`, `net,no_std`,
+`sys,net,no_std`, `sys,no_object` and `sys,net,no_object` each returned
+101 with the exact intentional diagnostic, using `--no-default-features`.
+The first Darwin runner returned 1 because its classifier also rejected
+cascading compiler errors. Saved-log replay applied the previously
+accepted exit-plus-diagnostic rule and passed without rebuilding;
+Workhorse's corrected runner returned 0. One combined independent
+Standards/Spec review accepted all 16 cells. See
+[`package-negative-current-20261130/proof.md`](../.scratch/all-tickets/package-negative-current-20261130/proof.md)
+for the original statuses, replay, source/lock binding, manifests and
+exact cleanup. The extra compiler errors make the rejection noisy; a
+clean single-error diagnostic is not claimed. These are compiler gates,
+not runtime behavior, Windows/WASM or whole release acceptance.
 
 ### Current native POSIX X36 setup-failure profiles (2026-11-30)
 
