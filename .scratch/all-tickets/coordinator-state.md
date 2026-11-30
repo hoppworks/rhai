@@ -73,7 +73,7 @@
 - Darwin1.77.2 pending-stdin BrokenPipe accepts base/`sync`/`unchecked`/`sync,unchecked`
   with live fd-0, typed error, cleanup and review; see `darwin-stdin-unchecked-20261130/`,
   `darwin-stdin-sync-unchecked-20261130/`, `darwin-sync-process-pair-20261130/`.
-- First-cause and Direct primary fault proofs remain accepted (`posix-first-cause-20261130/`, `posix-primary-*-20261130/`). Managed single-leader wait-fault and ACK fail-safe pass Darwin/Linux base+combined: two RED/eight GREEN each, ten PIDs/six groups ESRCH per host, combined review PASS (`posix-managed-wait-fault-20261130/`). E, B Child.wait and 32 fault rows retain proofs (`posix-process-faults-20261130/`). R6/R5/compiler proofs remain source-bound. B/C/D/F, Ticket 03/release, Windows and matrix remain open; production separate.
+- First-cause/Direct faults accepted (`posix-first-cause-20261130/`, `posix-primary-*-20261130/`). Managed single-leader wait-fault/ACK passes Darwin/Linux base+combined (`posix-managed-wait-fault-20261130/`) and `no_float`/i32/combined profiles (`posix-managed-no-float-20261130/`): two RED/eight GREEN per host per source, exact PID/group ESRCH, reviews PASS. E/B Child.wait/32 fault rows retain proof (`posix-process-faults-20261130/`). R6/R5/compiler source-bound. B/C/D/F, Ticket 03/release, Windows/matrix open; production separate.
 
 ## Custody, causes and boundaries
 

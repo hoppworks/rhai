@@ -5321,7 +5321,6 @@ mod tests {
         drop(sys_error);
     }
 
-    #[cfg(not(feature = "no_float"))]
     fn run_inner_wait_failure_case(cause_mode: &str, managed: bool) {
         let output_first = match cause_mode {
             "timeout" => false,
@@ -5390,7 +5389,13 @@ mod tests {
         let shell = format!(
             "tmp=\"$RHAI_TEST_OWNER_RECORD.tmp\"; printf 'child-pid=%s child-ready=1\\n' \"$$\" > \"$tmp\"; mv \"$tmp\" \"$RHAI_TEST_OWNER_RECORD\"; {before_output}{output}IFS= read -r value < \"$RHAI_TEST_OWNER_RELEASE\""
         );
-        let timeout = if managed { "3.0" } else if output_first { "2.0" } else { "0.1" };
+        let timeout = if managed {
+            if cfg!(feature = "no_float") { "3" } else { "3.0" }
+        } else if output_first {
+            "2.0"
+        } else {
+            "0.1"
+        };
         let script = format!(
             "run(\"/bin/sh\", #{{ stdin: {}, timeout: {timeout}, max_output: 1024, env: #{{ \"RHAI_TEST_OWNER_RECORD\": {}, \"RHAI_TEST_OWNER_RELEASE\": {}, \"RHAI_TEST_OWNER_ACK\": {} }} }})",
             quote_rhai(&shell),
@@ -5697,7 +5702,6 @@ mod tests {
         drop(package);
     }
 
-    #[cfg(not(feature = "no_float"))]
     fn wait_failure_contract(cause_mode: &str, test_name: &str, managed: bool, skip_ack: bool) {
         const CHILD_ROLE: &str = "RHAI_TEST_OWNER_WAIT_CHILD_ROLE";
 
@@ -5799,7 +5803,6 @@ mod tests {
         );
     }
 
-    #[cfg(not(feature = "no_float"))]
     #[test]
     fn managed_output_limit_survives_cleanup_wait_failure_and_closes_group() {
         wait_failure_contract(
@@ -5810,7 +5813,6 @@ mod tests {
         );
     }
 
-    #[cfg(not(feature = "no_float"))]
     #[test]
     fn managed_missing_identity_ack_exits_before_deadline_and_reaps_group() {
         wait_failure_contract(

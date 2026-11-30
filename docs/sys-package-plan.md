@@ -3011,6 +3011,19 @@ original outcomes, exact cleanup and combined Standards/Spec **PASS** are in
 The named fault subset has no descendant, natural kernel-fault or Windows
 claim; whole X34, Package C, Ticket 03 and release remain open.
 
+The same Managed single-leader wait-fault and missing-ACK tests now run with
+integer `timeout: 3` when `no_float` is enabled. Native Darwin and Workhorse
+Linux/Rust 1.77.2 each passed two post-cleanup wrong-expectation RED 101
+controls under `testing-environ,sys,no_float`, followed by eight GREEN 0
+cases across base float, `no_float`, `only_i32,no_float`, and combined
+`no_index,sync,metadata,unchecked,no_float,net` profiles. A fresh host
+process found ten exact child PIDs and ten managed groups absent per host.
+The unchanged DirectChild float selectors retain their prior proof but remain
+cfg-excluded under `no_float`. The [source-bound profile proof](../.scratch/all-tickets/posix-managed-no-float-20261130/proof.md)
+records commands, manifests, cleanup and combined Standards/Spec **PASS**.
+This adds only the named feature rows; descendant faults, Windows, whole X34,
+Package C, Ticket 03 and release remain open.
+
 ### Current native POSIX core Rust 1.66 gates (2026-11-30)
 
 The infrastructure split changed `Cargo.msrv.lock` at `5b8a8bb74`, so the
