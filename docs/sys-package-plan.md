@@ -2448,6 +2448,18 @@ records to
 `/Users/hoppworks/projects/rhai-dev-infra/verification-20261130-f19-hfs-probe/`.
 This is a filesystem-fixture limitation, not a product `NotUtf8` result.
 
+A separate owned 64 MiB MS-DOS FAT image probe on native macOS also created
+the raw `0xFF` name but listed `rhai-invalid-%FF` and its AppleDouble companion,
+not an invalid UTF-8 name. Its actual public `read_dir` behavior was therefore
+not run or accepted for F19. The image was ejected and its exact mount/scope
+removed; original create/list/mount/detach/cleanup receipts are in
+`/Users/hoppworks/projects/rhai-dev-infra/verification-20261130-f19-fat-probe/`
+(`SHA256SUMS` SHA-256
+`654f1c6763b039ae6be7739fb3edb4041464cafe72a0dda53c05d299c85a1500`).
+APFS, HFS+ and this FAT route do not supply the required fixture. Preserve
+the macOS F19 requirement and seek a verified native filesystem route before
+claiming acceptance; do not repeat these three preparations unchanged.
+
 ### Native POSIX E4 result (2026-11-30)
 
 At clean fork-main base `d34858c2c84a65cb7950cb9f3719d58c4cd77ad8`,
