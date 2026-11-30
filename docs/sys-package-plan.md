@@ -2755,6 +2755,24 @@ See `../.scratch/all-tickets/posix-x36-current-matrix-20261130/proof.md`.
 This adds sixteen named X36 rows, without closing X36, Ticket 03, B/C/F or
 the Windows/release matrix.
 
+### Current native POSIX X35 pipe-closed contrast reuse (2026-11-30)
+
+The existing full integration suites under
+`testing-environ,sys,net,f32_float` and
+`testing-environ,sys,net,metadata,serde` each contain the paired X35
+pipe-closed parent-exit selectors on native Darwin and LLLM Linux x86_64 at
+Rust/Cargo 1.77.2. DirectChild returns with its exact descendants alive;
+Managed returns after closing them. The Darwin observer uses kernel start
+identity and records host/sentinel survival; Linux uses pre-release PIDFDs
+and exact fixture reaping. The Linux paired Managed selector does not observe
+an unrelated sentinel, which remains a separate X37 claim. Current
+source/lock-bound GREENs reuse earlier reviewed package-level assertion REDs
+without a new build. The combined independent review initially blocked four
+rows under wider requirements, then a focused X35/X37 and package-RED
+correction passed them; both decisions are retained. See
+`../.scratch/all-tickets/posix-x35-current-reuse-20261130/proof.md`. This
+accepts eight named X35 rows only, not full X35, Ticket 03, B/C/F or release.
+
 ## Appendix A: precedents, condensed
 
 What each reference contributed to sections 3 and 4. Nothing was copied; each row was
