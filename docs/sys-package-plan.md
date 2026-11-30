@@ -2526,6 +2526,17 @@ the focused corrected review passed after both native cases were repeated.
 preserves both attempts. This closes only the named root-replacement and
 symlink-escape path; other cwd forms, Windows, Ticket 03 and release remain open.
 
+### Native POSIX X1/X3/X12/X15 capture and result data (2026-11-30)
+
+The public-Engine process test now writes separate child PID/exit records for
+each `run_raw` and `run` call at exit 0 and 7. Independent readback and
+`ESRCH` follow each call. Native Darwin and LLLM Linux/Rust 1.77.2 each
+produced four intended wrong-expectation RED 101 controls and restored
+base and `sync,unchecked` GREENs for successful/nonzero results, exact
+separate binary streams and lossy text. Source/lock, original logs, exact
+cleanup and combined PASS are in [the capture proof](../.scratch/all-tickets/posix-process-capture-20261130/proof.md).
+Other profiles, Windows, Ticket 03 and A–F/release remain open.
+
 ## Appendix A: precedents, condensed
 
 What each reference contributed to sections 3 and 4. Nothing was copied; each row was

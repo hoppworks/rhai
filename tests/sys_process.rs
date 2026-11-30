@@ -4930,36 +4930,53 @@ fn run_raw_captures_exact_stream_bytes_and_nonzero_exit_as_data() {
 
     for code in [0, 7] {
         let records = TempDir::new();
-        let record_path = records.path().join("child-record.txt");
-        let record_path = record_path.to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
-        let script = format!(
-            r#"run_raw("{executable}", ["--exact", "process_fixture", "--nocapture", "--quiet"], #{{
+        let raw_record = records.path().join("raw-child-record.txt");
+        let text_record = records.path().join("text-child-record.txt");
+        let script = |record_path: &std::path::Path| {
+            let record_path = record_path.to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
+            format!(r#"run_raw("{executable}", ["--exact", "process_fixture", "--nocapture", "--quiet"], #{{
                 env_clear: true,
                 env: #{{ {FIXTURE_ENV}: "{code}", {FIXTURE_RECORD_ENV}: "{record_path}" }},
                 max_output: 1024,
                 timeout: 5
-            }})"#
-        );
-        let result = engine.eval::<Map>(&script).unwrap();
+            }})"#)
+        };
+        let result = engine.eval::<Map>(&script(&raw_record)).unwrap();
         assert_eq!(result["success"].as_bool().unwrap(), code == 0);
         assert_eq!(result["code"].as_int().unwrap(), code);
         assert!(result["stdout_complete"].as_bool().unwrap());
         assert!(result["stderr_complete"].as_bool().unwrap());
         let mut expected_stdout = LIBTEST_QUIET_START.to_vec();
         expected_stdout.extend_from_slice(&[0x00, 0x41, 0xff]);
-        assert_eq!(result["stdout"].clone().try_cast::<Blob>().unwrap(), expected_stdout);
-        assert_eq!(result["stderr"].clone().try_cast::<Blob>().unwrap(), [0xfe, 0x42, 0x00]);
-        assert_child_record(&records.path().join("child-record.txt"), code);
+        let raw_stdout = result["stdout"].clone().try_cast::<Blob>().unwrap();
+        let raw_stderr = result["stderr"].clone().try_cast::<Blob>().unwrap();
+        assert_eq!(raw_stdout, expected_stdout);
+        assert_eq!(raw_stderr, [0xfe, 0x42, 0x00]);
+        assert_child_record(&raw_record, code);
         let expected_stdout_text = String::from_utf8_lossy(&expected_stdout);
         let expected_stderr_text = String::from_utf8_lossy(&[0xfe, 0x42, 0x00]);
-        let text_result = engine.eval::<Map>(&script.replacen("run_raw(", "run(", 1)).unwrap();
+        let text_result = engine.eval::<Map>(&script(&text_record).replacen("run_raw(", "run(", 1)).unwrap();
         assert_eq!(text_result["success"].as_bool().unwrap(), code == 0);
         assert_eq!(text_result["code"].as_int().unwrap(), code);
         assert!(text_result["stdout_complete"].as_bool().unwrap());
         assert!(text_result["stderr_complete"].as_bool().unwrap());
-        assert_eq!(text_result["stdout"].as_immutable_string_ref().unwrap().as_str(), expected_stdout_text);
+        let text_stdout = text_result["stdout"].as_immutable_string_ref().unwrap();
+        assert_eq!(text_stdout.as_str(), expected_stdout_text);
         assert_eq!(text_result["stderr"].as_immutable_string_ref().unwrap().as_str(), expected_stderr_text);
-        assert_child_record(&records.path().join("child-record.txt"), code);
+        assert_child_record(&text_record, code);
+        eprintln!(
+            "capture code={code} raw_child={:?} text_child={:?} raw_stdout_bytes={} raw_stderr_bytes={} both_reaped=ESRCH",
+            std::fs::read_to_string(&raw_record).unwrap().trim(),
+            std::fs::read_to_string(&text_record).unwrap().trim(),
+            raw_stdout.len(), raw_stderr.len()
+        );
+        match std::env::var("RHAI_PROCESS_CAPTURE_WRONG_EXPECTATION").ok().as_deref() {
+            Some("x1") if code == 0 => assert_eq!(result["success"].as_bool(), Ok(false), "X1 deliberate wrong success expectation"),
+            Some("x3") if code == 7 => assert_eq!(text_result["success"].as_bool(), Ok(true), "X3 deliberate wrong nonzero-exit expectation"),
+            Some("x12") if code == 7 => assert_eq!(raw_stderr, expected_stdout, "X12 deliberate wrong stream-separation expectation"),
+            Some("x15") if code == 7 => assert_eq!(text_stdout.as_str(), expected_stdout_text.replace('\u{fffd}', "?"), "X15 deliberate wrong lossy-text expectation"),
+            _ => {}
+        }
     }
 }
 

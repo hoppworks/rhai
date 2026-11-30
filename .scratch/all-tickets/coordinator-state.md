@@ -2,8 +2,8 @@
 
 ## Decision and next action — 2026-11-30
 
-- Continue all tickets. POSIX X13/P14/F23/P11/X7 and Darwin P2/P10/X2/X4–X6/X8/X11 accepted.
-  Next inspect Darwin X3/X15 proof; Windows login and macOS F19 remain open.
+- Continue all tickets. POSIX X1/X3/X7/X12/X13/X15/P11/P14/F23 and Darwin P2/P10/X2/X4–X6/X8/X11 accepted.
+  Next inspect Darwin X9/X10; Windows login and macOS F19 remain open.
 - Fork `https://github.com/hoppworks/rhai.git` has only remote `main`; verify
   HEAD before atomic push. Use lowercase `hoppworks <daniel@hoppworks.de>`;
   never write upstream or touch dirty project-main/foreign worktrees.
@@ -52,19 +52,20 @@
 - Current Darwin/Linux `no_index+sync+metadata` accepts three REDs and
   110/0/0 versus 108/0/0 suites; `unchecked` accepts five REDs and 159/0/2
   versus 166/0/3. Two `posix-current-*-20261130/` proofs bind lock and review.
-- Current numeric integration at source `5fbc738f1` accepts four REDs per
-  host and ten-target suites: `f32_float` Darwin 166/0/2, Linux 173/0/3;
-  `only_i32,no_float` Darwin 142/0/2, Linux 141/0/2. The
-  `posix-current-numeric-20261130/` proof binds original hashes and review.
+- Current numeric integration at `5fbc738f1` accepts four REDs per host:
+  `f32_float` Darwin 166/0/2, Linux 173/0/3; `only_i32,no_float` Darwin
+  142/0/2, Linux 141/0/2; `posix-current-numeric-20261130/` binds review.
 - Current `metadata,serde` Darwin/Linux passes 192/0/2 and 199/0/3;
-  `sync` passes 169/0/2 and 176/0/3, with three REDs per host, exact cleanup,
-  33-file manifests and combined review; see `posix-current-metadata-sync-20261130/`.
+  `sync` passes 169/0/2 and 176/0/3, three REDs/host, exact cleanup and
+  combined review; see `posix-current-metadata-sync-20261130/`.
   Current combined sync+unchecked passes 164/171; no_index/sync/metadata/unchecked
   passes 105/103 with four REDs and review; see `posix-current-sync-unchecked-20261130/`.
 - POSIX E4 raw OS bytes and `env_var`/`env_vars` omission pass Darwin/Linux
   base+three profiles with RED101/review/cleanup; see `posix-e4-raw-env-20261130/proof.md`.
 - POSIX P11/X7 opened-root cwd/escape accepts Darwin/Linux1.77.2 base/sync+unchecked
   with child PID/CWD readback, RED/GREEN and focused correction review; see `posix-p11-x7-cwd-20261130/` (attempt01 BLOCK retained).
+- POSIX X1/X3/X12/X15 capture accepts Darwin/Linux1.77.2 base/sync+unchecked,
+  four REDs/host, distinct raw/text child records and combined review; see `posix-process-capture-20261130/`.
 - Darwin1.77.2 base/sync+unchecked P2/P10/X2/X8 and X4–X6/X11 accept eight
   REDs/eight GREENs, child readbacks/ESRCH and two combined reviews; see
   `darwin-process-no-start-20261130/`, `darwin-process-argv-env-20261130/`.
@@ -95,6 +96,5 @@
   CWD candidate foreign. Preserve both original VMs and all foreign work.
 - macOS F19 remains open: APFS gave `EILSEQ`; own writable HFS+ returned a
   percent-escaped `%FF` listing. Probe/export preserved; exact image removed.
-- Prior attempts, causes, proofs and limits stay in `.scratch/all-tickets/`,
-  `docs/sys-package-plan.md` and `git show ebff5c3:.scratch/all-tickets/coordinator-state.md`;
-  this state resets neither budgets nor approvals.
+- Prior attempts, causes, proofs and limits: `.scratch/all-tickets/`,
+  `docs/sys-package-plan.md`, `git show ebff5c3:.scratch/all-tickets/coordinator-state.md`; no budget/approval reset.
