@@ -4,7 +4,7 @@
 
 - Continue authorized all-tickets implementation. Current POSIX default,
   `no_index+sync+metadata`, `unchecked`, numeric, metadata/serde, sync, X21 and
-  X30 slices are reviewed. Next check macOS F19 and Windows guest custody.
+  X30 plus Darwin F22 slices are reviewed. Next inspect Windows guest custody.
 - The fork `https://github.com/hoppworks/rhai.git` has only remote `main`.
   Verify remote HEAD before each atomic commit/push to that
   fork only, with author/committer exactly lowercase `hoppworks

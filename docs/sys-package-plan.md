@@ -2362,6 +2362,24 @@ matrix. Both pre-assertion dependency preparations and cumulative consumption ar
 preserved. The final runtime, source-transfer and staging copies are retired;
 reuse the accepted evidence rather than historical deleted build paths.
 
+### Native Darwin F22 result (2026-11-30)
+
+At clean fork-main `0a6ce374929c805f86a90665080f34e93e81f4b4`, native
+Darwin arm64/Rust-Cargo 1.77.2 accepts the three named F22 real-OS path cases
+under `testing-environ,sys,metadata` plus base, `sync`, `unchecked` and
+`sync,unchecked`. Three private wrong host-readback expectations failed at
+their intended assertions after the public Engine scripts wrote through an
+absolute symlink, a symlink followed by `..`, and a configured-root symlink
+followed by `..`. The original test bytes were restored; `sys_fs`,
+`sys_policy` and `sys_env` passed 73/0/0, 74/0/0, 71/0/0 and 72/0/0.
+The optional lock, 35 original hashes, 1,800-second scoped runner, exact own
+cleanup and one combined independent Standards/Spec review passed; see
+[`darwin-f22-20261130/proof.md`](../.scratch/all-tickets/darwin-f22-20261130/proof.md).
+Every restored suite also printed the F19 `EILSEQ` fixture-creation skip;
+its `NotUtf8` assertion did not run. Thus macOS F19, native Windows and
+other feature/toolchain and broader ticket/release rows remain open. The
+earlier Linux F19/F22 proof keeps its original source/lock scope.
+
 ## Appendix A: precedents, condensed
 
 What each reference contributed to sections 3 and 4. Nothing was copied; each row was
