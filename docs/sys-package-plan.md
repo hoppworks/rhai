@@ -401,13 +401,16 @@ tests are written from scratch against this contract. Phase numbers refer to sec
 | R7 | `try { ... } catch (e)` around a denied call | `e` is a `SysError`; `e.kind` is the variant name, `e.message` starts with it, `e.io_kind` names the `io::ErrorKind` for I/O errors, and the script continues after the catch | D5 | 1 |
 
 Current native POSIX R6 metadata coverage at Rust/Cargo 1.77.2 is accepted for
-the recorded `metadata,serde` profiles: package-isolated public Engine JSON
-contains nonempty rendered comments on all 70 Sys and 44 Net function entries.
-The initial Net test exposed missing `NetError.to_string` comments; one Rust doc
-comment fixed it. Intended RED controls, restored full metadata/policy targets,
-source binding, exact cleanup and combined review are in
-`.scratch/all-tickets/posix-r6-all-metadata-20261130/proof.md`. Windows,
-`no_index`, `no_object` and release-wide R6 remain open.
+the recorded `metadata,serde` baseline and five further exact feature profiles
+on each of Darwin and Linux. Package-isolated public Engine JSON contains
+nonempty rendered comments on every registered function: 52 Sys/36 Net entries
+under `no_index`, 70 Sys/44 Net in the numeric profiles, and 44 Net under
+`net,no_object,metadata`. The initial Net test exposed missing
+`NetError.to_string` comments; one Rust doc comment fixed it. Intended RED
+controls, restored full metadata/policy targets, source binding, exact cleanup
+and combined reviews are in
+`.scratch/all-tickets/posix-r6-all-metadata-20261130/proof.md`. Native Windows,
+other feature combinations and release-wide R6 remain open.
 
 Linux host-target negative-gate status (2026-10-15): R2 (`sys,no_std`) and R4 (`sys,no_object`) have accepted compiler-diagnostic proofs on lllm Linux x86_64/Rust 1.77.2; the related `net,no_std` and combined `sys,net,no_std` checks also emit their intended diagnostics. See `.scratch/all-tickets/unsupported-feature-release-20261015/proof.md`. WASM targets were not installed for that proof; it did not close the release matrix.
 

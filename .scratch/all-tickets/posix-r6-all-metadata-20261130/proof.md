@@ -1,8 +1,8 @@
 # Native POSIX R6: rendered comments on every registered function
 
-Status: accepted for the exact native POSIX metadata profiles below after one
-combined independent Standards PASS / Spec PASS review. Windows, `no_index`,
-`no_object`, other feature combinations and integrated release remain open.
+Status: accepted for the exact native POSIX metadata profiles below after
+combined independent Standards PASS / Spec PASS reviews. Native Windows,
+other feature combinations and integrated release remain open.
 
 ## Public contract and source
 
@@ -70,3 +70,53 @@ absent. No foreign builds or VM sessions were touched. The independent review
 in the fixed Darwin folder, SHA-256
 `08957e6c32aecb783b1bd48e3a8d817b0f796fbe6e9f214852fc613015d6cbd5`,
 found no blocking Standards or Spec issue and accepted only these R6 profiles.
+
+## Current-source feature-matrix extension
+
+At fork-main `f16ebd40ed9c0ab537cd7bf219704af3926fde4e`, the same final
+515-input source archive and pinned optional lock were used on native Darwin
+arm64 and Workhorse Linux x86_64 with Rust/Cargo 1.77.2. The archive SHA-256
+is `b11578d96392377d367ba4016ab916ade1f612be2922b84a91890d204d9e46b5`.
+The current `Cargo.toml`, `Cargo.sys-msrv.lock`, two metadata tests and three
+package inputs match the pre/post hashes on both hosts. No product or test
+source was changed for this extension.
+
+| Exact features after `testing-environ,` | Darwin full targets | Linux full targets | Rendered function entries |
+|---|---|---|---|
+| `sys,net,no_index,sync,metadata` | Sys 30/0/0; Net 3/0/0 | Sys 28/0/0; Net 3/0/0 | Sys 52; Net 36 |
+| `sys,net,no_index,sync,metadata,unchecked` | Sys 30/0/0; Net 3/0/0 | Sys 28/0/0; Net 3/0/0 | Sys 52; Net 36 |
+| `sys,net,only_i32,no_float,metadata,serde` | Sys 29/0/0; Net 3/0/0 | Sys 27/0/0; Net 3/0/0 | Sys 70; Net 44 |
+| `sys,net,f32_float,metadata,serde` | Sys 29/0/0; Net 3/0/0 | Sys 27/0/0; Net 3/0/0 | Sys 70; Net 44 |
+| `net,no_object,metadata` | Net 3/0/0 | Net 3/0/0 | Net 44 |
+
+The final row is Net-only because `sys,no_object` is expressly unsupported.
+On **each** host, a wrong `read_file` metadata expectation in the first
+`no_index` profile and a wrong `connect` expectation in the Net-only profile
+exited Cargo 101 at the named public-Engine assertion; libtest reported one
+failed test in each case. Restored full target runs exited 0. The Sys and Net
+tests enumerate the actual registered package metadata and require nonempty
+rendered comments on every emitted function entry. Existing semantic and
+signature assertions in those targets also passed. No broader API or OS
+behavior is inferred from metadata JSON alone.
+
+The exact commands and feature strings are in each `run.sh`. The Mac originals
+are under `/Users/hoppworks/projects/rhai-dev-infra/verification-20261130-r6-feature-matrix-darwin/`;
+their original `SHA256SUMS` hashes to
+`f533ede83aae3134407891601470c6e6c9826f00cba5e5d1ed3ae89990ffe969`.
+Workhorse originals are under
+`/root/projects/rhai-dev-infra/verification-20261130-r6-feature-matrix-linux-workhorse/`,
+mirrored and hash-checked at
+`/Users/hoppworks/projects/rhai-dev-infra/verification-20261130-r6-feature-matrix-linux-mirror/`;
+their original manifest hashes to
+`c11eadeb91ad02dca82da8ff3878f1c23fe11c6613ca679d8b570df0675afb66`.
+Both scoped runners returned 0, all ten profile/host GREENs and four REDs
+have exported Cargo statuses, input hashes match pre/post, and each exact
+private runtime and outer session is absent. A fresh Workhorse readback after
+the combined review reconfirmed its original manifest, source archive and
+absence of its exact session; `remote-live-readback.txt` is in the Mac folder.
+The feature-extension combined independent review, SHA-256
+`73d87853836df4c43aa9e45fb1f24ce98be093e3a11fd9dee6a8fe3dff656e02`,
+returned Standards PASS / Spec PASS for these exact rows. It independently
+inspected the copied Linux evidence; the separate live remote readback above
+was performed by the coordinator. Native Windows R6 and integrated release
+acceptance remain open.

@@ -15,8 +15,7 @@
 - Darwin1.77.2 X21 cap+1, overlap/deadline and zero-cap base/sync/sync+unchecked accepted; see `darwin-x21-*-20261130/`, `darwin-x21-sync-unchecked-20261129/`, `darwin-sync-process-pair-20261130/`.
 - Native Darwin/LLLM1.77.2 X21 accepts same-step plus cap/deadline companions
   under four no_float profiles, net+f32_float and net+only_i32/no_float;
-  `posix-x21-*-overlap-20261130/` binds RED/GREEN/review/cleanup. The first
-  Darwin launcher lost its runner code; no clean exit is claimed for it.
+  `posix-x21-*-overlap-20261130/` binds RED/GREEN/review/cleanup. First Darwin launcher exit unrecorded.
 - Current Darwin/LLLM1.77.2 X21 metadata/serde+sync accepts four same-step/cap and four reused deadline rows:
   16 RED101/GREEN0 Cargo results, child/owner readbacks and follow-up PASS after fixture-transfer BLOCK; see `posix-x21-metadata-sync-reuse-20261130/`.
 - Current Darwin/Workhorse1.77.2 zero cap accepts `no_index` scalar Direct+Managed in three profiles (24 RED, six 8/0/0 targets) and `run_raw` Direct+Managed base/sync+unchecked (24 RED, four full targets GREEN). PID/PGID/ESRCH and combined reviews PASS; see `posix-x21-noindex-*-20261130/`, `posix-x21-raw-zero-20261130/`. Darwin raw runner numeric exit unrecorded.
@@ -78,7 +77,7 @@
 - Darwin1.77.2 pending-stdin BrokenPipe accepts base/`sync`/`unchecked`/`sync,unchecked`
   with live fd-0, typed error, cleanup and review; see `darwin-stdin-unchecked-20261130/`,
   `darwin-stdin-sync-unchecked-20261130/`, `darwin-sync-process-pair-20261130/`.
-- Package A/E, POSIX R6 (70 Sys/44 Net metadata entries), R5 (12), 16 compiler and six package-alone runtime cells accepted (`posix-r6-all-metadata-20261130/`, `posix-r5-*-20261130/`, `package-negative-current-20261130/`, `package-alone-runtime-current-20261130/`); B/C/D/F, X21/Ticket 03/release, Windows and remaining matrix open; production approval separate.
+- Package A/E, POSIX R6 baseline plus five feature profiles per host (Sys 52/70, Net 36/44), R5 (12), 16 compiler and six package-alone runtime cells accepted (`posix-r6-all-metadata-20261130/`, `posix-r5-*-20261130/`, `package-negative-current-20261130/`, `package-alone-runtime-current-20261130/`); B/C/D/F, X21/Ticket 03/release, Windows and remaining matrix open; production approval separate.
 
 ## Custody, causes and boundaries
 
