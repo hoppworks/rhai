@@ -2766,7 +2766,7 @@ status and cleanup records are bound at
 
 The later current default Core suite proof covers the remaining standard
 Core test command on these two native hosts. Windows, other Core feature
-combinations, optional-package MSRV, other release feature rows, Ticket 03
+combinations, Windows optional-package MSRV, other release feature rows, Ticket 03
 and full release remain open.
 
 ### Current native POSIX default Core Rust 1.66 suite (2026-11-30)
@@ -2781,8 +2781,24 @@ behavior; the new suites were independently run at the current revision.
 Both private runtimes were retired after verified evidence export. One
 combined independent Standards/Spec review passed both host cells; see
 [`core-msrv-full-suite-20261130/proof.md`](../.scratch/all-tickets/core-msrv-full-suite-20261130/proof.md).
-This is default Core compatibility, not optional-package or complete
-release acceptance; Windows and other feature combinations remain open.
+This is default Core compatibility. The subsequent optional-package
+compiler gate is recorded below; Windows and other feature combinations
+remain open.
+
+### Current native POSIX sys/net Rust 1.77.2 compiler gate (2026-11-30)
+
+The two native POSIX cells of the `sys_net_msrv` CI job now pass at the
+current fork source: Darwin arm64 and Workhorse Linux x86_64 each ran
+`cargo +1.77.2 check --locked --features testing-environ,sys,net --lib`
+with the separate optional-package lock. Both commands and private scoped
+runners exited 0, the lock remained unchanged, original manifests were
+verified on their hosts and after Workhorse export, and exact owned build
+scopes were removed. A single independent Standards/Spec review passed
+both cells; see
+[`sysnet-msrv-current-20261130/proof.md`](../.scratch/all-tickets/sysnet-msrv-current-20261130/proof.md).
+This is the combined optional compiler gate only. Native Windows,
+package-alone/negative/other feature gates, behavior coverage and full
+release remain open at their respective bindings.
 
 ### Current native POSIX X36 setup-failure profiles (2026-11-30)
 
