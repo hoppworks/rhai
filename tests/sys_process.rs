@@ -6996,6 +6996,72 @@ fn zero_output_cap_reports_output_limit_with_an_empty_retained_prefix() {
     }
 }
 
+/// Raw process execution preserves an empty byte prefix and closes its owned scope.
+#[test]
+#[cfg(not(feature = "no_index"))]
+fn raw_zero_output_cap_closes_direct_child_and_managed_group() {
+    for (name, scope) in [("direct", ProcessScope::DirectChild), ("managed", ProcessScope::Managed)] {
+        let engine = engine(SysConfig::permissive().programs(ProgramPolicy::Any).process_scope(scope));
+        for stream in ["none", "stdout", "stderr"] {
+            let records = TempDir::new();
+            let record_path = records.path().join(format!("{name}-raw-zero-cap-{stream}.txt"));
+            let record_literal = record_path.to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
+            let output = match stream {
+                "none" => "",
+                "stdout" => "; printf x",
+                "stderr" => "; printf x >&2",
+                _ => unreachable!(),
+            };
+            let script = format!(r#"run_raw("/bin/sh", #{{ env_clear: true, env: #{{ RECORD: "{record_literal}" }}, stdin: "printf 'child-pid=%s\\n' \"$$\" > \"$RECORD\"; /bin/ps -o pgid= -p \"$$\" >> \"$RECORD\"{output}", max_output: 0, timeout: 5 }})"#);
+            let outcome = engine.eval::<Map>(&script);
+
+            // Read the child record and OS state before any wrong-expectation control.
+            let record = std::fs::read_to_string(&record_path).expect("raw child PID record");
+            let mut lines = record.lines();
+            let pid: libc::pid_t = lines.next().unwrap().strip_prefix("child-pid=").unwrap().parse().unwrap();
+            let pgid: libc::pid_t = lines.next().expect("raw child process group").trim().parse().unwrap();
+            assert_eq!(unsafe { libc::kill(pid, 0) }, -1, "raw zero-cap {stream} child {pid} is still present");
+            assert_eq!(std::io::Error::last_os_error().raw_os_error(), Some(libc::ESRCH));
+            if scope == ProcessScope::Managed {
+                assert_eq!(pgid, pid, "managed raw child must lead its own process group");
+                assert_eq!(unsafe { libc::kill(-pgid, 0) }, -1, "managed raw group {pgid} is still present");
+                assert_eq!(std::io::Error::last_os_error().raw_os_error(), Some(libc::ESRCH));
+            }
+            eprintln!("x21_raw_zero_cap scope={name} stream={stream} child_pid={pid} child_pgid={pgid} child_absent=true group_absent={}", scope == ProcessScope::Managed);
+
+            let wrong = std::env::var("RHAI_RAW_ZERO_CAP_WRONG_SCOPE").ok().as_deref() == Some(name)
+                && std::env::var("RHAI_RAW_ZERO_CAP_WRONG_STREAM").ok().as_deref() == Some(stream);
+            let expected_prefix: &[u8] = if wrong { b"x" } else { b"" };
+            if stream == "none" {
+                let result = outcome.expect("silent raw child must succeed under a zero cap");
+                assert!(result["success"].as_bool().unwrap());
+                assert_eq!(result["code"].as_int().unwrap(), 0);
+                assert!(result["stdout_complete"].as_bool().unwrap());
+                assert!(result["stderr_complete"].as_bool().unwrap());
+                assert_eq!(result["stdout"].clone().try_cast::<Blob>().unwrap(), expected_prefix, "raw silent stdout");
+                assert_eq!(result["stderr"].clone().try_cast::<Blob>().unwrap(), b"", "raw silent stderr");
+                continue;
+            }
+
+            let error = outcome.expect_err("raw child output must exceed the zero cap");
+            let sys_error = match error.as_ref() {
+                EvalAltResult::ErrorRuntime(value, _) => value.clone().try_cast::<SysError>().expect("typed SysError"),
+                other => panic!("unexpected raw output-limit error: {other:?}"),
+            };
+            let SysError::Process { cause: ProcessCause::OutputLimit(_), report } = sys_error else {
+                panic!("expected raw OutputLimit process report, got {sys_error:?}");
+            };
+            if stream == "stdout" {
+                assert_eq!(report.stdout_bytes(), expected_prefix, "raw stdout prefix");
+                assert!(!report.stdout_complete());
+            } else {
+                assert_eq!(report.stderr_bytes(), expected_prefix, "raw stderr prefix");
+                assert!(!report.stderr_complete());
+            }
+        }
+    }
+}
+
 #[test]
 #[cfg(not(feature = "no_index"))]
 fn run_deadline_returns_bounded_partial_output_after_terminating_child() {
