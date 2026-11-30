@@ -2,7 +2,7 @@
 
 ## Decision and next action — 2026-11-30
 
-- Next: X34 descendant faults; Windows password pending.
+- Next: Linux X34 descendant faults; Windows password pending.
 - Fork `https://github.com/hoppworks/rhai.git` has only remote `main`; verify HEAD before push.
   Use lowercase `hoppworks <daniel@hoppworks.de>`; never write upstream or touch dirty project-main/foreign worktrees.
 - Infrastructure split `5b8a8bb74` and Agent Skills `d602442`+retirement checked; contributor entry Cargo.
@@ -73,7 +73,7 @@
 - Darwin1.77.2 pending-stdin BrokenPipe accepts base/`sync`/`unchecked`/`sync,unchecked`
   with live fd-0, typed error, cleanup and review; see `darwin-stdin-unchecked-20261130/`,
   `darwin-stdin-sync-unchecked-20261130/`, `darwin-sync-process-pair-20261130/`.
-- First-cause/Direct faults accepted (`posix-first-cause-20261130/`, `posix-primary-*-20261130/`). Managed single-leader wait-fault/ACK passes Darwin/Linux base+combined (`posix-managed-wait-fault-20261130/`) and `no_float`/i32/combined profiles (`posix-managed-no-float-20261130/`): two RED/eight GREEN per host per source, exact PID/group ESRCH, reviews PASS. E/B Child.wait/32 fault rows retain proof (`posix-process-faults-20261130/`). R6/R5/compiler source-bound. B/C/D/F, Ticket 03/release, Windows/matrix open; production separate.
+- First-cause/Direct faults accepted (`posix-first-cause-20261130/`, `posix-primary-*-20261130/`). Managed leader fault/ACK passes Darwin/Linux base+combined and no_float/i32 profiles (`posix-managed-wait-fault-20261130/`, `posix-managed-no-float-20261130/`). Darwin descendant fault base/sync+unchecked passes RED/GREEN/review with nine PID/three group ESRCH (`darwin-managed-desc-fault-20261130/`). E/B Child.wait/32 retain proof (`posix-process-faults-20261130/`). R6/R5/compiler source-bound. B/C/D/F, Ticket 03/release, Linux descendant faults, Windows/matrix open; production separate.
 
 ## Custody, causes and boundaries
 

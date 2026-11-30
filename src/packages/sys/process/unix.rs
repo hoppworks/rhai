@@ -5823,6 +5823,486 @@ mod tests {
         );
     }
 
+    #[cfg(all(
+        target_os = "macos",
+        not(feature = "no_index"),
+        not(feature = "no_float")
+    ))]
+    const MANAGED_DESC_LEADER: &str =
+        "packages::sys::process::unix::tests::managed_wait_fault_descendant_leader_fixture";
+    #[cfg(all(
+        target_os = "macos",
+        not(feature = "no_index"),
+        not(feature = "no_float")
+    ))]
+    const MANAGED_DESC_WORKER: &str =
+        "packages::sys::process::unix::tests::managed_wait_fault_descendant_worker_fixture";
+    #[cfg(all(
+        target_os = "macos",
+        not(feature = "no_index"),
+        not(feature = "no_float")
+    ))]
+    const MANAGED_DESC_LEAF: &str =
+        "packages::sys::process::unix::tests::managed_wait_fault_descendant_leaf_fixture";
+
+    #[cfg(all(
+        target_os = "macos",
+        not(feature = "no_index"),
+        not(feature = "no_float")
+    ))]
+    fn managed_desc_root() -> PathBuf {
+        PathBuf::from(std::env::var_os("RHAI_MANAGED_DESC_ROOT").expect("owned descendant root"))
+    }
+
+    #[cfg(all(
+        target_os = "macos",
+        not(feature = "no_index"),
+        not(feature = "no_float")
+    ))]
+    fn managed_desc_record(path: &Path, contents: &str) {
+        let temporary = path.with_extension(format!("{}.tmp", std::process::id()));
+        fs::write(&temporary, contents).expect("write owned descendant record");
+        fs::rename(&temporary, path).expect("publish owned descendant record");
+    }
+
+    #[cfg(all(
+        target_os = "macos",
+        not(feature = "no_index"),
+        not(feature = "no_float")
+    ))]
+    fn managed_desc_wait(path: &Path, duration: Duration) -> bool {
+        let deadline = Instant::now() + duration;
+        while !path.exists() && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(5));
+        }
+        path.exists()
+    }
+
+    #[cfg(all(
+        target_os = "macos",
+        not(feature = "no_index"),
+        not(feature = "no_float")
+    ))]
+    #[derive(Clone, Debug)]
+    struct ManagedDescIdentity {
+        pid: i32,
+        parent: i32,
+        group: i32,
+        start_seconds: u64,
+        start_micros: u64,
+        state: u32,
+    }
+
+    #[cfg(all(
+        target_os = "macos",
+        not(feature = "no_index"),
+        not(feature = "no_float")
+    ))]
+    fn managed_desc_identity(pid: i32) -> io::Result<Option<ManagedDescIdentity>> {
+        let mut info = std::mem::MaybeUninit::<libc::proc_bsdinfo>::uninit();
+        let size = std::mem::size_of::<libc::proc_bsdinfo>() as i32;
+        // SAFETY: libproc receives a correctly sized writable buffer; fields are read only
+        // after the kernel reports that the complete structure was written.
+        let received = unsafe {
+            libc::proc_pidinfo(
+                pid,
+                libc::PROC_PIDTBSDINFO,
+                0,
+                info.as_mut_ptr().cast(),
+                size,
+            )
+        };
+        if received <= 0 {
+            let error = io::Error::last_os_error();
+            return if error.raw_os_error() == Some(libc::ESRCH) {
+                Ok(None)
+            } else {
+                Err(error)
+            };
+        }
+        if received != size {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "short native identity",
+            ));
+        }
+        // SAFETY: the successful call initialized all bytes of proc_bsdinfo.
+        let info = unsafe { info.assume_init() };
+        if info.pbi_pid != pid as u32 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "PID changed during identity read",
+            ));
+        }
+        Ok(Some(ManagedDescIdentity {
+            pid,
+            parent: info.pbi_ppid as i32,
+            group: info.pbi_pgid as i32,
+            start_seconds: info.pbi_start_tvsec,
+            start_micros: info.pbi_start_tvusec,
+            state: info.pbi_status,
+        }))
+    }
+
+    #[cfg(all(
+        target_os = "macos",
+        not(feature = "no_index"),
+        not(feature = "no_float")
+    ))]
+    fn managed_desc_observe(root: &Path, host_pid: i32) -> [ManagedDescIdentity; 3] {
+        for name in ["leader-record", "worker-record", "leaf-record"] {
+            assert!(
+                managed_desc_wait(&root.join(name), Duration::from_secs(4)),
+                "{name} missing before managed fault trigger"
+            );
+        }
+        let leader = record_field_pid(&root.join("leader-record"), "child-pid").unwrap();
+        let worker = record_field_pid(&root.join("worker-record"), "worker-pid").unwrap();
+        let leaf = record_field_pid(&root.join("leaf-record"), "leaf-pid").unwrap();
+        assert_eq!(
+            record_field_pid(&root.join("leader-record"), "worker").unwrap(),
+            worker
+        );
+        assert_eq!(
+            record_field_pid(&root.join("worker-record"), "leaf").unwrap(),
+            leaf
+        );
+        let members = [leader, worker, leaf].map(|pid| {
+            managed_desc_identity(pid)
+                .expect("native descendant identity read")
+                .expect("descendant stays present until identity ACK")
+        });
+        assert_eq!(members[0].parent, host_pid);
+        assert_eq!(members[1].parent, leader);
+        assert_eq!(members[2].parent, worker);
+        assert!(members
+            .iter()
+            .all(|member| member.group == leader && member.state != libc::SZOMB));
+        // SAFETY: read-only query of this fixture host's own process group.
+        assert_ne!(leader, unsafe { libc::getpgrp() });
+        for member in &members {
+            let again = managed_desc_identity(member.pid)
+                .unwrap()
+                .expect("member remains live before ACK");
+            assert_eq!(
+                (
+                    again.parent,
+                    again.group,
+                    again.start_seconds,
+                    again.start_micros
+                ),
+                (
+                    member.parent,
+                    member.group,
+                    member.start_seconds,
+                    member.start_micros
+                )
+            );
+            eprintln!(
+                "managed_desc_pretrigger pid={} parent={} group={} start={}:{} live=true",
+                member.pid, member.parent, member.group, member.start_seconds, member.start_micros
+            );
+        }
+        managed_desc_record(
+            &root.join("identity-ack"),
+            "three native identities verified\n",
+        );
+        members
+    }
+
+    #[cfg(all(
+        target_os = "macos",
+        not(feature = "no_index"),
+        not(feature = "no_float")
+    ))]
+    #[test]
+    fn managed_wait_fault_descendant_leaf_fixture() {
+        if std::env::var("RHAI_MANAGED_DESC_ROLE").ok().as_deref() != Some("leaf") {
+            return;
+        }
+        let root = managed_desc_root();
+        managed_desc_record(
+            &root.join("leaf-record"),
+            &format!("leaf-pid={}\n", std::process::id()),
+        );
+        assert!(
+            managed_desc_wait(&root.join("release"), Duration::from_secs(15)),
+            "leaf fallback release missing"
+        );
+    }
+
+    #[cfg(all(
+        target_os = "macos",
+        not(feature = "no_index"),
+        not(feature = "no_float")
+    ))]
+    #[test]
+    fn managed_wait_fault_descendant_worker_fixture() {
+        if std::env::var("RHAI_MANAGED_DESC_ROLE").ok().as_deref() != Some("worker") {
+            return;
+        }
+        let root = managed_desc_root();
+        let mut leaf = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", MANAGED_DESC_LEAF, "--nocapture", "--quiet"])
+            .env_clear()
+            .env("RHAI_MANAGED_DESC_ROLE", "leaf")
+            .env("RHAI_MANAGED_DESC_ROOT", &root)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("start fixture leaf");
+        managed_desc_record(
+            &root.join("worker-record"),
+            &format!("worker-pid={} leaf={}\n", std::process::id(), leaf.id()),
+        );
+        assert!(
+            managed_desc_wait(&root.join("release"), Duration::from_secs(15)),
+            "worker fallback release missing"
+        );
+        leaf.wait()
+            .expect("reap exact fixture leaf after fallback release");
+    }
+
+    #[cfg(all(
+        target_os = "macos",
+        not(feature = "no_index"),
+        not(feature = "no_float")
+    ))]
+    #[test]
+    fn managed_wait_fault_descendant_leader_fixture() {
+        if std::env::var("RHAI_MANAGED_DESC_ROLE").ok().as_deref() != Some("leader") {
+            return;
+        }
+        let root = managed_desc_root();
+        let mut worker = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", MANAGED_DESC_WORKER, "--nocapture", "--quiet"])
+            .env_clear()
+            .env("RHAI_MANAGED_DESC_ROLE", "worker")
+            .env("RHAI_MANAGED_DESC_ROOT", &root)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("start fixture worker");
+        if !managed_desc_wait(&root.join("worker-record"), Duration::from_secs(4))
+            || !managed_desc_wait(&root.join("leaf-record"), Duration::from_secs(4))
+        {
+            fs::write(root.join("release"), b"fixture readiness fallback\n").unwrap();
+            worker.wait().expect("reap worker after readiness fallback");
+            panic!("managed descendants were not ready");
+        }
+        managed_desc_record(
+            &root.join("leader-record"),
+            &format!("child-pid={} worker={}\n", std::process::id(), worker.id()),
+        );
+        if !managed_desc_wait(&root.join("identity-ack"), Duration::from_secs(5)) {
+            fs::write(root.join("release"), b"identity fallback\n").unwrap();
+            worker
+                .wait()
+                .expect("reap worker after missing identity ACK");
+            return;
+        }
+        std::io::stdout()
+            .write_all(&vec![b'X'; 8192])
+            .expect("write real output overflow");
+        std::io::stdout().flush().unwrap();
+        assert!(
+            managed_desc_wait(&root.join("release"), Duration::from_secs(15)),
+            "leader fallback release missing"
+        );
+        worker.wait().expect("reap worker after fallback release");
+    }
+
+    #[cfg(all(
+        target_os = "macos",
+        not(feature = "no_index"),
+        not(feature = "no_float")
+    ))]
+    #[test]
+    fn managed_output_limit_wait_fault_closes_leader_worker_and_leaf() {
+        const SELF: &str = "packages::sys::process::unix::tests::managed_output_limit_wait_fault_closes_leader_worker_and_leaf";
+        if std::env::var("RHAI_MANAGED_DESC_CONTROLLER")
+            .ok()
+            .as_deref()
+            == Some("inner")
+        {
+            let root = managed_desc_root();
+            let (retired, service_gate) = fail_cleanup_wait_for_next_execution();
+            struct ReleaseGate(Arc<AtomicBool>);
+            impl Drop for ReleaseGate {
+                fn drop(&mut self) {
+                    self.0.store(true, Ordering::Release);
+                }
+            }
+            let _gate = ReleaseGate(Arc::clone(&service_gate));
+            let executable = std::env::current_exe()
+                .unwrap()
+                .to_string_lossy()
+                .to_string();
+            let mut engine = Engine::new();
+            let package = SysPackage::new(
+                SysConfig::default()
+                    .programs(ProgramPolicy::AllowList(vec![executable.clone()]))
+                    .process_scope(ProcessScope::Managed)
+                    .max_output(4096),
+            )
+            .unwrap();
+            package.register_into_engine(&mut engine);
+            let root_literal = quote_rhai(root.to_str().unwrap());
+            let script = format!(
+                "run({}, [\"--exact\", {}, \"--nocapture\", \"--quiet\"], #{{ env_clear: true, env: #{{ \"RHAI_MANAGED_DESC_ROLE\": \"leader\", \"RHAI_MANAGED_DESC_ROOT\": {root_literal} }}, timeout: 6.0, max_output: 4096 }})",
+                quote_rhai(&executable), quote_rhai(MANAGED_DESC_LEADER));
+            let host_pid = std::process::id() as i32;
+            let observer_root = root.clone();
+            let observer = thread::spawn(move || managed_desc_observe(&observer_root, host_pid));
+            let started = Instant::now();
+            let result = engine.eval::<crate::Map>(&script);
+            let members = observer
+                .join()
+                .expect("native descendant observer completed");
+            fs::write(root.join("api-returned"), b"public run returned\n").unwrap();
+            let error = result.expect_err("injected wait fault after output overflow must error");
+            let sys_error = match error.as_ref() {
+                EvalAltResult::ErrorRuntime(value, _) => {
+                    value.clone().try_cast::<SysError>().unwrap()
+                }
+                other => panic!("expected typed process error, got {other:?}"),
+            };
+            let (cause, report) = match &sys_error {
+                SysError::Process { cause, report } => (cause.clone(), report.clone()),
+                other => panic!("expected process report, got {other:?}"),
+            };
+            let owner_retained_at_return = !retired.load(Ordering::Acquire);
+            service_gate.store(true, Ordering::Release);
+            let deadline = Instant::now() + Duration::from_secs(5);
+            while !retired.load(Ordering::Acquire) && Instant::now() < deadline {
+                thread::sleep(Duration::from_millis(5));
+            }
+            let owner_retired = retired.load(Ordering::Acquire);
+            let absent = members.each_ref().map(|member| {
+                let deadline = Instant::now() + Duration::from_secs(3);
+                while !matches!(managed_desc_identity(member.pid), Ok(None))
+                    && Instant::now() < deadline
+                {
+                    thread::sleep(Duration::from_millis(5));
+                }
+                matches!(managed_desc_identity(member.pid), Ok(None))
+            });
+            // SAFETY: signal zero only queries the child-led group observed before output.
+            let group_probe = unsafe { libc::kill(-members[0].group, 0) };
+            let group_errno = io::Error::last_os_error().raw_os_error();
+            eprintln!("managed_desc_fault_boundary leader={} worker={} leaf={} group={} absent={absent:?} group_probe={group_probe} group_errno={group_errno:?} owner_retained={owner_retained_at_return} owner_retired={owner_retired} elapsed_ms={}",
+                members[0].pid, members[1].pid, members[2].pid, members[0].group, started.elapsed().as_millis());
+            fs::write(root.join("release"), b"normal cleanup\n").unwrap();
+            assert!(
+                owner_retained_at_return && owner_retired,
+                "managed owner custody was lost"
+            );
+            assert!(
+                absent.iter().all(|value| *value),
+                "managed descendant survived cleanup"
+            );
+            assert_eq!((group_probe, group_errno), (-1, Some(libc::ESRCH)));
+            assert!(
+                matches!(cause, ProcessCause::OutputLimit(_)),
+                "primary overflow cause changed: {cause:?}"
+            );
+            assert_eq!(report.stdout_bytes().len(), 4096);
+            let harness_prefix = b"\nrunning 1 test\n";
+            assert!(report.stdout_bytes().starts_with(harness_prefix));
+            assert!(
+                report.stdout_bytes()[harness_prefix.len()..]
+                    .iter()
+                    .all(|byte| *byte == b'X'),
+                "the captured prefix changed after the libtest header"
+            );
+            assert!(!report.stdout_complete() && !report.timed_out());
+            assert!(report.cleanup_diagnostics().iter().any(|diagnostic| {
+                diagnostic.operation() == "reap child"
+                    && diagnostic
+                        .message()
+                        .contains("injected non-consuming cleanup wait failure")
+            }));
+            if let SysError::Process {
+                cause: current,
+                report: current_report,
+            } = &sys_error
+            {
+                assert_eq!(
+                    (current, current_report),
+                    (&cause, &report),
+                    "published process error changed after service cleanup"
+                );
+            }
+            eprintln!("managed_desc_fault_result leader={} worker={} leaf={} group={} primary=OutputLimit report_frozen=true cleanup=ESRCH",
+                members[0].pid, members[1].pid, members[2].pid, members[0].group);
+            if std::env::var_os("RHAI_MANAGED_DESC_WRONG_EXPECTATION").is_some() {
+                assert!(
+                    !absent[1],
+                    "deliberately wrong managed worker closure expectation after exact cleanup"
+                );
+            }
+            drop(engine);
+            drop(package);
+            return;
+        }
+
+        let fixture = FixtureDir::new();
+        let release = fixture.0.join("release");
+        let nested = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", SELF, "--nocapture"])
+            .env("RHAI_MANAGED_DESC_CONTROLLER", "inner")
+            .env("RHAI_MANAGED_DESC_ROOT", &fixture.0)
+            .stdout(Stdio::inherit())
+            .stderr(Stdio::inherit())
+            .spawn()
+            .expect("start managed descendant controller");
+        let mut nested = NestedTestChild {
+            child: nested,
+            release: release.clone(),
+            setup_gate: Some(release.clone()),
+        };
+        let started = Instant::now();
+        let mut fallback_released = false;
+        let status = loop {
+            if let Some(status) = nested.try_wait().unwrap() {
+                break status;
+            }
+            if started.elapsed() > Duration::from_secs(8) && !fallback_released {
+                fs::write(&release, b"outer watchdog release\n").unwrap();
+                fallback_released = true;
+            }
+            assert!(
+                started.elapsed() < Duration::from_secs(20),
+                "managed descendant controller exceeded watchdog"
+            );
+            thread::sleep(Duration::from_millis(10));
+        };
+        fs::write(&release, b"outer exact cleanup\n").unwrap();
+        let pids = [
+            record_field_pid(&fixture.0.join("leader-record"), "child-pid").unwrap(),
+            record_field_pid(&fixture.0.join("worker-record"), "worker-pid").unwrap(),
+            record_field_pid(&fixture.0.join("leaf-record"), "leaf-pid").unwrap(),
+        ];
+        for pid in pids {
+            wait_for_pid_reaped(pid);
+        }
+        // SAFETY: signal zero only queries the child-led group recorded by the fixture.
+        assert_eq!(unsafe { libc::kill(-pids[0], 0) }, -1);
+        assert_eq!(io::Error::last_os_error().raw_os_error(), Some(libc::ESRCH));
+        eprintln!("managed_desc_fault_outer leader={} worker={} leaf={} group={} all=ESRCH fallback_released={fallback_released} status={status}",
+            pids[0], pids[1], pids[2], pids[0]);
+        assert!(
+            !fallback_released,
+            "outer watchdog participated in managed closure"
+        );
+        assert!(
+            status.success(),
+            "managed descendant contract failed: {status}"
+        );
+    }
+
     fn run_inner_pipe_setup_failure_case() {
         let record = PathBuf::from(std::env::var_os("RHAI_TEST_OWNER_RECORD").unwrap());
         let release = PathBuf::from(std::env::var_os("RHAI_TEST_OWNER_RELEASE").unwrap());

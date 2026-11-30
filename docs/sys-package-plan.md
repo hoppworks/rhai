@@ -3024,6 +3024,21 @@ records commands, manifests, cleanup and combined Standards/Spec **PASS**.
 This adds only the named feature rows; descendant faults, Windows, whole X34,
 Package C, Ticket 03 and release remain open.
 
+A native Darwin arm64/Rust 1.77.2 X34 descendant-fault slice now runs the
+public Engine `run` path with a Managed leader, worker and leaf. Before the
+4,096-byte output cap, an independent kernel observer verifies their exact
+parent chain, shared child-led group and start identities. A non-consuming
+cleanup-wait fault then preserves primary `OutputLimit`, the exact captured
+prefix and a frozen incomplete report. Retained ownership later retires and
+all three PIDs and their group are absent. One deliberately false post-cleanup
+assertion returned RED 101; restored base and `sync,unchecked` returned GREEN
+0. Separate host readbacks found nine exact PIDs and three groups `ESRCH`.
+The first candidate's review BLOCK and the corrected source-bound rerun are
+preserved in [the proof](../.scratch/all-tickets/darwin-managed-desc-fault-20261130/proof.md).
+The focused combined Standards/Spec review recheck **passed**. Linux descendant-fault behavior,
+natural kernel wait faults, Windows Jobs, other profiles and whole X34 remain
+open.
+
 ### Current native POSIX core Rust 1.66 gates (2026-11-30)
 
 The infrastructure split changed `Cargo.msrv.lock` at `5b8a8bb74`, so the
