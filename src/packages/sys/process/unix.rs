@@ -5824,21 +5824,21 @@ mod tests {
     }
 
     #[cfg(all(
-        target_os = "macos",
+        any(target_os = "linux", target_os = "macos"),
         not(feature = "no_index"),
         not(feature = "no_float")
     ))]
     const MANAGED_DESC_LEADER: &str =
         "packages::sys::process::unix::tests::managed_wait_fault_descendant_leader_fixture";
     #[cfg(all(
-        target_os = "macos",
+        any(target_os = "linux", target_os = "macos"),
         not(feature = "no_index"),
         not(feature = "no_float")
     ))]
     const MANAGED_DESC_WORKER: &str =
         "packages::sys::process::unix::tests::managed_wait_fault_descendant_worker_fixture";
     #[cfg(all(
-        target_os = "macos",
+        any(target_os = "linux", target_os = "macos"),
         not(feature = "no_index"),
         not(feature = "no_float")
     ))]
@@ -5846,7 +5846,7 @@ mod tests {
         "packages::sys::process::unix::tests::managed_wait_fault_descendant_leaf_fixture";
 
     #[cfg(all(
-        target_os = "macos",
+        any(target_os = "linux", target_os = "macos"),
         not(feature = "no_index"),
         not(feature = "no_float")
     ))]
@@ -5855,7 +5855,7 @@ mod tests {
     }
 
     #[cfg(all(
-        target_os = "macos",
+        any(target_os = "linux", target_os = "macos"),
         not(feature = "no_index"),
         not(feature = "no_float")
     ))]
@@ -5866,7 +5866,7 @@ mod tests {
     }
 
     #[cfg(all(
-        target_os = "macos",
+        any(target_os = "linux", target_os = "macos"),
         not(feature = "no_index"),
         not(feature = "no_float")
     ))]
@@ -5879,7 +5879,7 @@ mod tests {
     }
 
     #[cfg(all(
-        target_os = "macos",
+        any(target_os = "linux", target_os = "macos"),
         not(feature = "no_index"),
         not(feature = "no_float")
     ))]
@@ -5945,7 +5945,109 @@ mod tests {
     }
 
     #[cfg(all(
-        target_os = "macos",
+        target_os = "linux",
+        not(feature = "no_index"),
+        not(feature = "no_float")
+    ))]
+    fn managed_desc_identity(pid: i32) -> io::Result<Option<ManagedDescIdentity>> {
+        let stat = match fs::read_to_string(format!("/proc/{pid}/stat")) {
+            Ok(stat) => stat,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+            Err(error) => return Err(error),
+        };
+        let close = stat.rfind(')').ok_or_else(|| {
+            io::Error::new(io::ErrorKind::InvalidData, "missing proc comm terminator")
+        })?;
+        let fields = stat[close + 2..].split_whitespace().collect::<Vec<_>>();
+        if fields.len() < 20 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "short proc stat",
+            ));
+        }
+        let parse_i32 = |field: &str| {
+            field
+                .parse::<i32>()
+                .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
+        };
+        let start = fields[19]
+            .parse::<u64>()
+            .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
+        if start == 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "zero proc start ticks",
+            ));
+        }
+        Ok(Some(ManagedDescIdentity {
+            pid,
+            parent: parse_i32(fields[1])?,
+            group: parse_i32(fields[2])?,
+            start_seconds: start,
+            start_micros: 0,
+            state: u32::from(fields[0].as_bytes()[0]),
+        }))
+    }
+
+    #[cfg(all(
+        any(target_os = "linux", target_os = "macos"),
+        not(feature = "no_index"),
+        not(feature = "no_float")
+    ))]
+    fn managed_desc_is_live(member: &ManagedDescIdentity) -> bool {
+        #[cfg(target_os = "macos")]
+        {
+            member.state != 0 && member.state != libc::SZOMB
+        }
+        #[cfg(target_os = "linux")]
+        {
+            member.state != u32::from(b'Z') && member.state != u32::from(b'X')
+        }
+    }
+
+    #[cfg(all(
+        target_os = "linux",
+        not(feature = "no_index"),
+        not(feature = "no_float")
+    ))]
+    fn managed_desc_reap_adopted(members: &[ManagedDescIdentity; 3]) {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let mut reaped = [false; 2];
+        while !reaped.iter().all(|value| *value) {
+            for (index, member) in members[1..].iter().enumerate() {
+                if reaped[index] {
+                    continue;
+                }
+                let mut status = 0;
+                // SAFETY: this fixture-local subreaper waits only for the two exact
+                // descendants whose live kernel identities were acknowledged.
+                let observed = unsafe { libc::waitpid(member.pid, &mut status, libc::WNOHANG) };
+                if observed == member.pid {
+                    reaped[index] = true;
+                    eprintln!(
+                        "managed_desc_adopted_reap pid={} start={} group={} status={} exact=true",
+                        member.pid, member.start_seconds, member.group, status
+                    );
+                } else if observed == -1 {
+                    assert_eq!(
+                        io::Error::last_os_error().raw_os_error(),
+                        Some(libc::ECHILD),
+                        "unexpected exact descendant wait error"
+                    );
+                } else {
+                    assert_eq!(observed, 0, "unexpected descendant wait identity");
+                }
+            }
+            assert!(
+                Instant::now() < deadline,
+                "the fixture subreaper did not adopt and reap exact worker/leaf"
+            );
+            thread::sleep(Duration::from_millis(2));
+        }
+    }
+
+    #[cfg(all(
+        any(target_os = "linux", target_os = "macos"),
         not(feature = "no_index"),
         not(feature = "no_float")
     ))]
@@ -5977,7 +6079,7 @@ mod tests {
         assert_eq!(members[2].parent, worker);
         assert!(members
             .iter()
-            .all(|member| member.group == leader && member.state != libc::SZOMB));
+            .all(|member| member.group == leader && managed_desc_is_live(member)));
         // SAFETY: read-only query of this fixture host's own process group.
         assert_ne!(leader, unsafe { libc::getpgrp() });
         for member in &members {
@@ -6011,7 +6113,7 @@ mod tests {
     }
 
     #[cfg(all(
-        target_os = "macos",
+        any(target_os = "linux", target_os = "macos"),
         not(feature = "no_index"),
         not(feature = "no_float")
     ))]
@@ -6032,7 +6134,7 @@ mod tests {
     }
 
     #[cfg(all(
-        target_os = "macos",
+        any(target_os = "linux", target_os = "macos"),
         not(feature = "no_index"),
         not(feature = "no_float")
     ))]
@@ -6065,7 +6167,7 @@ mod tests {
     }
 
     #[cfg(all(
-        target_os = "macos",
+        any(target_os = "linux", target_os = "macos"),
         not(feature = "no_index"),
         not(feature = "no_float")
     ))]
@@ -6115,7 +6217,7 @@ mod tests {
     }
 
     #[cfg(all(
-        target_os = "macos",
+        any(target_os = "linux", target_os = "macos"),
         not(feature = "no_index"),
         not(feature = "no_float")
     ))]
@@ -6128,6 +6230,16 @@ mod tests {
             == Some("inner")
         {
             let root = managed_desc_root();
+            #[cfg(target_os = "linux")]
+            {
+                // SAFETY: this changes only the fresh fixture-host process. It allows
+                // exact worker/leaf waits after their parents die, without depending
+                // on the machine's PID 1 to reap adopted zombies.
+                assert_eq!(
+                    unsafe { libc::prctl(libc::PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0) },
+                    0
+                );
+            }
             let (retired, service_gate) = fail_cleanup_wait_for_next_execution();
             struct ReleaseGate(Arc<AtomicBool>);
             impl Drop for ReleaseGate {
@@ -6175,6 +6287,8 @@ mod tests {
             };
             let owner_retained_at_return = !retired.load(Ordering::Acquire);
             service_gate.store(true, Ordering::Release);
+            #[cfg(target_os = "linux")]
+            managed_desc_reap_adopted(&members);
             let deadline = Instant::now() + Duration::from_secs(5);
             while !retired.load(Ordering::Acquire) && Instant::now() < deadline {
                 thread::sleep(Duration::from_millis(5));

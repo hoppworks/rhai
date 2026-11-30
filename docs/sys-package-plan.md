@@ -3021,8 +3021,8 @@ process found ten exact child PIDs and ten managed groups absent per host.
 The unchanged DirectChild float selectors retain their prior proof but remain
 cfg-excluded under `no_float`. The [source-bound profile proof](../.scratch/all-tickets/posix-managed-no-float-20261130/proof.md)
 records commands, manifests, cleanup and combined Standards/Spec **PASS**.
-This adds only the named feature rows; descendant faults, Windows, whole X34,
-Package C, Ticket 03 and release remain open.
+Those feature rows do not prove descendant faults, Windows, whole X34,
+Package C, Ticket 03 or release acceptance.
 
 A native Darwin arm64/Rust 1.77.2 X34 descendant-fault slice now runs the
 public Engine `run` path with a Managed leader, worker and leaf. Before the
@@ -3035,9 +3035,23 @@ assertion returned RED 101; restored base and `sync,unchecked` returned GREEN
 0. Separate host readbacks found nine exact PIDs and three groups `ESRCH`.
 The first candidate's review BLOCK and the corrected source-bound rerun are
 preserved in [the proof](../.scratch/all-tickets/darwin-managed-desc-fault-20261130/proof.md).
-The focused combined Standards/Spec review recheck **passed**. Linux descendant-fault behavior,
-natural kernel wait faults, Windows Jobs, other profiles and whole X34 remain
-open.
+The focused combined Standards/Spec review recheck **passed**. That earlier
+Darwin-only proof did not cover Linux descendant-fault behavior, natural kernel
+wait faults, Windows Jobs, other profiles or whole X34.
+
+The same X34 injected descendant wait-fault selector now runs on native
+Workhorse Linux/Rust 1.77.2. The fresh nested Engine test host sets a
+fixture-local subreaper policy and waits on the exact adopted worker and leaf
+after their live `/proc` identities are acknowledged. That policy applies to
+the Engine process during this test; no product runtime code changes. Darwin
+was rerun at the shared current source. Each host has one
+post-cleanup assertion RED 101, two GREEN 0 results in base and
+`sync,unchecked`, and a separate host readback of nine PIDs and three groups
+at `ESRCH`. Linux recorded six exact descendant waits. The source and
+results are in [the POSIX proof](../.scratch/all-tickets/posix-managed-desc-fault-20261130/proof.md);
+the combined Standards/Spec review **passed** after correcting the description
+of the fixture-local subreaper. Other fault modes/profiles, Windows Jobs and
+whole X34 remain open.
 
 ### Current native POSIX core Rust 1.66 gates (2026-11-30)
 
