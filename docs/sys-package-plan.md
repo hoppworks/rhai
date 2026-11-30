@@ -3094,6 +3094,29 @@ retains original results, source/lock binding and scoped cleanup. Combined
 Standards/Spec review **passed**. Natural kernel faults, held-zombie boundaries,
 Windows Jobs and full X34/Package B/Ticket 03/release remain open.
 
+### Native Darwin X35 foreign-held zombie boundary (2026-11-30)
+
+A separate parent holds an exact worker as a zombie in the Managed leader's
+process group while a different process runs the public Rhai Engine. At the
+two-second deadline the Engine returns primary `Timeout` with an incomplete
+group diagnostic and exact partial output; the leader is reaped, the Engine
+host remains live. Native `ps` confirms leader absence while showing the
+worker as `Z` under its separate parent. The group returns `EPERM` at API
+return and `ESRCH` only after
+that parent exactly reaps the worker. The initial public attempt stopped at a
+fixture `proc_pidinfo` read of the held zombie; it is not an accepted RED. A
+corrected native observer yielded an intended post-cleanup RED 101 and two
+GREEN 0 profiles (`testing-environ,sys` and
+`testing-environ,sys,net,sync,metadata,unchecked,no_float`). Separate host
+readback found nine PIDs and three groups `ESRCH`. The
+[source-bound proof](../.scratch/all-tickets/darwin-managed-held-zombie-20261130/proof.md)
+preserves all four attempts, the kernel probe, exact cleanup and limits. The
+initial combined review passed attempt 02; the focused attempt 03 recheck
+blocked a silent `ps` failure classification. Attempt 04 requires the observed
+no-match exit code 1 and empty output; its focused recheck **passed**. This
+tests a foreign group member, not an actual leader descendant; other
+X35/platform/release claims remain open.
+
 ### Current native POSIX core Rust 1.66 gates (2026-11-30)
 
 The infrastructure split changed `Cargo.msrv.lock` at `5b8a8bb74`, so the
