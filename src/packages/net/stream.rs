@@ -159,7 +159,7 @@ impl NetStream {
     fn write_bytes(
         &self,
         bytes: &[u8],
-        timeout_ms: Option<crate::INT>,
+        timeout: Option<crate::Dynamic>,
         engine_limit: usize,
         write_all: bool,
         op: &'static str,
@@ -189,20 +189,11 @@ impl NetStream {
             )
             .into());
         }
-        let timeout = if let Some(timeout_ms) = timeout_ms {
-            if timeout_ms <= 0 {
-                return Err(super::NetError::invalid(
-                    op,
-                    self.0.target.clone(),
-                    "write timeout must be a positive number of milliseconds",
-                )
-                .into());
+        let timeout = match timeout {
+            Some(timeout) => {
+                super::script_timeout(timeout, self.0.write_timeout, op, &self.0.target)?
             }
-            self.0
-                .write_timeout
-                .min(Duration::from_millis(timeout_ms as u64))
-        } else {
-            self.0.write_timeout
+            None => self.0.write_timeout,
         };
         let deadline = Instant::now().checked_add(timeout).ok_or_else(|| {
             super::NetError::invalid(
@@ -300,13 +291,13 @@ impl NetStream {
     fn write_string(
         &self,
         value: &str,
-        timeout_ms: Option<crate::INT>,
+        timeout: Option<crate::Dynamic>,
         engine_limit: usize,
         write_all: bool,
     ) -> Result<crate::INT, Box<EvalAltResult>> {
         self.write_bytes(
             value.as_bytes(),
-            timeout_ms,
+            timeout,
             engine_limit,
             write_all,
             if write_all {
@@ -321,13 +312,13 @@ impl NetStream {
     fn write_blob(
         &self,
         value: &[u8],
-        timeout_ms: Option<crate::INT>,
+        timeout: Option<crate::Dynamic>,
         engine_limit: usize,
         write_all: bool,
     ) -> Result<crate::INT, Box<EvalAltResult>> {
         self.write_bytes(
             value,
-            timeout_ms,
+            timeout,
             engine_limit,
             write_all,
             if write_all {
@@ -357,13 +348,13 @@ impl NetStream {
     fn read_blob(
         &self,
         requested: crate::INT,
-        timeout_ms: Option<crate::INT>,
+        timeout: Option<crate::Dynamic>,
         engine_limit: usize,
         to_end: bool,
     ) -> Result<Vec<u8>, Box<EvalAltResult>> {
         self.read_bytes(
             requested,
-            timeout_ms,
+            timeout,
             engine_limit,
             to_end,
             if to_end {
@@ -377,13 +368,13 @@ impl NetStream {
     fn read_string(
         &self,
         requested: crate::INT,
-        timeout_ms: Option<crate::INT>,
+        timeout: Option<crate::Dynamic>,
         engine_limit: usize,
         to_end: bool,
     ) -> Result<String, Box<EvalAltResult>> {
         let bytes = self.read_bytes(
             requested,
-            timeout_ms,
+            timeout,
             engine_limit,
             to_end,
             if to_end {
@@ -411,7 +402,7 @@ impl NetStream {
     fn read_bytes(
         &self,
         requested: crate::INT,
-        timeout_ms: Option<crate::INT>,
+        timeout: Option<crate::Dynamic>,
         engine_limit: usize,
         to_end: bool,
         op: &'static str,
@@ -427,20 +418,11 @@ impl NetStream {
         if requested == 0 {
             return Ok(Vec::new());
         }
-        let timeout = if let Some(timeout_ms) = timeout_ms {
-            if timeout_ms <= 0 {
-                return Err(super::NetError::invalid(
-                    op,
-                    self.0.target.clone(),
-                    "read timeout must be a positive number of milliseconds",
-                )
-                .into());
+        let timeout = match timeout {
+            Some(timeout) => {
+                super::script_timeout(timeout, self.0.read_timeout, op, &self.0.target)?
             }
-            self.0
-                .read_timeout
-                .min(Duration::from_millis(timeout_ms as u64))
-        } else {
-            self.0.read_timeout
+            None => self.0.read_timeout,
         };
         let deadline = Instant::now().checked_add(timeout).ok_or_else(|| {
             super::NetError::invalid(
@@ -571,6 +553,7 @@ pub(super) fn register(module: &mut Module) {
 }
 
 #[export_module]
+#[cfg_attr(feature = "unchecked", allow(unused_variables))]
 mod net_stream_functions {
     /// Closes the socket for every clone of this stream.
     #[rhai_fn(name = "close")]
@@ -617,20 +600,20 @@ mod net_stream_functions {
         stream.write_string(value, None, limit, false)
     }
 
-    /// Attempts one socket write with a positive timeout in milliseconds and returns accepted bytes; the result may be short.
+    /// Attempts one socket write with a positive timeout in seconds and returns accepted bytes; the result may be short.
     /// The timeout is capped by the host write deadline; host and checked Engine string limits apply. Raises NetError on failure.
     #[rhai_fn(name = "write_string", return_raw)]
     pub fn write_string_with_timeout(
         ctx: NativeCallContext,
         stream: &mut super::NetStream,
         value: &str,
-        timeout_ms: crate::INT,
+        timeout: crate::Dynamic,
     ) -> Result<crate::INT, Box<crate::EvalAltResult>> {
         #[cfg(not(feature = "unchecked"))]
         let limit = ctx.engine().max_string_size();
         #[cfg(feature = "unchecked")]
         let limit = 0;
-        stream.write_string(value, Some(timeout_ms), limit, false)
+        stream.write_string(value, Some(timeout), limit, false)
     }
 
     /// Completes the full string write and returns the accepted count.
@@ -648,20 +631,20 @@ mod net_stream_functions {
         stream.write_string(value, None, limit, true)
     }
 
-    /// Completes the full string write using a positive timeout in milliseconds.
+    /// Completes the full string write using a positive timeout in seconds.
     /// The timeout is capped by the host write deadline; host and checked Engine string limits apply. Raises NetError with accepted progress on failure.
     #[rhai_fn(name = "write_all_string", return_raw)]
     pub fn write_all_string_with_timeout(
         ctx: NativeCallContext,
         stream: &mut super::NetStream,
         value: &str,
-        timeout_ms: crate::INT,
+        timeout: crate::Dynamic,
     ) -> Result<crate::INT, Box<crate::EvalAltResult>> {
         #[cfg(not(feature = "unchecked"))]
         let limit = ctx.engine().max_string_size();
         #[cfg(feature = "unchecked")]
         let limit = 0;
-        stream.write_string(value, Some(timeout_ms), limit, true)
+        stream.write_string(value, Some(timeout), limit, true)
     }
 
     #[cfg(not(feature = "no_index"))]
@@ -681,20 +664,20 @@ mod net_stream_functions {
     }
 
     #[cfg(not(feature = "no_index"))]
-    /// Attempts one socket write with a positive timeout in milliseconds and returns accepted bytes; the result may be short.
+    /// Attempts one socket write with a positive timeout in seconds and returns accepted bytes; the result may be short.
     /// The timeout is capped by the host write deadline; host and checked Engine blob limits apply. Raises NetError with accepted progress on failure.
     #[rhai_fn(name = "write_blob", return_raw)]
     pub fn write_blob_with_timeout(
         ctx: NativeCallContext,
         stream: &mut super::NetStream,
         value: crate::Blob,
-        timeout_ms: crate::INT,
+        timeout: crate::Dynamic,
     ) -> Result<crate::INT, Box<crate::EvalAltResult>> {
         #[cfg(not(feature = "unchecked"))]
         let limit = ctx.engine().max_array_size();
         #[cfg(feature = "unchecked")]
         let limit = 0;
-        stream.write_blob(&value, Some(timeout_ms), limit, false)
+        stream.write_blob(&value, Some(timeout), limit, false)
     }
 
     #[cfg(not(feature = "no_index"))]
@@ -714,20 +697,20 @@ mod net_stream_functions {
     }
 
     #[cfg(not(feature = "no_index"))]
-    /// Completes the full blob write using a positive timeout in milliseconds.
+    /// Completes the full blob write using a positive timeout in seconds.
     /// The timeout is capped by the host write deadline; host and checked Engine blob limits apply. Raises NetError with accepted progress on failure.
     #[rhai_fn(name = "write_all_blob", return_raw)]
     pub fn write_all_blob_with_timeout(
         ctx: NativeCallContext,
         stream: &mut super::NetStream,
         value: crate::Blob,
-        timeout_ms: crate::INT,
+        timeout: crate::Dynamic,
     ) -> Result<crate::INT, Box<crate::EvalAltResult>> {
         #[cfg(not(feature = "unchecked"))]
         let limit = ctx.engine().max_array_size();
         #[cfg(feature = "unchecked")]
         let limit = 0;
-        stream.write_blob(&value, Some(timeout_ms), limit, true)
+        stream.write_blob(&value, Some(timeout), limit, true)
     }
 
     #[cfg(not(feature = "no_index"))]
@@ -747,20 +730,20 @@ mod net_stream_functions {
     }
 
     #[cfg(not(feature = "no_index"))]
-    /// Reads one available blob prefix with a positive timeout in milliseconds; a zero-length request returns immediately and a positive request means EOF when no bytes are received.
+    /// Reads one available blob prefix with a positive timeout in seconds; a zero-length request returns immediately and a positive request means EOF when no bytes are received.
     /// The timeout is capped by the host read deadline; host and checked Engine limits apply. Raises NetError on failure.
     #[rhai_fn(name = "read_blob", return_raw)]
     pub fn read_blob_with_timeout(
         ctx: NativeCallContext,
         stream: &mut super::NetStream,
         len: crate::INT,
-        timeout_ms: crate::INT,
+        timeout: crate::Dynamic,
     ) -> Result<crate::Blob, Box<crate::EvalAltResult>> {
         #[cfg(not(any(feature = "no_index", feature = "unchecked")))]
         let limit = ctx.engine().max_array_size();
         #[cfg(any(feature = "no_index", feature = "unchecked"))]
         let limit = 0;
-        stream.read_blob(len, Some(timeout_ms), limit, false)
+        stream.read_blob(len, Some(timeout), limit, false)
     }
 
     #[cfg(not(feature = "no_index"))]
@@ -780,20 +763,20 @@ mod net_stream_functions {
     }
 
     #[cfg(not(feature = "no_index"))]
-    /// Reads a blob through EOF or the effective byte cap with a positive timeout in milliseconds.
+    /// Reads a blob through EOF or the effective byte cap with a positive timeout in seconds.
     /// The cap is the minimum of the requested byte limit, host limit and checked Engine limit; the timeout is capped by the host read deadline. Raises NetError on failure.
     #[rhai_fn(name = "read_to_end_blob", return_raw)]
     pub fn read_to_end_blob_with_timeout(
         ctx: NativeCallContext,
         stream: &mut super::NetStream,
         max_bytes: crate::INT,
-        timeout_ms: crate::INT,
+        timeout: crate::Dynamic,
     ) -> Result<crate::Blob, Box<crate::EvalAltResult>> {
         #[cfg(not(feature = "unchecked"))]
         let limit = ctx.engine().max_array_size();
         #[cfg(feature = "unchecked")]
         let limit = 0;
-        stream.read_blob(max_bytes, Some(timeout_ms), limit, true)
+        stream.read_blob(max_bytes, Some(timeout), limit, true)
     }
 
     /// Reads one available string prefix; a zero-length request returns immediately and a positive request means EOF when no bytes are received.
@@ -811,20 +794,20 @@ mod net_stream_functions {
         stream.read_string(len, None, limit, false)
     }
 
-    /// Reads one available string prefix with a positive timeout in milliseconds; a zero-length request returns immediately and a positive request means EOF when no bytes are received.
+    /// Reads one available string prefix with a positive timeout in seconds; a zero-length request returns immediately and a positive request means EOF when no bytes are received.
     /// The timeout is capped by the host read deadline; host and checked Engine limits apply. Raises NetError on failure.
     #[rhai_fn(name = "read_string", return_raw)]
     pub fn read_string_with_timeout(
         ctx: NativeCallContext,
         stream: &mut super::NetStream,
         len: crate::INT,
-        timeout_ms: crate::INT,
+        timeout: crate::Dynamic,
     ) -> Result<String, Box<crate::EvalAltResult>> {
         #[cfg(not(feature = "unchecked"))]
         let limit = ctx.engine().max_string_size();
         #[cfg(feature = "unchecked")]
         let limit = 0;
-        stream.read_string(len, Some(timeout_ms), limit, false)
+        stream.read_string(len, Some(timeout), limit, false)
     }
 
     /// Reads a string through EOF or the effective byte cap, the minimum of the requested byte limit, host limit and checked Engine limit.
@@ -842,20 +825,20 @@ mod net_stream_functions {
         stream.read_string(max_bytes, None, limit, true)
     }
 
-    /// Reads a string through EOF or the effective byte cap with a positive timeout in milliseconds.
+    /// Reads a string through EOF or the effective byte cap with a positive timeout in seconds.
     /// The cap is the minimum of the requested byte limit, host limit and checked Engine limit; the timeout is capped by the host read deadline. Raises NetError on failure.
     #[rhai_fn(name = "read_to_end_string", return_raw)]
     pub fn read_to_end_string_with_timeout(
         ctx: NativeCallContext,
         stream: &mut super::NetStream,
         max_bytes: crate::INT,
-        timeout_ms: crate::INT,
+        timeout: crate::Dynamic,
     ) -> Result<String, Box<crate::EvalAltResult>> {
         #[cfg(not(feature = "unchecked"))]
         let limit = ctx.engine().max_string_size();
         #[cfg(feature = "unchecked")]
         let limit = 0;
-        stream.read_string(max_bytes, Some(timeout_ms), limit, true)
+        stream.read_string(max_bytes, Some(timeout), limit, true)
     }
 }
 

@@ -5,12 +5,12 @@
 //! listen grants are separate and match exact numeric socket endpoints.
 //! With `no_object`, use the registered free-function forms (for example,
 //! `write_all_string(stream, "hello")`, `peer_addr(stream)`, and
-//! `accept(listener, 500)`) because dot syntax is unavailable.
+//! `accept(listener, 1)`) because dot syntax is unavailable.
 //!
 //! # Bounds and shared handles
 //!
 //! All host deadlines must be finite, positive and representable. Script timeout
-//! arguments are positive integer milliseconds and can only shorten the host
+//! arguments are positive numbers of seconds and can only shorten the host
 //! ceiling. Each read or write is bounded by the host byte cap (at most 1 MiB);
 //! checked Engine string/blob limits can lower it further. Host caps remain active
 //! under `unchecked`. Blob operations are omitted under `no_index`.
@@ -49,10 +49,32 @@ pub(super) const MAX_READ_BYTES: usize = 1024 * 1024;
 pub(super) const MAX_WRITE_BYTES: usize = 1024 * 1024;
 
 use crate::packages::Package;
-use crate::{FuncRegistration, Module, Shared, SharedModule};
+use crate::{Dynamic, FuncRegistration, Module, Shared, SharedModule};
 use std::net::{IpAddr, SocketAddr, TcpStream};
 use std::sync::atomic::AtomicUsize;
 use std::sync::Arc;
+use std::time::Duration;
+
+/// Read a script's time limit in seconds. It can shorten the host's limit but not extend it.
+fn script_timeout(
+    value: Dynamic,
+    host_limit: Duration,
+    op: &'static str,
+    target: &str,
+) -> Result<Duration, NetError> {
+    let seconds = value.as_int().map(|n| n as f64);
+    #[cfg(not(feature = "no_float"))]
+    let seconds = seconds.or_else(|_| value.as_float().map(|n| n as f64));
+
+    seconds
+        .ok()
+        .and_then(|n| Duration::try_from_secs_f64(n).ok())
+        .filter(|timeout| !timeout.is_zero())
+        .map(|timeout| timeout.min(host_limit))
+        .ok_or_else(|| {
+            NetError::invalid(op, target, "timeout must be a positive number of seconds")
+        })
+}
 
 /// Host policy for outgoing TCP connections.
 pub(super) struct NetState {

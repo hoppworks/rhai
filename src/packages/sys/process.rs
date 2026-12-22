@@ -3,24 +3,19 @@
 use crate::{Dynamic, ImmutableString, Module, INT};
 use std::io;
 
-#[cfg(any(unix, windows))]
+mod child;
 mod options;
 #[cfg(unix)]
-mod unix;
+#[path = "process/unix.rs"]
+mod platform;
 #[cfg(windows)]
-mod windows;
-#[cfg(any(unix, windows))]
+#[path = "process/windows.rs"]
+mod platform;
+mod supervisor;
+
+pub use child::Child;
+pub(super) use child::{register, Children};
 pub(super) use options::Programs;
-#[cfg(unix)]
-use unix as platform;
-#[cfg(unix)]
-pub(super) use unix::CleanupService;
-#[cfg(unix)]
-pub use unix::ProcessChild as Child;
-#[cfg(windows)]
-use windows as platform;
-#[cfg(windows)]
-pub use windows::ProcessChild as Child;
 
 /// Final status of a process when one is available.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -151,14 +146,6 @@ impl ProcessReport {
     }
 }
 
-/// Register process execution functions supported by this target.
-pub(super) fn register(module: &mut Module, state: &crate::Shared<super::SysState>) {
-    #[cfg(unix)]
-    unix::register(module, state);
-    #[cfg(windows)]
-    windows::register(module, state);
-}
-
 /// Primary failure cause for an operation that produced a process report.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ProcessCause {
@@ -229,6 +216,7 @@ impl ProcessReport {
         macro_rules! getter {
             ($name:literal, $doc:expr, $func:expr) => {{
                 let r = crate::FuncRegistration::new(crate::engine::make_getter($name))
+                    .in_global_namespace()
                     .with_purity(true)
                     .with_volatility(false);
                 #[cfg(feature = "metadata")]
@@ -280,6 +268,7 @@ impl ProcessReport {
             |r: &mut Self| r.timed_out
         );
         let method = crate::FuncRegistration::new("cleanup_diagnostic")
+            .in_global_namespace()
             .with_purity(true)
             .with_volatility(false);
         #[cfg(feature = "metadata")]
