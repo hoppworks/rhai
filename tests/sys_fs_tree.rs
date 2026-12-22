@@ -142,7 +142,7 @@ mod walk {
         assert_eq!(walk(&e, r#"walk_dir("b")"#), ["c", "c/deep.txt", "x.txt"]);
         assert_eq!(walk(&e, r#"walk_dir(".", 1)"#), ["a.txt", "b", "b.txt"]);
         assert_eq!(walk(&e, r#"walk_dir(".", 2)"#), ["a.txt", "b", "b/c", "b/x.txt", "b.txt"]);
-        assert_eq!(err_kind(&e, r#"walk_dir(".", 0)"#), "Io");
+        assert_eq!(err_kind(&e, r#"walk_dir(".", 0)"#), "InvalidInput");
         assert_eq!(err_kind(&e, r#"walk_dir("a.txt")"#), "Io");
 
         let e = engine(SysConfig::permissive());

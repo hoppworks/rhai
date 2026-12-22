@@ -66,12 +66,9 @@ fn list(
 
 fn walk(fs: &FsState, start: &str, max_depth: INT, limit: usize) -> Res<Array> {
     if max_depth < 1 {
-        return Err(SysError::io(
-            "read directory",
-            start,
-            &io::Error::new(io::ErrorKind::InvalidInput, "depth must be at least 1"),
-        )
-        .into());
+        return Err(
+            SysError::InvalidInput(format!("depth must be at least 1, not {max_depth}")).into(),
+        );
     }
 
     let mut found = Array::new();
