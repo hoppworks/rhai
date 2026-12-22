@@ -8,7 +8,7 @@ use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe};
 use std::time::Duration;
 
-fn read_bounded_to_end(mut stream: &TcpStream, max_bytes: usize) -> Vec<u8> {
+fn read_bounded_to_end(stream: &TcpStream, max_bytes: usize) -> Vec<u8> {
     let mut bytes = Vec::new();
     stream.take((max_bytes + 1) as u64).read_to_end(&mut bytes).unwrap();
     assert!(bytes.len() <= max_bytes, "peer data exceeded fixture bound");
@@ -59,7 +59,7 @@ where
 fn script_writes_string_and_write_all_report_real_peer_bytes() {
     let (counts, received) = connected(
         NetConfig::default(),
-        |mut peer| read_bounded_to_end(&peer, 20 * 1024 * 1024),
+        |peer| read_bounded_to_end(&peer, 20 * 1024 * 1024),
         |engine, port| {
             engine
                 .eval::<String>(&format!(
@@ -80,7 +80,7 @@ fn script_writes_string_and_write_all_report_real_peer_bytes() {
 fn script_write_blob_preserves_exact_bytes() {
     let (count, received) = connected(
         NetConfig::default(),
-        |mut peer| read_bounded_to_end(&peer, 20 * 1024 * 1024),
+        |peer| read_bounded_to_end(&peer, 20 * 1024 * 1024),
         |engine, port| {
             let mut scope = rhai::Scope::new();
             scope.push("payload", rhai::Blob::from([0_u8, 255, 65]));
@@ -97,11 +97,7 @@ fn script_write_blob_preserves_exact_bytes() {
         },
     );
     assert_eq!(count, 3);
-    if std::env::var_os("RHAI_NET_WRONG_WRITE_EXPECTATION").is_some() {
-        assert_eq!(received, [0, 254, b'A']);
-    } else {
-        assert_eq!(received, [0, 255, b'A']);
-    }
+    assert_eq!(received, [0, 255, b'A']);
 }
 
 #[cfg(feature = "no_index")]
@@ -179,7 +175,7 @@ fn bounded_write_timeout_reports_partial_bytes_matching_peer_readback() {
                         r#"let stream = connect("127.0.0.1", {port});
                            let kind = "none"; let partial = -1; let successes = 0; let finished = false;
                            while successes < 1024 && !finished {{
-                               try {{ stream.write_all_string(payload, 1000); successes += 1; }}
+                               try {{ stream.write_all_string(payload, 1); successes += 1; }}
                                catch (err) {{ kind = err.kind; partial = err.partial_bytes; finished = true; }}
                            }}
                            stream.close(); kind + ":" + successes.to_string() + ":" + partial.to_string()"#
@@ -205,7 +201,7 @@ fn bounded_write_timeout_reports_partial_bytes_matching_peer_readback() {
 fn host_write_cap_rejects_oversize_input_without_peer_bytes() {
     let (result, received) = connected(
         NetConfig::default().max_write_bytes(3),
-        |mut peer| read_bounded_to_end(&peer, 20 * 1024 * 1024),
+        |peer| read_bounded_to_end(&peer, 20 * 1024 * 1024),
         |engine, port| {
             engine
                 .eval::<String>(&format!(
@@ -242,7 +238,7 @@ fn engine_string_limit_rejects_write_before_peer_bytes() {
                 _ => false,
             };
             assert!(rejected, "unexpected engine-limit error: {detail}");
-            scope.remove::<String>("payload");
+            let _ = scope.remove::<String>("payload");
             engine.run_with_scope(&mut scope, "stream.close();").unwrap();
             rejected
         },
@@ -263,7 +259,7 @@ fn invalid_host_write_bounds_are_rejected() {
 fn read_half_close_is_idempotent_and_keeps_stream_open_for_close() {
     let (result, peer_bytes) = connected(
         NetConfig::default(),
-        |mut peer| read_bounded_to_end(&peer, 20 * 1024 * 1024),
+        |peer| read_bounded_to_end(&peer, 20 * 1024 * 1024),
         |engine, port| {
             engine
                 .eval::<String>(&format!(
@@ -282,17 +278,17 @@ fn read_half_close_is_idempotent_and_keeps_stream_open_for_close() {
 
 #[test]
 fn accepted_stream_writes_are_read_back_by_the_peer() {
-    let mut engine = engine(NetConfig::default().allow_listen("127.0.0.1:0".parse().unwrap()));
+    let engine = engine(NetConfig::default().allow_listen("127.0.0.1:0".parse().unwrap()));
     let mut scope = rhai::Scope::new();
     engine.run_with_scope(&mut scope, r#"let listener = listen("127.0.0.1", 0);"#).unwrap();
     let address = engine.eval_with_scope::<String>(&mut scope, "listener.local_addr").unwrap();
-    let mut peer = TcpStream::connect(address.parse::<SocketAddr>().unwrap()).unwrap();
+    let peer = TcpStream::connect(address.parse::<SocketAddr>().unwrap()).unwrap();
     peer.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
     peer.set_write_timeout(Some(Duration::from_secs(2))).unwrap();
     let result = engine
         .eval_with_scope::<rhai::INT>(
             &mut scope,
-            r#"let stream = listener.accept(500); let count = stream.write_all_string("accepted");
+            r#"let stream = listener.accept(1); let count = stream.write_all_string("accepted");
            stream.shutdown_write(); stream.close(); listener.close(); count"#,
         )
         .unwrap();
@@ -303,7 +299,7 @@ fn accepted_stream_writes_are_read_back_by_the_peer() {
 
 #[test]
 fn accepted_stream_inherits_host_write_cap() {
-    let mut engine = engine(NetConfig::default().allow_listen("127.0.0.1:0".parse().unwrap()).max_write_bytes(2));
+    let engine = engine(NetConfig::default().allow_listen("127.0.0.1:0".parse().unwrap()).max_write_bytes(2));
     let mut scope = rhai::Scope::new();
     engine.run_with_scope(&mut scope, r#"let listener = listen("127.0.0.1", 0);"#).unwrap();
     let address = engine.eval_with_scope::<String>(&mut scope, "listener.local_addr").unwrap();
@@ -313,7 +309,7 @@ fn accepted_stream_inherits_host_write_cap() {
     let result = engine
         .eval_with_scope::<bool>(
             &mut scope,
-            r#"let stream = listener.accept(500); let rejected = false;
+            r#"let stream = listener.accept(1); let rejected = false;
                try {{ stream.write_string("abc"); }} catch (err) {{ rejected = err.kind == "ResourceLimit"; }}
                stream.close(); listener.close(); rejected"#,
         )

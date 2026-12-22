@@ -33,6 +33,9 @@ compile_error!("the `sys` feature requires `std`; it cannot be combined with `no
 #[cfg(feature = "no_object")]
 compile_error!("the `sys` feature requires object maps; it cannot be combined with `no_object`");
 
+#[cfg(not(any(unix, windows)))]
+compile_error!("the `sys` feature supports only Unix and Windows");
+
 mod config;
 mod env;
 mod error;
@@ -41,9 +44,7 @@ mod process;
 
 pub use config::{EnvPolicy, FsAccess, FsPolicy, FsRoot, ProcessScope, ProgramPolicy, SysConfig};
 pub use error::SysError;
-#[cfg(any(unix, windows))]
-pub use process::Child;
-pub use process::{ProcessCause, ProcessDiagnostic, ProcessExit, ProcessReport};
+pub use process::{Child, ProcessCause, ProcessDiagnostic, ProcessExit, ProcessReport};
 
 use crate::packages::Package;
 use crate::{Module, Shared, SharedModule};
@@ -54,10 +55,8 @@ use crate::{Module, Shared, SharedModule};
 struct SysState {
     config: SysConfig,
     fs: fs::FsState,
-    #[cfg(any(unix, windows))]
     programs: process::Programs,
-    #[cfg(unix)]
-    cleanup: process::CleanupService,
+    children: process::Children,
 }
 
 /// Start a registration for a volatile, non-mutating function with doc-comments.
@@ -67,6 +66,12 @@ fn reg(name: &str, comments: &[&str]) -> crate::FuncRegistration {
     #[cfg(feature = "metadata")]
     let r = r.with_comments(comments);
     r
+}
+
+/// Start a registration for a method of a type from this package. Methods work without a
+/// namespace even if the package is registered as a static module such as `sys`.
+fn method(name: &str, comments: &[&str]) -> crate::FuncRegistration {
+    reg(name, comments).in_global_namespace()
 }
 
 /// Package giving scripts access to the environment, filesystem and child processes,
@@ -84,15 +89,12 @@ impl SysPackage {
     pub fn new(config: SysConfig) -> Result<Self, SysError> {
         config.validate()?;
         let fs = fs::FsState::open(&config.fs)?;
-        #[cfg(any(unix, windows))]
         let programs = process::Programs::new(&config.programs);
         let state: Shared<SysState> = Shared::new(SysState {
             config,
             fs,
-            #[cfg(any(unix, windows))]
             programs,
-            #[cfg(unix)]
-            cleanup: process::CleanupService::new(),
+            children: process::Children::default(),
         });
 
         let mut module = Module::new();

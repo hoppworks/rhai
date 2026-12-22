@@ -19,11 +19,11 @@ fn build_engine_with_package(package: &NetPackage) -> Engine {
     engine
 }
 
-fn retry_accept_until_deadline(engine: &Engine, scope: &mut Scope, deadline: Instant, timeout_ms: rhai::INT) -> Result<(String, usize), String> {
+fn retry_accept_until_deadline(engine: &Engine, scope: &mut Scope, deadline: Instant, timeout: f64) -> Result<(String, usize), String> {
     let mut resource_denials = 0;
     while Instant::now() < deadline {
         let script = format!(
-            r#"let outcome = ""; try {{ listener.accept({timeout_ms}); outcome = "Accepted"; }} catch (err) {{ if err.kind == "ResourceLimit" {{ outcome = "ResourceLimit"; }} else if err.kind == "Io" && err.op == "accept" {{ outcome = "Io"; }} else {{ outcome = "Unexpected:" + err.kind + ":" + err.op; }} }} outcome"#
+            r#"let outcome = ""; try {{ listener.accept({timeout}); outcome = "Accepted"; }} catch (err) {{ if err.kind == "ResourceLimit" {{ outcome = "ResourceLimit"; }} else if err.kind == "Io" && err.op == "accept" {{ outcome = "Io"; }} else {{ outcome = "Unexpected:" + err.kind + ":" + err.op; }} }} outcome"#
         );
         let outcome = engine.eval_with_scope::<String>(scope, &script).map_err(|error| error.to_string())?;
         if outcome == "ResourceLimit" {
@@ -55,9 +55,9 @@ fn authorized_listener_accepts_an_independent_peer() {
     scope.push("expected_peer", client_address.clone());
 
     let accepted_peer = engine
-        .eval_with_scope::<String>(&mut scope, "let accepted = listener.accept(500); accepted.peer_addr")
+        .eval_with_scope::<String>(&mut scope, "let accepted = listener.accept(1); accepted.peer_addr")
         .expect("script accepts the independent client and reports its peer");
-    let expected_peer = if std::env::var_os("RHAI_NET_WRONG_PEER_EXPECTATION").is_some() { "127.0.0.1:1" } else { client_address.as_str() };
+    let expected_peer = client_address.as_str();
     assert_eq!(accepted_peer, expected_peer, "accepted peer matches the independently created socket");
 }
 
@@ -83,7 +83,7 @@ fn ipv6_port_zero_listener_uses_its_own_grant_and_reports_real_peer_bytes() {
     assert_ne!(endpoint.port(), 0, "the OS must select an actual IPv6 listener port");
     let mut peer = TcpStream::connect_timeout(&endpoint, Duration::from_secs(2)).unwrap();
     let peer_address = peer.local_addr().unwrap().to_string();
-    let accepted_address = engine.eval_with_scope::<String>(&mut scope, "let accepted = listener.accept(500); accepted.peer_addr").unwrap();
+    let accepted_address = engine.eval_with_scope::<String>(&mut scope, "let accepted = listener.accept(1); accepted.peer_addr").unwrap();
     assert_eq!(accepted_address, peer_address, "accepted IPv6 peer identity matches the independent socket");
     engine
         .run_with_scope(&mut scope, r#"accepted.write_all_string("ipv6-listen"); accepted.close(); listener.close();"#)
@@ -95,9 +95,7 @@ fn ipv6_port_zero_listener_uses_its_own_grant_and_reports_real_peer_bytes() {
     let mut tail = [0_u8; 1];
     assert_eq!(peer.read(&mut tail).unwrap(), 0);
     let after_close = TcpStream::connect_timeout(&endpoint, Duration::from_secs(2));
-    eprintln!("closed IPv6 listener reconnect outcome: {after_close:?}");
     assert!(after_close.is_err(), "closed IPv6 listener accepted a fresh peer");
-    eprintln!("ipv6_listen endpoint={endpoint} peer_identity=true exact_bytes=true eof=true listener_closed=true");
 }
 
 #[test]
@@ -174,7 +172,7 @@ fn no_client_accept_times_out_with_catchable_net_error() {
     let started = std::time::Instant::now();
     let timed_out = engine
         .eval::<bool>(
-            r#"let listener = listen("127.0.0.1", 0); let timeout_count = 0; for n in 0..2 { try { listener.accept(1000); } catch (err) { if err.kind == "Timeout" && err.op == "accept" && err.io_kind == "TimedOut" && err.target != "" && err.message != "" { timeout_count += 1; } } } let invalid_timeout = false; try { listener.accept(0); } catch (err) { invalid_timeout = err.kind == "InvalidInput" && err.op == "accept"; } let negative_timeout = false; try { listener.accept(-1); } catch (err) { negative_timeout = err.kind == "InvalidInput" && err.op == "accept"; } listener.close(); timeout_count == 2 && invalid_timeout && negative_timeout"#,
+            r#"let listener = listen("127.0.0.1", 0); let timeout_count = 0; for n in 0..2 { try { listener.accept(1); } catch (err) { if err.kind == "Timeout" && err.op == "accept" && err.io_kind == "TimedOut" && err.target != "" && err.message != "" { timeout_count += 1; } } } let invalid_timeout = false; try { listener.accept(0); } catch (err) { invalid_timeout = err.kind == "InvalidInput" && err.op == "accept"; } let negative_timeout = false; try { listener.accept(-1); } catch (err) { negative_timeout = err.kind == "InvalidInput" && err.op == "accept"; } listener.close(); timeout_count == 2 && invalid_timeout && negative_timeout"#,
         )
         .unwrap();
     assert!(timed_out, "accept deadline is a catchable, inspectable NetError");
@@ -188,7 +186,7 @@ fn quota_retry_deadline_expires_under_a_real_saturated_handle_limit() {
     engine.run_with_scope(&mut scope, r#"let listener = listen("127.0.0.1", 0);"#).unwrap();
 
     let deadline = Instant::now() + Duration::from_millis(25);
-    let (outcome, denials) = retry_accept_until_deadline(&engine, &mut scope, deadline, 100).unwrap();
+    let (outcome, denials) = retry_accept_until_deadline(&engine, &mut scope, deadline, 0.1).unwrap();
     assert_eq!(outcome, "QuotaRetryDeadline", "quota denial must terminate at the monotonic retry deadline");
     assert!(denials > 0, "the real listener occupied the only quota slot during retry");
 
@@ -215,7 +213,7 @@ fn closing_a_clone_unblocks_an_accept_waiting_on_shared_quota() {
     let worker_deadline = Instant::now() + Duration::from_secs(6);
     let accept_thread = std::thread::spawn(move || {
         let _ = ready_tx.send(());
-        let result = retry_accept_until_deadline(&accept_engine, &mut accept_scope, worker_deadline, 5000);
+        let result = retry_accept_until_deadline(&accept_engine, &mut accept_scope, worker_deadline, 5.0);
         let _ = result_tx.send(result);
     });
     let worker_ready = ready_rx.recv_timeout(Duration::from_secs(1));
@@ -227,7 +225,7 @@ fn closing_a_clone_unblocks_an_accept_waiting_on_shared_quota() {
     let mut probe_error = None;
     let mut last_probe_state = String::new();
     loop {
-        let state = match control_engine.eval_with_scope::<String>(&mut probe_scope, r#"let state = "created"; try { probe_listener.accept(1); } catch (err) { state = err.kind; } state"#) {
+        let state = match control_engine.eval_with_scope::<String>(&mut probe_scope, r#"let state = "created"; try { probe_listener.accept(0.001); } catch (err) { state = err.kind; } state"#) {
             Ok(state) => state,
             Err(error) => {
                 probe_error = Some(error.to_string());
@@ -296,7 +294,7 @@ fn accepted_stream_uses_the_shared_package_quota_across_engines() {
     first_engine.run_with_scope(&mut scope, r#"let listener = listen("127.0.0.1", 0);"#).unwrap();
     let listener_address = first_engine.eval_with_scope::<String>(&mut scope, "listener.local_addr").unwrap().parse::<SocketAddr>().unwrap();
     let _independent_client = TcpStream::connect(listener_address).unwrap();
-    let peer = first_engine.eval_with_scope::<String>(&mut scope, "let accepted = listener.accept(500); accepted.peer_addr").unwrap();
+    let peer = first_engine.eval_with_scope::<String>(&mut scope, "let accepted = listener.accept(1); accepted.peer_addr").unwrap();
     assert!(peer.starts_with("127.0.0.1:"));
 
     let blocked = second_engine
