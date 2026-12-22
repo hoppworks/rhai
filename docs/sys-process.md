@@ -48,10 +48,11 @@ Windows, `SystemRoot` is always inherited unless the script removes it.
 **Time.** `Engine::on_progress` cannot interrupt a `run` or `wait` call. `max_timeout` is what
 bounds them.
 
-**Scope.** With `DirectChild`, processes started by the program are left alone. With `Managed`,
-they are stopped when the program ends or is stopped. This uses a process group on Unix and a
-Job object on Windows. On Unix, a process that moves to another group escapes. At most 64
-children from `start` can run at once per package.
+**Scope.** With `DirectChild`, processes started by the program are left alone. If one of them
+keeps the output open, `run` waits for it until the time limit. With `Managed`, they are stopped
+when the program ends or is stopped. This uses a process group on Unix and a Job object on
+Windows. On Unix, a process that moves to another group escapes. At most 64 children from `start`
+can run at once per package.
 
 ## Script functions
 

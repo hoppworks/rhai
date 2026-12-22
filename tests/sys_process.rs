@@ -352,7 +352,8 @@ fn managed_scope_stops_descendants_together_with_the_program() {
 #[test]
 fn direct_child_leaves_descendants_alone_but_does_not_wait_for_them_forever() {
     let f = Fixture::scoped(ProcessScope::DirectChild);
-    let result = f.map(r#"run(program, args + ["parent", "closed", beat, "leave"])"#);
+    // On Windows the descendant inherits the output pipes even if it does not use them.
+    let result = f.map(r#"run(program, args + ["parent", "closed", beat, "leave"], #{timeout: 3})"#);
     assert!(result["success"].as_bool().unwrap());
     assert!(is_beating(&f.file("beat")));
 
@@ -485,7 +486,7 @@ mod windows {
     fn batch_files_need_permission_and_get_safe_arguments() {
         let dir = TempDir::new();
         let batch = dir.path().join("echo.cmd");
-        std::fs::write(&batch, "@echo off\r\necho [%~1]\r\n").unwrap();
+        std::fs::write(&batch, "@echo off\r\necho [%1]\r\n").unwrap();
         let mut scope = Scope::new();
         scope.push("batch", batch.to_str().unwrap().to_string());
         scope.push("argument", format!("x&echo injected>{}", dir.path().join("injected").display()));
@@ -493,11 +494,13 @@ mod windows {
 
         let config = SysConfig::default().programs(ProgramPolicy::Any).child_env(EnvPolicy::All);
         let denied = engine(config.clone()).eval_with_scope::<Map>(&mut scope, script).unwrap_err();
-        assert!(denied.to_string().contains("batch files are not allowed"), "{denied}");
+        let EvalAltResult::ErrorRuntime(denied, _) = *denied else { panic!("expected a SysError") };
+        assert!(matches!(denied.cast::<SysError>(), SysError::Denied(_)));
         for supervision in SCOPES {
             let engine = engine(config.clone().process_scope(supervision).allow_batch_files(true));
             let result = engine.eval_with_scope::<Map>(&mut scope, script).unwrap();
-            assert!(result["success"].as_bool().unwrap());
+            assert!(result["success"].as_bool().unwrap(), "{result:?}");
+            assert!(result["stdout"].clone().into_string().unwrap().contains("[\"x&echo injected>"), "{result:?}");
             assert!(!dir.exists("injected"));
         }
     }
