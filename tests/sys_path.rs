@@ -3,8 +3,8 @@
 
 mod sys_support;
 
-use rhai::packages::sys::{FsAccess, SysConfig, SysError};
-use sys_support::{engine, sys_err, TempDir};
+use rhai::packages::sys::{FsAccess, SysConfig};
+use sys_support::{engine, err_kind, TempDir};
 
 #[test]
 fn test_path_parts() {
@@ -55,8 +55,7 @@ fn test_path_with_extension() {
     ] {
         assert_eq!(e.eval::<String>(script).unwrap(), expected, "{script}");
     }
-    let error = sys_err(&e, r#"with_extension("b.txt", "x/y")"#);
-    assert!(matches!(error, SysError::Io { kind: std::io::ErrorKind::InvalidInput, .. }), "{error:?}");
+    assert_eq!(err_kind(&e, r#"with_extension("b.txt", "x/y")"#), "InvalidInput");
 }
 
 #[test]

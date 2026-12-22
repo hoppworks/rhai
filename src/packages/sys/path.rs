@@ -7,7 +7,6 @@ use super::error::SysError;
 use crate::plugin::*;
 use crate::{Dynamic, EvalAltResult, Module};
 use std::ffi::OsStr;
-use std::io;
 use std::path::{is_separator, Path};
 
 pub(super) fn register(module: &mut Module) {
@@ -102,11 +101,10 @@ mod path_functions {
     pub fn with_extension(path: &str, extension: &str) -> Result<String, Box<EvalAltResult>> {
         // The standard library panics on a separator.
         if extension.contains(is_separator) {
-            let error = io::Error::new(
-                io::ErrorKind::InvalidInput,
-                format!("extension `{extension}` contains a path separator"),
-            );
-            return Err(SysError::io("change extension", path, &error).into());
+            return Err(SysError::InvalidInput(format!(
+                "extension `{extension}` contains a path separator"
+            ))
+            .into());
         }
         text(&Path::new(path).with_extension(extension))
     }
