@@ -3,7 +3,7 @@
 
 mod sys_support;
 
-use rhai::packages::sys::{ProcessCause, ProcessScope, ProgramPolicy, SysConfig, SysError};
+use rhai::packages::sys::{EnvPolicy, ProcessCause, ProcessScope, ProgramPolicy, SysConfig, SysError};
 use rhai::{Engine, EvalAltResult, Map};
 use std::fs;
 use std::io::{self, Write};
@@ -102,6 +102,8 @@ fn foreign_zombie_fixture() {
         "host" => {
             let executable = std::env::current_exe().unwrap().to_string_lossy().to_string();
             let config = SysConfig::default()
+                .child_env(EnvPolicy::All)
+                .script_child_env(EnvPolicy::All)
                 .programs(ProgramPolicy::AllowList(vec![executable.clone()]))
                 .process_scope(ProcessScope::Managed)
                 .max_output(4096);

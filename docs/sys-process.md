@@ -10,15 +10,35 @@ minimum-Rust-version matrix remain open.
 
 `SysConfig::programs` selects the permitted programs. The default denies every
 program. `ProgramPolicy::AllowList` compares the script's program string exactly;
-a bare name is subsequently resolved through `PATH`. Arguments are passed
+each entry is located once, when the package is created: a bare name through the
+host's `PATH`, a relative path against the current directory. Relative `PATH`
+entries are ignored. Later changes to `PATH`, the current directory or the
+script's options do not change which file runs. Arguments are passed
 directly to the selected program. A shell is used only if the host permits one
 and the script explicitly launches it.
 
 An allow-list entry grants the selected program the host process's OS authority.
 Filesystem roots restrict the package's file operations, not the launched
-program's subsequent access. Managed groups do not provide a sandbox. Prefer
-host-configured absolute executable paths when `PATH` resolution is undesirable;
-the allow-list does not pin an executable's file identity or contents.
+program's subsequent access. Managed groups do not provide a sandbox. The
+allow-list does not pin a file's contents, so keep allowed programs outside
+directories the script may write to.
+
+A child does not inherit the host's environment by default. The host passes on
+variables with `SysConfig::child_env` and chooses which ones a script may set
+with `SysConfig::script_child_env`. Both default to none and are independent of
+`SysConfig::env`, which only controls what a script can read. Many programs need
+`PATH` and `HOME`:
+
+```rust
+let config = SysConfig::default()
+    .programs(ProgramPolicy::AllowList(vec!["git".into()]))
+    .child_env(EnvPolicy::AllowList(vec!["PATH".into(), "HOME".into()]))
+    .script_child_env(EnvPolicy::AllowList(vec!["LANG".into()]));
+```
+
+Variables such as `PATH`, `LD_PRELOAD` or `GIT_SSH_COMMAND` can make an allowed
+program run something else. On Windows, `SystemRoot` is always inherited unless
+the script removes it.
 
 `SysConfig::process_scope` selects `DirectChild` (the default) or `Managed`.
 Scripts cannot change this selection. `DirectChild` supervises the launched
@@ -29,7 +49,10 @@ Failure to establish managed supervision is an error; it does not select
 direct-child supervision instead.
 
 `default_timeout` supplies the deadline for `run` and `run_raw` when the script
-omits one. The default is no deadline. `max_output` caps each captured output
+omits one, 30 seconds by default. `max_timeout` is a ceiling scripts cannot
+exceed, 300 seconds by default. It bounds every `run`, `run_raw` and `wait`
+call, which matters because `Engine::on_progress` cannot interrupt a blocked
+call. `SysPackage::new` rejects a default above the ceiling. `max_output` caps each captured output
 stream independently, at 8 MiB by default. Script options can lower the output
 cap but cannot raise it above the host cap. Checked builds may apply a lower
 Engine string or array limit; `unchecked` retains the host cap.
@@ -42,8 +65,8 @@ Engine string or array limit; `unchecked` retains the host cap.
 | `run_raw(program, args, options)` | Waits for completion and returns a result map with byte blobs. |
 | `spawn(program, args, options)` | Returns a shared `Child` handle while I/O and process supervision continue. |
 | `child.try_wait()` | Returns `()` while pending, or the completed result map; execution failures raise an error. |
-| `child.wait()` | Waits for the completed result map or an execution error. |
-| `child.wait(seconds)` | Returns `()` if the wait expires while pending; this does not cancel the process. |
+| `child.wait()` | Waits for the completed result map or an execution error. Raises `Timeout` if the child is still running after `max_timeout`; the child is not cancelled. |
+| `child.wait(seconds)` | Returns `()` if the wait expires while pending; this does not cancel the process. The wait never exceeds `max_timeout`. |
 | `child.kill()` | Requests cancellation. Use `wait` to observe its outcome. |
 | `child.id` | The original child PID; this value alone is not proof that the process remains alive. |
 
@@ -63,16 +86,16 @@ output. Spawned-child result maps contain text output.
 | Option | Meaning |
 | --- | --- |
 | `cwd` | A directory string checked against the host filesystem policy. |
-| `env` | A map of string names to string values added to the child environment. |
-| `env_clear` | A Boolean selecting an empty starting environment; defaults to `false`. |
+| `env` | A map of string names to string values added to the child environment. Raises `Denied` for a name the host does not allow. |
+| `env_clear` | A Boolean that drops the variables passed on by the host; defaults to `false`. |
 | `env_remove` | An array of string names removed before additions; unavailable with `no_index`. |
 | `stdin` | A string or blob written to the child's input; omitted or `()` selects null input. Blobs require indexing support. |
-| `timeout` | A finite, non-negative duration in seconds for `run`/`run_raw`; `()` selects no deadline. `spawn` rejects this option. |
+| `timeout` | A finite, non-negative duration in seconds for `run`/`run_raw`; Longer values and `()` select the host's `max_timeout`. `spawn` rejects this option. |
 | `max_output` | A non-negative integer cap per stream, clamped to the host and applicable Engine limits. |
 
-Unknown options and invalid types are rejected. Child environment options affect
+Unknown options and invalid values raise `InvalidInput`. Child environment options affect
 only the launched process, not the embedding host's environment. Spawned handles
-have no execution deadline inherited from `default_timeout`; a timed `wait`
+have no execution deadline; a timed `wait`
 bounds that caller's wait only.
 OS process creation happens synchronously before `spawn` returns the handle and
 has no bounded duration.

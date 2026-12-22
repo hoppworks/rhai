@@ -3,7 +3,7 @@
 
 mod sys_support;
 
-use rhai::packages::sys::{ProcessScope, ProgramPolicy, SysConfig};
+use rhai::packages::sys::{EnvPolicy, ProcessScope, ProgramPolicy, SysConfig};
 use rhai::{Blob, Dynamic, EvalAltResult, ImmutableString, Map, Scope};
 use std::ffi::c_void;
 use std::io::Write;
@@ -152,7 +152,13 @@ fn exercise_streams(label: &str, supervision: ProcessScope, mode: &str) {
     scope.push("program", std::env::current_exe().unwrap().to_string_lossy().into_owned());
     scope.push("pid_record", pid_record.to_string_lossy().into_owned());
     scope.push("receipt", receipt.to_string_lossy().into_owned());
-    let mut engine = engine(SysConfig::default().programs(ProgramPolicy::Any).process_scope(supervision));
+    let mut engine = engine(
+        SysConfig::default()
+            .child_env(EnvPolicy::All)
+            .script_child_env(EnvPolicy::All)
+            .programs(ProgramPolicy::Any)
+            .process_scope(supervision),
+    );
     #[cfg(not(feature = "unchecked"))]
     {
         // Rhai accounts the combined contents of both fields in the result map.
