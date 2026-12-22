@@ -28,7 +28,7 @@ project build, test or CI entry calls Python, C#, SSH or the former scoped runne
 Historical plans and accepted evidence under `.scratch` remain in place. Their
 paths and hashes describe the source and environment used at the time; moving
 the infrastructure originals does not change a prior result. The older
-`docs/sys-package-plan.md` and `docs/development/history/` files are historical
+`docs/development/history/` files, including the former `sys` plan, are historical
 records, including environment-specific instructions, and are not contributor
 build requirements. Native release and feature-matrix acceptance is still a
 separate decision.
