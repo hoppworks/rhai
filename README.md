@@ -106,6 +106,23 @@ These streaming handles are separate from whole-file functions such as `read_fil
 and `write_file`. Whole-file reads use their own behavior and limits; for example, `read_file`
 replaces invalid UTF-8 with U+FFFD, while `FileHandle.read_string` reports invalid UTF-8.
 
+### Paths
+
+Paths are strings. These functions follow the rules of the host platform, never touch the
+filesystem and need no grant:
+
+| Function | Result |
+| -------- | ------ |
+| `join_path(base, path)` | Both joined with the host's separator. An absolute `path` replaces `base`. |
+| `parent_path(path)` | The path without its last component. |
+| `file_name(path)` | The last component. |
+| `file_stem(path)` | The file name without its last extension. |
+| `extension(path)` | The last extension, without the dot. |
+| `with_extension(path, extension)` | The path with its last extension replaced, added or, for `""`, removed. |
+| `is_absolute(path)` | Whether the path is independent of the current directory. |
+
+`parent_path`, `file_name`, `file_stem` and `extension` return `()` when the path has no such part.
+
 ### Host configuration and errors
 
 The Rust host grants capabilities through `SysConfig`. `SysConfig::default()` denies filesystem,
