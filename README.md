@@ -69,6 +69,13 @@ When the host grants environment access, `env_var(name)` returns `()` for an uns
 non-UTF-8 value. `env_vars()` omits entries whose names or values are not valid UTF-8. The
 package does not change the host process environment.
 
+`unix_time()` returns the wall-clock time in seconds since the Unix epoch, the same unit as
+`metadata(path).modified`. `format_time(seconds, format)` formats such a value in UTC and
+`format_local_time(seconds, format)` in the host's time zone, with the
+[`strftime` specifiers of `chrono`](https://docs.rs/chrono/latest/chrono/format/strftime/), for
+example `format_time(metadata("data.bin").modified, "%Y-%m-%d %H:%M:%S")`. These functions need
+no grant.
+
 With `sys` enabled, `open_file(path)` opens a streaming handle in `w+` mode. The mode creates a
 missing file and reads and writes from its current byte cursor, while preserving the contents of
 an existing file. Pass a mode explicitly to select other behavior:
@@ -120,6 +127,23 @@ the first root, or in the directory passed as argument. `temp_file` needs `ReadW
 `walk_dir(path, max_depth)` stops at a depth. Symbolic links are listed but not followed. A tree
 with more than `SysConfig::max_walk_entries` entries (100,000 by default) raises `OutputLimit`.
 `walk_dir` is unavailable with `no_index`.
+
+### Paths
+
+Paths are strings. These functions follow the rules of the host platform, never touch the
+filesystem and need no grant:
+
+| Function | Result |
+| -------- | ------ |
+| `join_path(base, path)` | Both joined with the host's separator. An absolute `path` replaces `base`. |
+| `parent_path(path)` | The path without its last component. |
+| `file_name(path)` | The last component. |
+| `file_stem(path)` | The file name without its last extension. |
+| `extension(path)` | The last extension, without the dot. |
+| `with_extension(path, extension)` | The path with its last extension replaced, added or, for `""`, removed. |
+| `is_absolute(path)` | Whether the path is independent of the current directory. |
+
+`parent_path`, `file_name`, `file_stem` and `extension` return `()` when the path has no such part.
 
 ### Host configuration and errors
 
