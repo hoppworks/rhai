@@ -2,6 +2,10 @@
 
 Revised 2026-12-22 after a review of the previous plan against fork `main` at `4fcf99bb`.
 
+**Course set by the owner on 2026-12-22:** the library is meant for the original Rhai project.
+It is finished in the `hoppworks/rhai` fork first. The maintainers are only contacted once it is
+good, and the owner decides when.
+
 This page says what is being built, what is decided and what is still open. The previous
 version had grown to 3,643 lines, most of it dated evidence. That text is archived in
 [development/history/sys-package-plan-2026-12-01.md](development/history/sys-package-plan-2026-12-01.md).
@@ -51,7 +55,7 @@ non-blocking pipes. The observable timeout contract is unchanged.
 
 | ID | Proposal | Why |
 |---|---|---|
-| D13, replaces D1 | Ship as a separate crate (working name `rhai-sys`), not inside the `rhai` crate. | See 2.3. |
+| D13, refines D1 | Keep the code in-tree behind the `sys` and `net` features, and keep it free of crate-internal names so that it could move to its own repository. | See 2.3. |
 | D14 | Rename `spawn` to `start`. | `spawn` is a reserved word in Rhai. The fork changes the core token table to permit it. On unmodified Rhai a script calling `spawn(...)` does not parse. `start` is free. |
 | D15 | A child no longer inherits the host environment by default. The host chooses which variables a child inherits and which ones a script may set. | Finding S1 and S2. A block list is not enough: `PATH`, `LD_PRELOAD`, `GIT_SSH_COMMAND` and many others can run code. |
 | D16 | Resolve each allow-listed bare program name to an absolute path when the package is created, using the host's `PATH`. | Finding S2. |
@@ -61,29 +65,35 @@ non-blocking pipes. The observable timeout contract is unchanged.
 | D20, revises the 2026-10-02 decision | In managed mode on Unix, once every remaining group member is a zombie, return the result and add a cleanup diagnostic. | Finding S5. A zombie runs no code. |
 | D21 | Use seconds for every duration, as Rhai's own `sleep` does. | `sys` takes seconds, `net` takes integer milliseconds. |
 | D22 | Support registration under a namespace: `sys::read_file(...)`. | `run`, `exists`, `rename` and `connect` are very general global names. Functions already work through `register_static_module`; methods on `FileHandle` do not yet. |
-| D23 | Use normal version ranges for `libc` and `windows-sys`. | Both are pinned with `=`. In a library this blocks other crates in the same build from using a newer patch version. |
-| D24 | Leave `net` out of the first release. | It accepts only exact numeric IP and port pairs and has no DNS or TLS, so it cannot reach most services. A small HTTP client would serve scripts better and needs its own plan. |
+| D23, done on the clean branch | Use normal version ranges for `libc` and `windows-sys`. | Both are pinned with `=`. In a library this blocks other crates in the same build from using a newer patch version. |
+| D24 | Leave `net` out of the first part shown to the maintainers. | It accepts only exact numeric IP and port pairs and has no DNS or TLS, so it cannot reach most services. A small HTTP client would serve scripts better and needs its own plan. |
 
-### 2.3 Why a separate crate
+### 2.3 Where the library ends up
 
-- The `rhaiscript` organisation already keeps add-on packages in their own repositories: `rhai-fs`,
-  `rhai-rand`, `rhai-sci`, `rhai-url`, `rhai-ml`.
-- The core crate supports Rust 1.66 and advertises few dependencies. This package needs 1.77.2,
-  `cap-std`, `libc` and `windows-sys`.
-- The fork differs from upstream by about 39,000 added lines outside `.scratch`. One maintainer
-  makes most upstream commits. A pull request of that size is unlikely to be reviewed.
-- It works. For this review `src/packages/sys` was copied into a standalone crate. After replacing
-  two crate-internal names and some visibility modifiers it compiled, and the filesystem, policy
-  and environment tests passed (71 of 71, Linux, default features) against this fork and against
-  unmodified upstream `main` at `1efc7139`. Process tests were not ported.
+The work was invited. In [issue 451](https://github.com/rhaiscript/rhai/issues/451) the maintainer
+is "seeking contributors to build up Rhai's standard library" and answered the owner's offer to
+help with "Absolutely!!!". An earlier version of this page called adoption unlikely; that was an
+assumption, made without having read that exchange.
 
-The need itself is confirmed upstream: [issue 451](https://github.com/rhaiscript/rhai/issues/451)
-is open since 2021, and the maintainer calls a basic standard module a "quite urgent need" there.
+The issue does not say whether the library should live in the `rhai` crate or in its own
+repository of the `rhaiscript` organisation. Both are possible:
 
-Two existing crates overlap and should be mentioned when announcing this one.
+- Existing add-ons such as `rhai-fs`, `rhai-rand` and `rhai-sci` have their own repositories.
+- The core supports Rust 1.66 and has few dependencies. This package needs 1.77.2, `cap-std`,
+  `libc` and `windows-sys`, all optional.
+- A trial copy of `src/packages/sys` as a standalone crate compiled after replacing two
+  crate-internal names and some visibility modifiers. Its 71 filesystem, policy and environment
+  tests passed on Linux against unmodified upstream `main`. Process tests were not ported.
+
+So nothing has to be decided now. The maintainers can choose when they see it.
+
+Size matters either way: the clean branch adds about 35,600 lines, more than half of them tests.
+Phase 2 reduces that before anyone is asked to read it.
+
+Two existing crates overlap and should be mentioned when showing this one.
 [`rhai-fs`](https://github.com/rhaiscript/rhai-fs) has file access and documents no confinement.
 [`rhai-process`](https://docs.rs/rhai-process) is a small third-party crate with program and
-environment allow-lists. What `rhai-sys` adds is confined filesystem roots and one policy object
+environment allow-lists. What `sys` adds is confined filesystem roots and one policy object
 for files, environment and processes.
 
 ## 3. Findings to repair before any release
@@ -134,7 +144,7 @@ identify the directory selected by OS path resolution, preserving symlink/parent
 semantics. Unrestricted mode retains ordinary host filesystem path behavior while
 still enforcing the configured access level. Exact alias, traversal, symlink and
 multiple-root rules and regression expectations live in the accepted
-[path contract](../.scratch/stdlib-wayfinder/issues/02-filesystem-contract.md#accepted-path-contract).
+[path contract](https://github.com/hoppworks/rhai/blob/4fcf99bb/.scratch/stdlib-wayfinder/issues/02-filesystem-contract.md#accepted-path-contract).
 
 ```rhai
 read_file(path)                  // String
@@ -215,7 +225,7 @@ cancellation and closes its task scope at normal completion. Scripts cannot down
 host-required supervision; unavailable scope setup fails explicitly. This does not
 sandbox file/network access or guarantee termination of escaped descendants.
 The precise lifecycle, diagnostics and native acceptance contract is recorded in
-[process contract](../.scratch/stdlib-wayfinder/issues/03-process-contract.md#answer).
+[process contract](https://github.com/hoppworks/rhai/blob/4fcf99bb/.scratch/stdlib-wayfinder/issues/03-process-contract.md#answer).
 Configuration spelling and Rust error compatibility remain API-review work.
 
 #### 4.4 Host API
@@ -376,24 +386,25 @@ tests and archived evidence refer to them. The phase column is historical.
 
 ### Test status on 2026-12-22
 
-Linux container, Rust 1.97, features `testing-environ,sys,net,metadata`: 226 passed, 9 failed,
-3 ignored. Two failures need IPv6, which the container lacks. The other seven are
-managed-scope tests that report a process group still present, as in S5. macOS and
+Fork `main` in a Linux container, Rust 1.97, features `testing-environ,sys,net,metadata`:
+226 passed, 9 failed, 3 ignored. Two failures need IPv6, which the container lacks. The other seven are
+managed-scope tests that report a process group still present, as in S5. The clean branch on
+upstream `1efc7139` shows the same nine failures and no others. With default features, all of
+the existing Rhai tests pass (325). Rust 1.66 still builds the core, and 1.77.2 builds `sys` and `net`. macOS and
 Windows were not run for this review; the archive records earlier partial runs there.
 
 ## 6. Phases
 
 | Phase | Work | Done when |
 |---|---|---|
-| 0 | Owner decides D13. If accepted, ask on issue 451 whether the maintainer wants the crate in the `rhaiscript` organisation. | Decision recorded in 2.2 |
-| 1 | Repair S1 to S4 with a failing test first. | P15 to P18, F24 and R9 pass |
-| 2 | Move `sys` to its own repository with fresh history. Apply D14, D22 and D23. | Linux, macOS and Windows CI pass on the standalone crate |
-| 3 | Release 0.1: environment, filesystem, `run`, `run_raw`. | Published with a README and one example |
-| 4 | Release 0.2: `start` and `Child`. | X23 to X31 pass on three systems |
-| 5 | Decide whether managed mode is worth keeping; if so, D20. | X34 to X39 pass, or the feature is removed |
-| 6 | Pick from section 7. | Separate plan for each |
+| 0 | Clean branch `sys-package` on current upstream `main`, without evidence logs. | Done 2026-12-22 |
+| 1 | Repair S1 to S4 with a failing test first. Apply D19. | P15 to P18, F24 and R9 pass |
+| 2 | Shrink: rewrite the process tests, move fault hooks out of production code, decide on managed mode and D20. Apply D14, D21 and D22. | One test per X row; section 8 is done |
+| 3 | Run everything on macOS and Windows. | All rows pass on three systems |
+| 4 | Fill the first gaps from section 7: path helpers, wall-clock time. | Each has its own short plan |
+| 5 | Owner shows it to the maintainers, in parts: environment, filesystem and `run` first, then child handles. | Owner decides |
 
-Processes are cut into phases because they carry most of the size and risk. `unix.rs` has about
+Processes get their own phase because they carry most of the size and risk. `unix.rs` has about
 3,400 lines before its test module and the Windows files have 5,200 lines including tests, while
 the whole filesystem part has 1,136.
 
@@ -417,7 +428,8 @@ Random numbers exist in `rhai-rand` and URLs in `rhai-url`; do not rebuild them.
 
 ## 8. What belongs in a public contribution
 
-Recommendation only. Nothing has been removed.
+The clean branch `sys-package` already leaves out what this table excludes and drops the edits
+to `tests/serde.rs` and `src/tests.rs`. Fork `main` is untouched. The process tests still need rewriting.
 
 | Item | Recommendation |
 |---|---|
@@ -425,30 +437,26 @@ Recommendation only. Nothing has been removed.
 | `tests/sys_process*.rs` and fixtures, about 12,600 lines | Rewrite to roughly one test per X row. Keep real processes; drop scenarios that only prove the test harness. |
 | Fault-injection hooks inside `unix.rs` | Move out of production code where possible. Keep the few that cover failures no real OS call can trigger. |
 | `*_WRONG_EXPECTATION` switches | Remove. They exist to make a test fail on request. One was added to upstream's own `tests/serde.rs`. |
-| `tests/net_*.rs`, `combined_sys_net.rs` | Keep with `net`, outside the first release. |
+| `tests/net_*.rs`, `combined_sys_net.rs` | Keep with `net`, outside the first part. |
 | `examples/sys.rs` | Keep. `examples/sys_process.rs` at 352 lines should shrink to a short example. |
 | `docs/sys-process.md` | Keep as the user guide, shortened. |
 | This plan, `docs/net-*`, `docs/development/`, `CONTEXT.md`, `AGENTS.md` changes, `shared-child-cleanup-repair.md` | Keep out of the contribution. |
-| `.scratch/`: 18,892 of the repository's 19,410 files, 1.2 GB | Keep out. It is public now and contains local paths, private network addresses and VM screenshots. A pattern search found no private keys or access tokens, but that is not proof. |
+| `.scratch/`: 18,892 of the repository's 19,410 files, 1.2 GB | Keep out. It is public on fork `main` and contains local paths, private network addresses and VM screenshots. A pattern search found no private keys or access tokens, but that is not proof. |
 
-Deleting `.scratch` in a commit does not shrink the history, which is about 500 MB. A new
-repository avoids that. Any pull request to upstream should start from a branch of upstream `main`,
-not from this fork's `main`, which is 216 commits behind and conflicts in five files.
-
-A first upstream pull request should be small and independent of this package.
+Deleting `.scratch` in a commit does not shrink the history of fork `main`, which is about 500 MB.
+The clean branch starts from upstream and does not contain that history.
 
 ## 9. Open questions for the owner
 
-1. D13: separate crate, or stay inside the fork?
-2. D20: may managed mode treat a group of only zombies as finished? This changes an earlier decision.
-3. Is managed mode needed at all for the intended scripts?
+1. D20: may managed mode treat a group of only zombies as finished? This changes an earlier decision.
+2. Is managed mode needed at all for the intended scripts?
 
 ## Appendix: sources
 
 - Precedents and the original source list: appendices A and B of the archived plan.
-- Accepted details: [path contract](../.scratch/stdlib-wayfinder/issues/02-filesystem-contract.md),
-  [process contract](../.scratch/stdlib-wayfinder/issues/03-process-contract.md),
-  [TCP proposal](../.scratch/all-tickets/tcp-proposal.md),
-  [release proposal](../.scratch/all-tickets/release-proposal.md).
+- Accepted details: [path contract](https://github.com/hoppworks/rhai/blob/4fcf99bb/.scratch/stdlib-wayfinder/issues/02-filesystem-contract.md),
+  [process contract](https://github.com/hoppworks/rhai/blob/4fcf99bb/.scratch/stdlib-wayfinder/issues/03-process-contract.md),
+  [TCP proposal](https://github.com/hoppworks/rhai/blob/4fcf99bb/.scratch/all-tickets/tcp-proposal.md),
+  [release proposal](https://github.com/hoppworks/rhai/blob/4fcf99bb/.scratch/all-tickets/release-proposal.md).
 - `cap-std`: https://github.com/bytecodealliance/cap-std
 - Batch-file argument injection: https://blog.rust-lang.org/2024/04/09/cve-2024-24576.html
