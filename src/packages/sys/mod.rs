@@ -43,6 +43,7 @@ mod time;
 
 pub use config::{EnvPolicy, FsAccess, FsPolicy, FsRoot, ProcessScope, ProgramPolicy, SysConfig};
 pub use error::SysError;
+pub use fs::TempPath;
 #[cfg(any(unix, windows))]
 pub use process::Child;
 pub use process::{ProcessCause, ProcessDiagnostic, ProcessExit, ProcessReport};
