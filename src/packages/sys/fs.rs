@@ -17,7 +17,7 @@ pub use temp::TempPath;
 
 use super::config::{FsAccess, FsPolicy};
 use super::error::SysError;
-use super::{reg, SysState};
+use super::{method, reg, SysState};
 use crate::{Dynamic, EvalAltResult, Locked, Map, Module, NativeCallContext, Shared, INT};
 use cap_std::ambient_authority;
 use cap_std::fs::{Dir, OpenOptions};
@@ -312,6 +312,7 @@ impl FsState {
         }
     }
 
+    #[cfg(unix)]
     /// Open a child working directory through the configured filesystem capability. Retaining
     /// this directory handle lets the process launcher change directory by descriptor without
     /// reopening a pathname after policy validation.
@@ -587,9 +588,10 @@ fn read_file_bytes(
     Ok(bytes)
 }
 
+#[cfg_attr(feature = "unchecked", allow(unused_variables))]
 fn register_file_handle(module: &mut Module, max_file_read: usize) {
     module.set_custom_type::<FileHandle>("FileHandle");
-    reg(
+    method(
         "read_string",
         &["/// Read up to the requested bytes from the current cursor as strict UTF-8. A zero or omitted length reads up to EOF or the configured cap."],
     )
@@ -614,7 +616,7 @@ fn register_file_handle(module: &mut Module, max_file_read: usize) {
             .into()
         })
     });
-    reg(
+    method(
         "read_string",
         &["/// Read up to `len` bytes from the current cursor as strict UTF-8. A zero length reads up to EOF or the configured cap."],
     )
@@ -642,7 +644,7 @@ fn register_file_handle(module: &mut Module, max_file_read: usize) {
 
     #[cfg(not(feature = "no_index"))]
     {
-        reg(
+        method(
             "read_blob",
             &["/// Read up to the requested bytes from the current cursor as a BLOB. A zero or omitted length reads up to EOF or the configured cap."],
         )
@@ -659,7 +661,7 @@ fn register_file_handle(module: &mut Module, max_file_read: usize) {
                 "read file as blob",
             )
         });
-        reg(
+        method(
             "read_blob",
             &["/// Read up to `len` bytes from the current cursor as a BLOB. A zero length reads up to EOF or the configured cap."],
         )
@@ -678,7 +680,7 @@ fn register_file_handle(module: &mut Module, max_file_read: usize) {
         });
     }
 
-    reg(
+    method(
         "write",
         &["/// Write one string to the file and return the number of bytes written."],
     )
@@ -695,7 +697,7 @@ fn register_file_handle(module: &mut Module, max_file_read: usize) {
     });
 
     #[cfg(not(feature = "no_index"))]
-    reg(
+    method(
         "write",
         &["/// Write one BLOB to the file and return the number of bytes written."],
     )
@@ -711,7 +713,7 @@ fn register_file_handle(module: &mut Module, max_file_read: usize) {
         })
     });
 
-    reg(
+    method(
         "seek",
         &["/// Seek to an absolute byte position, clamping negative positions to zero."],
     )
@@ -723,7 +725,7 @@ fn register_file_handle(module: &mut Module, max_file_read: usize) {
         Ok(())
     });
 
-    reg(
+    method(
         "position",
         &["/// Return the current byte position of the file cursor."],
     )

@@ -77,10 +77,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         &mut scope,
         r#"
             let stream = connect("127.0.0.1", port);
-            let written = write_all_string(stream, "ping", 1000);
+            let written = write_all_string(stream, "ping", 1);
             if written != 4 { throw "short write"; }
             shutdown_write(stream);
-            let reply = read_to_end_string(stream, 16, 1000);
+            let reply = read_to_end_string(stream, 16, 1);
             close(stream);
             reply
         "#,

@@ -48,24 +48,25 @@ child processes, and support for `no_std`, `no_object` or WASM.
 | D11 | `run` returns lossy text, `run_raw` returns bytes. |
 | D12 | Names shared with `rhai-fs` keep the same argument order. |
 
-D7 (poll the child every 10 ms) no longer describes the code, which uses a supervisor with
-non-blocking pipes. The observable timeout contract is unchanged.
+D7 described how the child is polled. Today one thread per pipe reads or writes, and one loop
+waits for output, the deadline or a cancellation. The observable timeout contract is unchanged.
 
 ### 2.2 Proposed changes
 
 | ID | Proposal | Why |
 |---|---|---|
 | D13, refines D1 | Keep the code in-tree behind the `sys` and `net` features, and keep it free of crate-internal names so that it could move to its own repository. | See 2.3. |
-| D14 | Rename `spawn` to `start`. | `spawn` is a reserved word in Rhai. The fork changes the core token table to permit it. On unmodified Rhai a script calling `spawn(...)` does not parse. `start` is free. |
+| D14, done | Rename `spawn` to `start`. | `spawn` is a reserved word in Rhai. The fork had changed the core token table to permit it. `start` is free, so the core is unchanged again. |
 | D15, done | A child no longer inherits the host environment by default. The host chooses which variables a child inherits and which ones a script may set. | Finding S1 and S2. A block list is not enough: `PATH`, `LD_PRELOAD`, `GIT_SSH_COMMAND` and many others can run code. |
 | D16, done | Resolve each allow-listed bare program name to an absolute path when the package is created, using the host's `PATH`. | Finding S2. |
 | D17, done | `read_file` and `read_file_blob` obey `max_file_read` while reading, and raise a limit error instead of truncating. | Finding S3. |
 | D18, done | Add `max_timeout`, a ceiling that scripts cannot raise. `timeout: ()` then means "the ceiling". Set a finite default. Implemented as 300 s ceiling and 30 s default; the ceiling also bounds `wait`. | Finding S4. `net` already works this way. |
 | D19, done | Report wrong option types and unknown options as `InvalidInput`, not `Denied`. | Scripts cannot tell a typo from a policy refusal today. |
-| D20, revises the 2026-10-02 decision | In managed mode on Unix, once every remaining group member is a zombie, return the result and add a cleanup diagnostic. | Finding S5. A zombie runs no code. |
-| D21 | Use seconds for every duration, as Rhai's own `sleep` does. | `sys` takes seconds, `net` takes integer milliseconds. |
-| D22 | Support registration under a namespace: `sys::read_file(...)`. | `run`, `exists`, `rename` and `connect` are very general global names. Functions already work through `register_static_module`; methods on `FileHandle` do not yet. |
+| D20, done, accepted 2026-12-22 | In managed mode, a successful call stays a success if stopped processes have not disappeared after one second. `cleanup_complete` is then `false`. | Finding S5. A killed process runs no more code. |
+| D21, done | Use seconds for every duration, as Rhai's own `sleep` does. | `net` took integer milliseconds. |
+| D22, done | Support registration under a namespace: `sys::read_file(...)`. Methods and getters stay global. | `run`, `exists`, `rename` and `connect` are very general global names. |
 | D23, done on the clean branch | Use normal version ranges for `libc` and `windows-sys`. | Both are pinned with `=`. In a library this blocks other crates in the same build from using a newer patch version. |
+| D25, done, proposed | A program that closes its input without reading all of it is not an error. | `head` and similar programs do this on purpose. It was an `Io` error before. |
 | D24 | Leave `net` out of the first part shown to the maintainers. | It accepts only exact numeric IP and port pairs and has no DNS or TLS, so it cannot reach most services. A small HTTP client would serve scripts better and needs its own plan. |
 
 ### 2.3 Where the library ends up
@@ -87,8 +88,8 @@ repository of the `rhaiscript` organisation. Both are possible:
 
 So nothing has to be decided now. The maintainers can choose when they see it.
 
-Size matters either way: the clean branch adds about 35,600 lines, more than half of them tests.
-Phase 2 reduces that before anyone is asked to read it.
+Size matters either way. Phase 2 cut process supervision from about 12,000 lines to about 1,300
+and its tests from about 12,600 to about 700.
 
 Two existing crates overlap and should be mentioned when showing this one.
 [`rhai-fs`](https://github.com/rhaiscript/rhai-fs) has file access and documents no confinement.
@@ -99,7 +100,7 @@ for files, environment and processes.
 ## 3. Findings to repair before any release
 
 Each was reproduced on 2026-12-22 on Linux x86_64 with Rust 1.97 through real scripts.
-S1 to S4 are repaired, with contract tests in `tests/sys_process_policy.rs`. S5 is open.
+All are repaired. The contract tests for S1 to S4 are in `tests/sys_process_policy.rs`.
 
 | ID | Finding | Observed | Repair |
 |---|---|---|---|
@@ -115,12 +116,12 @@ inheritance remains explicit and separate"). It still is separate: `child_env` a
 
 ## 4. Script-facing contract as implemented
 
-The proposals in section 2.2 change parts of this. Update this section together with the code.
+Update this section together with the code.
 
 ### Reference (v0.1)
 
 Names are final only after owner review. Everything below is registered by `SysPackage`
-as global functions.
+as global functions, or below a namespace the host chooses.
 
 #### 4.1 Environment
 
@@ -198,6 +199,7 @@ r.success       // bool: code == 0
 r.code          // int, or () when killed by a signal (Unix) or timed out
 r.signal        // int on Unix when signaled, else ()
 r.timed_out     // bool
+r.cleanup_complete // bool: false if stopped processes had not disappeared in time
 r.stdout_complete // bool: stdout reached EOF before the run returned
 r.stderr_complete // bool: stderr reached EOF before the run returned
 r.stdout        // String (lossy UTF-8)
@@ -207,7 +209,7 @@ r.stderr        // String
 `run_raw` takes the same arguments and returns `stdout` and `stderr` as blobs.
 
 ```rhai
-let c = spawn("long-task", [], #{ stdin: "..." });   // same options minus timeout
+let c = start("long-task", [], #{ stdin: "..." });   // same options minus timeout
 c.id            // int
 c.try_wait()    // () while running, else the result map above
 c.wait()        // blocks; result map; Timeout error after max_timeout
@@ -222,13 +224,11 @@ what `script_child_env` grants. `cwd` is validated against the fs roots. Argumen
 as a vector, never through a shell.
 
 The implementation also includes host-selected managed process groups/jobs,
-alongside direct-child supervision. Managed mode terminates associated workers on
-cancellation and closes its task scope at normal completion. Scripts cannot downgrade
-host-required supervision; unavailable scope setup fails explicitly. This does not
-sandbox file/network access or guarantee termination of escaped descendants.
-The precise lifecycle, diagnostics and native acceptance contract is recorded in
-[process contract](https://github.com/hoppworks/rhai/blob/4fcf99bb/.scratch/stdlib-wayfinder/issues/03-process-contract.md#answer).
-Configuration spelling and Rust error compatibility remain API-review work.
+alongside direct-child supervision. Managed mode stops associated workers on
+cancellation and when the program ends. Scripts cannot turn it off, and a scope that cannot be
+set up is an error. This does not sandbox file or network access or stop processes that left
+the group. At most 64 children from `start` run at once per package. The user guide is
+[sys-process.md](sys-process.md).
 
 #### 4.4 Host API
 
@@ -276,7 +276,7 @@ tests refer to them. The phase column is historical.
 | P7 | Symlink inside root pointing outside | `Denied` | cap-std | 1 |
 | P8 | Absolute path inside root | resolves | own | 1 |
 | P9 | Absolute path outside any root | `Denied` | own | 1 |
-| P10 | Program not in allow-list | `Denied` before spawn | Deno `--allow-run` | 2 |
+| P10 | Program not in allow-list | `Denied` before any child exists | Deno `--allow-run` | 2 |
 | P11 | `cwd` option outside fs roots | `Denied` | own | 2 |
 | P12 | `env_var` not in allow-list | `()` | own | 1 |
 | P13 | `.bat` / `.cmd` program on Windows, default config | `Denied` | CVE-2024-24576 | 3 |
@@ -346,9 +346,9 @@ tests refer to them. The phase column is historical.
 | X20 | Timeout not reached | normal result | own | 2 |
 | X21 | `max_output` exceeded | `OutputLimit`, child killed | survey "output cap" | 2 |
 | X22 | Child killed by signal (Unix) | `code == ()`, `signal == 9` | Rust `ExitStatusExt` | 2 |
-| X23 | `spawn` then `wait` | same result map as `run` | Rune process | 2 |
-| X24 | `spawn` then `try_wait` while running | `()`; after exit, result | Rune | 2 |
-| X25 | `spawn` then `kill` then `wait` | terminated, no hang | Rune | 2 |
+| X23 | `start` then `wait` | same result map as `run` | Rune process | 2 |
+| X24 | `start` then `try_wait` while running | `()`; after exit, result | Rune | 2 |
+| X25 | `start` then `kill` then `wait` | terminated, no hang | Rune | 2 |
 | X26 | `kill` twice | second is a no-op, no error | own | 2 |
 | X27 | Drop `Child` while running, `kill_on_drop` true | child exits (Linux: verify via `/proc`), no zombie | own | 2 |
 | X28 | Drop `Child`, `kill_on_drop` false | child keeps running; retained supervisor eventually reaps it | own | 2 |
@@ -385,17 +385,12 @@ tests refer to them. The phase column is historical.
 | P18 | Script passes `timeout: ()` or a value above the ceiling | the ceiling applies | D18 |
 | F24 | `read_file` on a file above `max_file_read` | limit error; memory use stays bounded | D17 |
 | X39 | Managed run whose background worker outlives the leader, PID 1 not reaping | result with diagnostic | D20 |
-| R8 | Package registered as `sys::` | functions, methods and error getters work | D22 |
+| R8 | Package registered as `sys::` | functions, methods and error getters work | D22, done | Support registration under a namespace: `sys::read_file(...)`. Methods and getters stay global. | `run`, `exists`, `rename` and `connect` are very general global names. |
 | R9 | Unknown option or wrong option type | `InvalidInput` | D19 |
 
-### Test status on 2026-12-22
+### Test status
 
-Fork `main` in a Linux container, Rust 1.97, features `testing-environ,sys,net,metadata`:
-226 passed, 9 failed, 3 ignored. Two failures need IPv6, which the container lacks. The other seven are
-managed-scope tests that report a process group still present, as in S5. The clean branch on
-upstream `1efc7139` shows the same nine failures and no others. With default features, all of
-the existing Rhai tests pass (325). Rust 1.66 still builds the core, and 1.77.2 builds `sys` and `net`. On GitHub's Linux runner all `sys` and `net`
-tests pass, so the nine failures come from the container.
+CI runs these tests on Linux, Windows and macOS. Its results replace status notes in this file.
 
 ## 6. Phases
 
@@ -403,14 +398,10 @@ tests pass, so the nine failures come from the container.
 |---|---|---|
 | 0 | Clean fork `main` on current upstream `main`, without evidence logs. | Done 2026-12-22 |
 | 1 | Repair S1 to S4. Apply D19. | Done 2026-12-22 |
-| 2 | Shrink: rewrite the process tests, move fault hooks out of production code, decide on managed mode and D20. Apply D14, D21 and D22. | One test per X row; section 8 is done |
+| 2 | Shrink: rewrite process supervision and its tests. Apply D14, D20, D21 and D22. | Done 2026-12-22 |
 | 3 | Run everything on macOS and Windows. | All rows pass on three systems |
-| 4 | Fill the first gaps from section 7: path helpers, wall-clock time. | Each has its own short plan |
+| 4 | Fill the first gaps from section 7: path helpers, wall-clock time, temporary files. | Done 2026-12-22 |
 | 5 | Owner shows it to the maintainers, in parts: environment, filesystem and `run` first, then child handles. | Owner decides |
-
-Processes get their own phase because they carry most of the size and risk. `unix.rs` has about
-3,400 lines before its test module and the Windows files have 5,200 lines including tests, while
-the whole filesystem part has 1,136.
 
 CI replaces the hand-recorded evidence process. A row counts as done when its test passes in CI on
 the systems it applies to. Attempt logs, hashes and screenshots are not needed for that.
@@ -420,10 +411,10 @@ the systems it applies to. Attempt logs, hashes and screenshots are not needed f
 Rhai already has JSON (`parse_json`, `to_json`), maths, strings, `sleep` and a monotonic
 `timestamp`. Script authors would still look for these, in suggested order:
 
-1. Path helpers: join, parent, file name, extension. Small, and needed for portable scripts.
-2. Wall-clock date and time with formatting. `metadata().modified` returns Unix seconds that a
-   script cannot format today.
-3. Temporary files and directories, recursive directory listing.
+1. Done: path helpers, see `src/packages/sys/path.rs`.
+2. Done: wall-clock time with `unix_time()`, `format_time(seconds, format)` and
+   `format_local_time(seconds, format)`.
+3. Done: `temp_file`, `temp_dir` and `walk_dir`, bounded by `SysConfig::max_walk_entries`.
 4. Script arguments, standard input and exit code, for command-line hosts.
 5. HTTP client with a host allow-list, in its own crate.
 6. Regular expressions, hashing, base64, each only if there is demand.
@@ -433,24 +424,22 @@ Random numbers exist in `rhai-rand` and URLs in `rhai-url`; do not rebuild them.
 ## 8. What belongs in a public contribution
 
 Since 2026-12-22 fork `main` is upstream `main` plus this work, without the items this table
-excludes, except for this plan. The process tests still need rewriting.
+excludes, except for this plan.
 
 | Item | Recommendation |
 |---|---|
 | `tests/sys_policy.rs`, `sys_env.rs`, `sys_fs.rs`, `sys_support/` | Keep. They run in under a second and describe the contract. |
-| `tests/sys_process*.rs` and fixtures, about 12,600 lines | Rewrite to roughly one test per X row. Keep real processes; drop scenarios that only prove the test harness. |
-| Fault-injection hooks inside `unix.rs` | Move out of production code where possible. Keep the few that cover failures no real OS call can trigger. |
-| `*_WRONG_EXPECTATION` switches | Remove. They exist to make a test fail on request. One was added to upstream's own `tests/serde.rs`. |
+| `tests/sys_process*.rs` | Keep. Rewritten on 2026-12-22 to about one test per X row, with real processes. Fault hooks and switches that make a test fail on request are gone. |
 | `tests/net_*.rs`, `combined_sys_net.rs` | Keep with `net`, outside the first part. |
-| `examples/sys.rs` | Keep. `examples/sys_process.rs` at 352 lines should shrink to a short example. |
-| `docs/sys-process.md` | Keep as the user guide, shortened. |
+| `examples/sys.rs` | Keep. `examples/sys_process.rs` is now a short example. |
+| `docs/sys-process.md` | Keep as the user guide. |
 | This plan | Keep out of the contribution. |
 | Work logs of the old fork `main` (`.scratch/`, `docs/development/` and similar, about 19,000 files) | Removed from the fork's branches on 2026-12-22. |
 
 ## 9. Open questions for the owner
 
-1. D20: may managed mode treat a group of only zombies as finished? This changes an earlier decision.
-2. Is managed mode needed at all for the intended scripts?
+1. D13: does the library stay inside the `rhai` crate until the maintainers decide?
+2. D24: is `net` left out of the first part shown to the maintainers?
 
 ## Appendix: sources
 

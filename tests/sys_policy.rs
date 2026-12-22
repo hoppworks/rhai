@@ -300,8 +300,7 @@ fn test_absolute_path_through_symlinked_root_ancestor() {
     assert_eq!(e.eval::<String>(&format!(r#"read_file("{via_canonical}")"#)).unwrap(), "a");
     assert_eq!(err_kind(&e, &format!(r#"write_file("{via_alias}", "changed")"#)), "Denied");
     let host_readback = std::fs::read(t.path().join("real/sub/a.txt")).unwrap();
-    eprintln!("f23_alias_root alias_and_canonical_reads=a denied_write=true host_readback={host_readback:?}");
-    let expected_host_readback: &[u8] = if std::env::var_os("RHAI_F23_WRONG_HOST_READBACK").is_some() { b"changed" } else { b"a" };
+    let expected_host_readback: &[u8] = b"a";
     assert_eq!(host_readback, expected_host_readback, "F23 independent host readback must retain the original payload");
     let outside = format!("{}/../../../outside.txt", t.path().join("alias/sub").display());
     assert_eq!(err_kind(&e, &format!(r#"read_file("{outside}")"#)), "Denied");
@@ -381,9 +380,7 @@ fn test_configured_root_symlink_then_parent_uses_os_resolution() {
     assert_eq!(std::fs::read(t.path().join("real/allowed/created.txt")).unwrap(), b"script data");
     assert_eq!(std::fs::read(t.path().join("lexical/allowed/marker.txt")).unwrap(), b"lexical sentinel");
     let lexical_created = t.exists("lexical/allowed/created.txt");
-    eprintln!("p14_root_selection real_payload=script data lexical_marker=lexical sentinel lexical_created={lexical_created}");
-    let expected_lexical_created = std::env::var_os("RHAI_P14_WRONG_LEXICAL_EXPECTATION").is_some();
-    assert_eq!(lexical_created, expected_lexical_created, "configured root must not write into the lexical substitute");
+    assert!(!lexical_created, "configured root must not write into the lexical substitute");
 }
 
 // Absolute paths containing `..`: allowed while they stay lexically inside the root.
@@ -540,7 +537,7 @@ fn test_function_metadata() {
 
     let metadata: serde_json::Value = serde_json::from_str(&json).unwrap();
     let functions = metadata["functions"].as_array().expect("public function metadata");
-    let mut required_comments = vec![
+    let required_comments = vec![
         ("get$kind", "SysError", "primary process failure category"),
         ("get$message", "SysError", "Full error message"),
         ("get$io_kind", "SysError", "process errors caused by I/O"),
@@ -549,9 +546,11 @@ fn test_function_metadata() {
         ("get$process", "SysError", "captured output, completion and cleanup diagnostics"),
         ("to_string", "SysError", "Convert the error into its message"),
         ("to_debug", "SysError", "debug representation"),
+        ("get$id", "Child", "process identifier"),
+        ("try_wait", "Child", "still running"),
+        ("wait", "Child", "return its result"),
+        ("kill", "Child", "stop the child"),
     ];
-    #[cfg(unix)]
-    required_comments.extend([("get$id", "Child", "child process identifier"), ("try_wait", "Child", "without blocking"), ("wait", "Child", "result map"), ("kill", "Child", "requests cancellation")]);
 
     for (name, receiver, expected_text) in required_comments {
         let overloads: Vec<_> = functions
@@ -580,40 +579,11 @@ fn test_function_metadata() {
         require_metadata_signature(functions, name, "SysError", &[("err", "&mut SysError")], return_type);
     }
 
-    #[cfg(unix)]
-    {
-        let wait_overloads = functions
-            .iter()
-            .filter(|function| function["name"] == "wait")
-            .filter(|function| {
-                function["params"]
-                    .as_array()
-                    .and_then(|params| params.first())
-                    .is_some_and(|param| param["type"].as_str().is_some_and(|typ| typ.contains("Child")))
-            })
-            .collect::<Vec<_>>();
-        assert_eq!(wait_overloads.len(), 2, "Child.wait should expose the untimed and timed forms: {json}");
-        for function in wait_overloads {
-            let comments = function["docComments"].as_array().unwrap_or_else(|| panic!("Child.wait has no metadata comments: {function}"));
-            assert!(comments.iter().filter_map(serde_json::Value::as_str).any(|comment| comment.contains("result map")), "Child.wait overload is undocumented: {function}");
-            let params = function["params"].as_array().expect("Child.wait metadata parameters");
-            if params.len() == 2 {
-                assert!(
-                    comments
-                        .iter()
-                        .filter_map(serde_json::Value::as_str)
-                        .any(|comment| comment.contains("returns unit") && comment.contains("without cancelling the child")),
-                    "timed Child.wait must document timeout behavior: {function}"
-                );
-            }
-        }
-
-        require_metadata_signature(functions, "get$id", "Child", &[("child", "&mut Child")], "crate::INT");
-        require_metadata_signature(functions, "try_wait", "Child", &[("child", "&mut Child")], "Dynamic");
-        require_metadata_signature(functions, "wait", "Child", &[("child", "&mut Child")], "Map");
-        require_metadata_signature(functions, "wait", "Child", &[("child", "&mut Child"), ("seconds", if cfg!(feature = "no_float") { "crate::INT" } else { "crate::FLOAT" })], "Dynamic");
-        require_metadata_signature(functions, "kill", "Child", &[("child", "&mut Child")], "");
-    }
+    require_metadata_signature(functions, "get$id", "Child", &[("child", "&mut Child")], std::any::type_name::<rhai::INT>());
+    require_metadata_signature(functions, "try_wait", "Child", &[("child", "&mut Child")], "Dynamic");
+    require_metadata_signature(functions, "wait", "Child", &[("child", "&mut Child")], "Map");
+    require_metadata_signature(functions, "wait", "Child", &[("child", "&mut Child"), ("seconds", "Dynamic")], "Dynamic");
+    require_metadata_signature(functions, "kill", "Child", &[("child", "&mut Child")], "");
 }
 
 #[cfg(feature = "metadata")]
@@ -628,22 +598,11 @@ fn test_every_registered_sys_function_has_rendered_comments() {
     let metadata: serde_json::Value = serde_json::from_str(&json).unwrap();
     let functions = metadata["functions"].as_array().expect("public sys metadata functions");
     assert!(!functions.is_empty(), "registered sys package must export functions");
-    let wrong_name = std::env::var("RHAI_SYS_METADATA_WRONG_NAME").ok();
     for function in functions {
         let name = function["name"].as_str().expect("function name");
         let comments = function["docComments"].as_array().unwrap_or_else(|| panic!("sys {name} has no rendered comments: {function}"));
         assert!(comments.iter().filter_map(serde_json::Value::as_str).any(|comment| !comment.trim().is_empty()), "sys {name} has empty rendered comments: {function}");
-        if wrong_name.as_deref() == Some(name) {
-            assert!(
-                comments
-                    .iter()
-                    .filter_map(serde_json::Value::as_str)
-                    .any(|comment| comment.contains("deliberately absent documentation phrase")),
-                "sys {name} deliberate wrong metadata expectation"
-            );
-        }
     }
-    eprintln!("sys_metadata_all_comments_rendered functions={}", functions.len());
 }
 
 #[cfg(feature = "metadata")]
@@ -669,4 +628,35 @@ fn require_metadata_signature(functions: &[serde_json::Value], name: &str, recei
     assert_eq!(actual, expected_params, "{name} metadata parameter names/types differ: {function}");
     assert_eq!(function["numParams"].as_u64(), Some(expected_params.len() as u64), "{name} numParams disagrees with its metadata parameters: {function}");
     assert_eq!(function["returnType"].as_str().unwrap_or_default(), expected_return, "{name} metadata return type is wrong: {function}");
+}
+
+/// Short names such as `run` and `exists` can live in a namespace instead of the global one.
+#[cfg(not(any(feature = "no_module", feature = "no_index")))]
+#[test]
+fn package_works_as_a_namespace() {
+    use rhai::packages::sys::SysPackage;
+    use rhai::packages::Package;
+
+    let t = TempDir::new();
+    let config = SysConfig::default()
+        .fs_root(t.path(), FsAccess::ReadWrite)
+        .programs(rhai::packages::sys::ProgramPolicy::AllowList(vec!["hostname".into()]));
+    let mut engine = rhai::Engine::new();
+    engine.register_static_module("sys", SysPackage::new(config).unwrap().as_shared_module());
+    let script = r#"
+        sys::write_file("a.txt", "hello");
+        let file = sys::open_file("a.txt", "r");
+        let text = file.read_string();
+        let temporary = sys::temp_file();
+        let removed = sys::exists(temporary.path);
+        temporary.remove();
+        removed = removed && !sys::exists(temporary.path);
+        let kind = "";
+        try { sys::read_file("missing"); } catch (e) { kind = e.kind; }
+        let child = sys::start("hostname");
+        let ok = child.id > 0 && child.wait().success && sys::run("hostname").success;
+        text == "hello" && kind == "Io" && removed && ok
+    "#;
+    assert!(engine.eval::<bool>(script).unwrap());
+    assert!(engine.compile(r#"exists("a.txt")"#).and_then(|ast| Ok(engine.run_ast(&ast).is_err())).unwrap());
 }

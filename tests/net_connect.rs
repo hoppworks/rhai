@@ -83,7 +83,6 @@ fn ipv6_connect_requires_the_exact_numeric_endpoint_and_delivers_peer_bytes() {
     assert_eq!(&observed, b"ipv6-peer", "independent IPv6 peer receives the exact script bytes");
     let mut tail = [0_u8; 1];
     assert_eq!(peer.read(&mut tail).unwrap(), 0, "script close reaches the IPv6 peer as EOF");
-    eprintln!("ipv6_connect endpoint={endpoint} denied_peer_absent=true exact_bytes=true eof=true");
 }
 
 #[test]

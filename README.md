@@ -179,8 +179,15 @@ See [`examples/sys.rs`](examples/sys.rs) for a runnable example that confines a 
 temporary directory and verifies the script's write from the host.
 
 For the child-process API on Unix and Windows, host-selected lifetime scopes, shared handles and
-cleanup reports, see [Child process access](docs/sys-process.md). Windows process support is still
-in progress: the API is registered there, but native acceptance does not yet cover all of its behavior.
+cleanup reports, see [Child process access](docs/sys-process.md).
+
+Names such as `run` and `exists` are short. To keep them out of the global namespace, register the
+package as a static module. Scripts then call `sys::run(...)`, while methods such as `child.wait()`
+stay as they are:
+
+```rust
+engine.register_static_module("sys", SysPackage::new(config)?.as_shared_module());
+```
 
 
 Host TCP network access
@@ -223,7 +230,7 @@ grant does not filter which peers may connect to that listener.
 | --------- | ------ |
 | `connect(address, port)` | Opens a `NetStream` to a granted endpoint. |
 | `listen(address, port)` | Opens a `NetListener` on a granted endpoint. |
-| `listener.accept(timeout_ms)` | Waits for one connection and returns its `NetStream`. |
+| `listener.accept(timeout)` | Waits for one connection and returns its `NetStream`. |
 | `stream.read_string(len)`, `stream.read_blob(len)` | Return the bytes from one read, which may be fewer than requested. For a positive length, an empty result means EOF. |
 | `stream.read_to_end_string(max)`, `stream.read_to_end_blob(max)` | Read until EOF or the effective byte cap. |
 | `stream.write_string(text)`, `stream.write_blob(blob)` | Make one socket write and return the number of bytes accepted, which may be short. |
@@ -232,7 +239,7 @@ grant does not filter which peers may connect to that listener.
 | `stream.peer_addr`, `listener.local_addr` | The remote or bound endpoint as a string. |
 | `close()`, `closed` | Close a stream or listener, or check whether it is closed. |
 
-Reads and writes also take an optional final `timeout_ms` argument. Clones of a handle share one
+Reads and writes also take an optional final `timeout` argument in seconds. Clones of a handle share one
 socket, so closing one closes them all. String reads replace invalid UTF-8, including a character
 split between two reads; use blobs when exact bytes matter. Blob operations are unavailable with
 `no_index`. With `no_object`, call the same operations as functions, such as `peer_addr(stream)`.
@@ -246,8 +253,8 @@ split between two reads; use blobs when exact bytes matter. Blob operations are 
 | `max_handles` (open streams and listeners together) | 64 | 1 to 64 |
 
 `NetPackage::new` returns an error for a value outside these ranges. Calls block the engine's
-thread until they finish or their deadline expires. Script timeouts are positive milliseconds and
-can shorten the host's timeout but not extend it; `connect` always uses the host's timeout.
+thread until they finish or their deadline expires. Script timeouts are positive seconds, such as `0.5`,
+and can shorten the host's timeout but not extend it; `connect` always uses the host's timeout.
 
 A read never returns more than its byte cap, so `read_to_end_*` can stop at the cap before EOF
 without raising an error. A write larger than its cap is rejected before anything is sent. In checked

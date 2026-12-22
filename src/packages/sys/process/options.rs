@@ -48,7 +48,7 @@ impl Programs {
     }
 }
 
-/// Validated options of one `run` or `spawn` call.
+/// Validated options of one `run` or `start` call.
 pub(super) struct Options {
     #[cfg(unix)]
     pub(super) cwd: Option<String>,
@@ -70,11 +70,6 @@ pub(super) fn capped(requested: Option<Duration>, ceiling: Option<Duration>) -> 
         (Some(requested), Some(ceiling)) => Some(requested.min(ceiling)),
         (requested, ceiling) => requested.or(ceiling),
     }
-}
-
-/// The error of a `wait()` that reached the ceiling. The child keeps running.
-pub(super) fn wait_ceiling_error() -> SysError {
-    SysError::Timeout("the child is still running after the longest wait the host allows".into())
 }
 
 fn invalid(message: impl Into<String>) -> SysError {
@@ -165,7 +160,8 @@ fn parse_environment(config: &SysConfig, options: &mut Map) -> Res<Vec<(OsString
     Ok(env)
 }
 
-fn parse_seconds(value: Dynamic) -> Result<Duration, SysError> {
+/// Read a duration in seconds.
+pub(super) fn parse_seconds(value: Dynamic, what: &str) -> Result<Duration, SysError> {
     let seconds = if let Ok(n) = value.as_int() {
         n as f64
     } else {
@@ -173,14 +169,15 @@ fn parse_seconds(value: Dynamic) -> Result<Duration, SysError> {
         {
             value
                 .as_float()
-                .map_err(|_| invalid("process option `timeout` must be numeric"))?
-                as f64
+                .map_err(|_| invalid(format!("{what} must be numeric")))? as f64
         }
         #[cfg(feature = "no_float")]
-        return Err(invalid("process option `timeout` must be numeric"));
+        return Err(invalid(format!("{what} must be numeric")));
     };
     Duration::try_from_secs_f64(seconds).map_err(|_| {
-        invalid("process option `timeout` must be a finite, non-negative number in range")
+        invalid(format!(
+            "{what} must be a finite, non-negative number in range"
+        ))
     })
 }
 
@@ -241,7 +238,7 @@ pub(super) fn parse_options(
     let requested = match options.remove("timeout") {
         None => config.default_timeout.map(Duration::from_secs_f64),
         Some(value) if value.is_unit() => None,
-        Some(value) => Some(parse_seconds(value)?),
+        Some(value) => Some(parse_seconds(value, "process option `timeout`")?),
     };
     let timeout = capped(requested, max_timeout(config));
     let requested = match options.remove("max_output") {

@@ -74,11 +74,7 @@ fn registered_stream_functions_work_without_dot_syntax() {
 
     assert_eq!(count, format!("reply|{endpoint}"));
     let received = peer.join();
-    if std::env::var_os("RHAI_NET_NO_OBJECT_WRONG_PEER_EXPECTATION").is_some() {
-        assert_eq!(received, b"pang", "deliberately wrong independent peer expectation");
-    } else {
-        assert_eq!(received, b"ping", "independent peer observed exact script bytes");
-    }
+    assert_eq!(received, b"ping", "independent peer observed exact script bytes");
 }
 
 #[test]
@@ -113,7 +109,7 @@ fn registered_listener_functions_work_with_explicit_handle_arguments() {
                let address = local_addr(listener);
                if address != "127.0.0.1:{}" {{ throw "local_addr returned another endpoint"; }}
                if closed(listener) {{ throw "new listener reported closed"; }}
-               let stream = accept(listener, 500);
+               let stream = accept(listener, 1);
                let count = write_all_string(stream, "pong");
                shutdown_write(stream); close(stream);
                if !closed(stream) {{ throw "closed stream reported open"; }}
