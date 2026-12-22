@@ -1,14 +1,16 @@
 //! Native Unix child execution for the synchronous run contract.
+use super::options::{capped, max_timeout, parse_options, wait_ceiling_error};
 use super::{ProcessCause, ProcessExit, ProcessReport};
 use crate::packages::sys::{config::*, error::SysError, SysState};
 #[cfg(not(feature = "no_index"))]
 use crate::{Array, Blob};
 use crate::{Dynamic, ImmutableString, Map, Module, NativeCallContext, Shared, INT};
-use std::ffi::OsStr;
 use std::io::{self, Read, Write};
 use std::num::NonZeroUsize;
 use std::os::fd::{AsRawFd, RawFd};
+use std::os::unix::fs::PermissionsExt;
 use std::os::unix::process::{CommandExt, ExitStatusExt};
+use std::path::PathBuf;
 use std::process::{Child as OsChild, ChildStderr, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
@@ -194,6 +196,7 @@ pub struct ProcessChild {
 struct ClientLease {
     control: Arc<ChildControl>,
     registry: Arc<OwnerRegistry>,
+    max_wait: Option<Duration>,
 }
 
 impl Drop for ClientLease {
@@ -1908,7 +1911,7 @@ impl ProcessChild {
         .with_purity(false)
         .set_into_module(module, |child: &mut Self| -> Res<Map> {
             match child.snapshot(true, None)? {
-                value if value.is_unit() => unreachable!("blocking wait has no timeout"),
+                value if value.is_unit() => Err(wait_ceiling_error().into()),
                 value => Ok(value.cast()),
             }
         });
@@ -1925,10 +1928,10 @@ impl ProcessChild {
                 let timeout =
                     if seconds.is_finite() && seconds >= 0.0 {
                         Some(Duration::try_from_secs_f64(seconds as f64).map_err(|_| {
-                            SysError::Denied("wait timeout is out of range".into())
+                            SysError::InvalidInput("wait timeout is out of range".into())
                         })?)
                     } else {
-                        return Err(SysError::Denied(
+                        return Err(SysError::InvalidInput(
                             "wait timeout must be a finite non-negative number".into(),
                         )
                         .into());
@@ -1945,7 +1948,7 @@ impl ProcessChild {
         .with_purity(false)
         .set_into_module(module, |child: &mut Self, seconds: INT| -> Res<Dynamic> {
             if seconds < 0 {
-                return Err(SysError::Denied("wait timeout must be non-negative".into()).into());
+                return Err(SysError::InvalidInput("wait timeout must be non-negative".into()).into());
             }
             child.snapshot(true, Some(Duration::from_secs(seconds as u64)))
         });
@@ -1973,10 +1976,10 @@ impl ProcessChild {
         let control = &self.lease.control;
         let mut state = control.snapshot.lock().unwrap_or_else(|p| p.into_inner());
         if !state.terminal && wait {
-            if let Some(timeout) = timeout {
+            if let Some(timeout) = capped(timeout, self.lease.max_wait) {
                 let deadline = Instant::now()
                     .checked_add(timeout)
-                    .ok_or_else(|| SysError::Denied("wait timeout is out of range".into()))?;
+                    .ok_or_else(|| SysError::InvalidInput("wait timeout is out of range".into()))?;
                 while !state.terminal {
                     let remaining = deadline.saturating_duration_since(Instant::now());
                     if remaining.is_zero() {
@@ -2101,172 +2104,42 @@ fn parse_args(args: Array) -> Res<Vec<String>> {
         .map(|arg| {
             arg.try_cast::<ImmutableString>()
                 .map(|s| s.to_string())
-                .ok_or_else(|| SysError::Denied("process arguments must be strings".into()).into())
+                .ok_or_else(|| {
+                    SysError::InvalidInput("process arguments must be strings".into()).into()
+                })
         })
         .collect()
 }
 
-struct Options {
-    cwd: Option<String>,
-    env: Vec<(String, String)>,
-    env_remove: Vec<String>,
-    env_clear: bool,
-    stdin: Option<Vec<u8>>,
-    timeout: Option<Duration>,
-    limit: usize,
-}
-
-fn parse_options(state: &SysState, mut options: Map, engine_limit: usize) -> Res<Options> {
-    let mut known = vec!["cwd", "env", "env_clear", "stdin", "timeout", "max_output"];
-    #[cfg(not(feature = "no_index"))]
-    known.push("env_remove");
-    for key in options.keys() {
-        if !known.contains(&key.as_str()) {
-            return Err(SysError::Denied(format!("unknown process option `{key}`")).into());
-        }
+/// Find the file an allowed program name stands for.
+///
+/// With `fixed`, a relative path is made absolute, so a later change of directory or a `cwd`
+/// option cannot redirect it.
+pub(super) fn locate_program(name: &str, fixed: bool) -> io::Result<PathBuf> {
+    if name.contains('/') {
+        let path = PathBuf::from(name);
+        return if fixed && path.is_relative() {
+            Ok(std::env::current_dir()?.join(path))
+        } else {
+            Ok(path)
+        };
     }
-    let string = |key: &str, options: &mut Map| -> Res<Option<String>> {
-        options
-            .remove(key)
-            .map(|v| {
-                v.try_cast::<ImmutableString>()
-                    .map(|s| s.to_string())
-                    .ok_or_else(|| {
-                        SysError::Denied(format!("process option `{key}` must be a string")).into()
-                    })
+    let search = std::env::var_os("PATH").unwrap_or_else(|| "/bin:/usr/bin".into());
+    std::env::split_paths(&search)
+        // An empty or relative entry means "wherever the process happens to be".
+        .filter(|dir| dir.is_absolute())
+        .map(|dir| dir.join(name))
+        .find(|path| {
+            path.metadata().map_or(false, |m| {
+                m.is_file() && m.permissions().mode() & 0o111 != 0
             })
-            .transpose()
-    };
-    let cwd = string("cwd", &mut options)?;
-    let env_clear = match options.remove("env_clear") {
-        None => false,
-        Some(v) => v
-            .try_cast::<bool>()
-            .ok_or_else(|| SysError::Denied("process option `env_clear` must be a bool".into()))?,
-    };
-    #[cfg(not(feature = "no_index"))]
-    let env_remove = match options.remove("env_remove") {
-        None => vec![],
-        Some(v) => v
-            .try_cast::<Array>()
-            .ok_or_else(|| SysError::Denied("process option `env_remove` must be an array".into()))?
-            .into_iter()
-            .map(|v| {
-                v.try_cast::<ImmutableString>()
-                    .map(|s| s.to_string())
-                    .ok_or_else(|| {
-                        SysError::Denied("env_remove entries must be strings".into()).into()
-                    })
-            })
-            .collect::<Res<Vec<_>>>()?,
-    };
-    #[cfg(feature = "no_index")]
-    let env_remove: Vec<String> = Vec::new();
-    let env = match options.remove("env") {
-        None => vec![],
-        Some(v) => v
-            .try_cast::<Map>()
-            .ok_or_else(|| SysError::Denied("process option `env` must be a map".into()))?
-            .into_iter()
-            .map(|(k, v)| {
-                v.try_cast::<ImmutableString>()
-                    .map(|s| (k.to_string(), s.to_string()))
-                    .ok_or_else(|| {
-                        SysError::Denied("environment values must be strings".into()).into()
-                    })
-            })
-            .collect::<Res<Vec<_>>>()?,
-    };
-    let stdin = match options.remove("stdin") {
-        None => None,
-        Some(v) if v.is_unit() => None,
-        Some(v) => Some(parse_stdin(v)?),
-    };
-    let timeout = match options.remove("timeout") {
-        None => state.config.default_timeout,
-        Some(v) if v.is_unit() => None,
-        Some(v) => Some(
-            v.clone()
-                .try_cast::<INT>()
-                .map(|n| n as f64)
-                .or_else(|| {
-                    #[cfg(not(feature = "no_float"))]
-                    {
-                        v.try_cast::<crate::FLOAT>().map(|n| n as f64)
-                    }
-                    #[cfg(feature = "no_float")]
-                    {
-                        None
-                    }
-                })
-                .ok_or_else(|| {
-                    SysError::Denied("process option `timeout` must be numeric".into())
-                })?,
-        ),
-    }
-    .map(|seconds| {
-        if !seconds.is_finite() || seconds < 0.0 {
-            return Err(SysError::Denied(
-                "process timeout must be finite and non-negative".into(),
-            ));
-        }
-        Duration::try_from_secs_f64(seconds)
-            .map_err(|_| SysError::Denied("process timeout is out of range".into()))
-    })
-    .transpose()?;
-    let requested = options
-        .remove("max_output")
-        .map(|v| {
-            v.try_cast::<INT>()
-                .ok_or_else(|| {
-                    SysError::Denied(
-                        "process option `max_output` must be a non-negative integer".into(),
-                    )
-                })
-                .and_then(|n| {
-                    usize::try_from(n)
-                        .map_err(|_| SysError::Denied("max_output must be non-negative".into()))
-                })
-        })
-        .transpose()?
-        .unwrap_or(state.config.max_output);
-    let limit = if engine_limit == 0 {
-        requested.min(state.config.max_output)
-    } else {
-        requested.min(state.config.max_output).min(engine_limit)
-    };
-    Ok(Options {
-        cwd,
-        env,
-        env_remove,
-        env_clear,
-        stdin,
-        timeout,
-        limit,
-    })
-}
-
-#[cfg(not(feature = "no_index"))]
-fn parse_stdin(value: Dynamic) -> Res<Vec<u8>> {
-    value
-        .clone()
-        .try_cast::<Blob>()
-        .or_else(|| {
-            value
-                .try_cast::<ImmutableString>()
-                .map(|s| s.as_bytes().to_vec())
         })
         .ok_or_else(|| {
-            SysError::Denied("process option `stdin` must be a string or blob".into()).into()
+            io::Error::new(
+                io::ErrorKind::NotFound,
+                "no such program in the host's `PATH`",
+            )
         })
-}
-
-#[cfg(feature = "no_index")]
-fn parse_stdin(value: Dynamic) -> Res<Vec<u8>> {
-    value
-        .try_cast::<ImmutableString>()
-        .map(|s| s.as_bytes().to_vec())
-        .ok_or_else(|| SysError::Denied("process option `stdin` must be a string".into()).into())
 }
 
 fn spawn_child(
@@ -2276,9 +2149,7 @@ fn spawn_child(
     args: &[String],
     opts: Map,
 ) -> Res<ProcessChild> {
-    if !state.config.programs.allows(program) {
-        return Err(SysError::Denied(format!("program `{program}` is not allowed")).into());
-    }
+    let executable = state.programs.find(&state.config.programs, program)?;
     let managed = state.config.process_scope == ProcessScope::Managed;
     let engine_limit = {
         #[cfg(not(feature = "unchecked"))]
@@ -2291,9 +2162,9 @@ fn spawn_child(
         }
     };
     let has_timeout_option = opts.contains_key("timeout");
-    let mut options = parse_options(state, opts, engine_limit)?;
+    let mut options = parse_options(&state.config, opts, engine_limit)?;
     if has_timeout_option {
-        return Err(SysError::Denied("spawn does not accept a timeout option".into()).into());
+        return Err(SysError::InvalidInput("spawn does not accept a timeout option".into()).into());
     }
     // The package default deadline applies to `run`; spawned handles choose their own waits.
     options.timeout = None;
@@ -2313,8 +2184,9 @@ fn spawn_child(
     let managed_scope_setup_failure = None;
     #[cfg(not(test))]
     let managed_scope_kernel_setpgid_denial = None;
-    let mut command = Command::new(OsStr::new(program));
+    let mut command = Command::new(executable);
     command
+        .arg0(program)
         .args(args)
         .stdin(if options.stdin.is_some() {
             Stdio::piped()
@@ -2323,15 +2195,7 @@ fn spawn_child(
         })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    if options.env_clear {
-        command.env_clear();
-    }
-    for key in options.env_remove {
-        command.env_remove(key);
-    }
-    for (key, value) in options.env {
-        command.env(key, value);
-    }
+    command.env_clear().envs(options.env);
     if cwd.is_some() || managed {
         let fd = cwd.as_ref().map(AsRawFd::as_raw_fd);
         // SAFETY: pre_exec uses async-signal-safe calls and copied values in the child.
@@ -2416,6 +2280,7 @@ fn spawn_child(
         lease: Arc::new(ClientLease {
             control,
             registry: state.cleanup.registry.clone(),
+            max_wait: max_timeout(&state.config),
         }),
     })
 }
@@ -2428,9 +2293,7 @@ fn run_map(
     opts: Map,
     raw: bool,
 ) -> Res<Map> {
-    if !state.config.programs.allows(program) {
-        return Err(SysError::Denied(format!("program `{program}` is not allowed")).into());
-    }
+    let executable = state.programs.find(&state.config.programs, program)?;
     let managed = state.config.process_scope == ProcessScope::Managed;
     let engine_limit = {
         #[cfg(not(feature = "unchecked"))]
@@ -2453,7 +2316,7 @@ fn run_map(
             0
         }
     };
-    let options = parse_options(state, opts, engine_limit)?;
+    let options = parse_options(&state.config, opts, engine_limit)?;
     let cwd = options
         .cwd
         .as_deref()
@@ -2470,8 +2333,9 @@ fn run_map(
     let managed_scope_setup_failure = None;
     #[cfg(not(test))]
     let managed_scope_kernel_setpgid_denial = None;
-    let mut command = Command::new(OsStr::new(program));
+    let mut command = Command::new(executable);
     command
+        .arg0(program)
         .args(args)
         .stdin(if options.stdin.is_some() {
             Stdio::piped()
@@ -2480,15 +2344,7 @@ fn run_map(
         })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    if options.env_clear {
-        command.env_clear();
-    }
-    for key in options.env_remove {
-        command.env_remove(key);
-    }
-    for (key, value) in options.env {
-        command.env(key, value);
-    }
+    command.env_clear().envs(options.env);
     if cwd.is_some() || managed {
         let fd = cwd.as_ref().map(AsRawFd::as_raw_fd);
         // SAFETY: pre_exec uses async-signal-safe calls and copied values in the child.
@@ -3375,14 +3231,15 @@ fn write_pending_stdin<W: Write>(stdin: &mut W, pending: &[u8]) -> io::Result<No
 }
 
 #[cfg(test)]
+#[cfg_attr(feature = "no_index", allow(dead_code))]
 mod tests {
     use super::{
         completion_ready, read_ready, write_pending_stdin, CleanupService, ExecutionFaults,
         ManagedScopeSetupFailurePoint, ManagedScopeState, ReadState, ScopeObservation,
     };
     use crate::packages::sys::{
-        FsAccess, ProcessCause, ProcessExit, ProcessScope, ProgramPolicy, SysConfig, SysError,
-        SysPackage,
+        EnvPolicy, FsAccess, ProcessCause, ProcessExit, ProcessScope, ProgramPolicy, SysConfig,
+        SysError, SysPackage,
     };
     use crate::packages::Package;
     use crate::{Engine, EvalAltResult};
@@ -3508,6 +3365,8 @@ mod tests {
         let mut engine = Engine::new();
         let package = SysPackage::new(
             SysConfig::default()
+                .child_env(EnvPolicy::All)
+                .script_child_env(EnvPolicy::All)
                 .programs(ProgramPolicy::AllowList(vec![program.into()]))
                 .process_scope(crate::packages::sys::ProcessScope::Managed),
         )
@@ -3889,13 +3748,20 @@ mod tests {
         spawn_operations
     }
 
+    #[cfg(not(feature = "no_index"))]
     #[test]
     fn cleanup_service_reservation_failure_precedes_os_spawn() {
         let fixture = FixtureDir::new();
         let marker = fixture.0.join("spawned");
         let spawn_operations = fail_reservation_for_next_execution();
         let mut engine = Engine::new();
-        let package = SysPackage::new(SysConfig::default().programs(ProgramPolicy::Any)).unwrap();
+        let package = SysPackage::new(
+            SysConfig::default()
+                .child_env(EnvPolicy::All)
+                .script_child_env(EnvPolicy::All)
+                .programs(ProgramPolicy::Any),
+        )
+        .unwrap();
         package.register_into_engine(&mut engine);
         let script = format!(
             "run(\"/bin/sh\", [\"-c\", \"printf 'child-pid=%s content=x\\\\n' \\\"$$\\\" > \\\"$MARKER\\\"\"], #{{ env: #{{ \"MARKER\": {} }} }})",
@@ -3933,13 +3799,20 @@ mod tests {
         drop(package);
     }
 
+    #[cfg(not(feature = "no_index"))]
     #[test]
     fn successful_execution_enters_os_spawn_seam() {
         let fixture = FixtureDir::new();
         let marker = fixture.0.join("spawned");
         let spawn_operations = count_spawns_for_next_execution();
         let mut engine = Engine::new();
-        let package = SysPackage::new(SysConfig::default().programs(ProgramPolicy::Any)).unwrap();
+        let package = SysPackage::new(
+            SysConfig::default()
+                .child_env(EnvPolicy::All)
+                .script_child_env(EnvPolicy::All)
+                .programs(ProgramPolicy::Any),
+        )
+        .unwrap();
         package.register_into_engine(&mut engine);
         let script = format!(
             "run(\"/bin/sh\", [\"-c\", \"printf 'child-pid=%s content=x\\\\n' \\\"$$\\\" > \\\"$MARKER\\\"\"], #{{ env: #{{ \"MARKER\": {} }} }})",
@@ -4155,11 +4028,14 @@ mod tests {
         );
     }
 
+    #[cfg(not(feature = "no_index"))]
     #[test]
     fn public_kill_on_drop_false_final_lease_retires_owner_and_worker() {
         let mut engine = Engine::new();
         let package = SysPackage::new(
             SysConfig::default()
+                .child_env(EnvPolicy::All)
+                .script_child_env(EnvPolicy::All)
                 .programs(ProgramPolicy::Any)
                 .kill_on_drop(false),
         )
@@ -4597,6 +4473,7 @@ mod tests {
     }
 
     #[cfg(feature = "sync")]
+    #[cfg(not(feature = "no_index"))]
     #[test]
     fn public_wait_is_cancelled_after_entering_condvar() {
         let fixture = FixtureDir::new();
@@ -4607,6 +4484,8 @@ mod tests {
         let mut engine = Engine::new();
         let package = SysPackage::new(
             SysConfig::default()
+                .child_env(EnvPolicy::All)
+                .script_child_env(EnvPolicy::All)
                 .programs(ProgramPolicy::Any)
                 .kill_on_drop(true),
         )
@@ -4707,6 +4586,7 @@ mod tests {
     }
 
     #[cfg(not(feature = "no_float"))]
+    #[cfg(not(feature = "no_index"))]
     #[test]
     fn interrupted_poll_does_not_skip_public_deadline() {
         const INTERRUPTIONS: usize = 3_000;
@@ -4723,6 +4603,8 @@ mod tests {
         let mut engine = Engine::new();
         let package = SysPackage::new(
             SysConfig::default()
+                .child_env(EnvPolicy::All)
+                .script_child_env(EnvPolicy::All)
                 .programs(ProgramPolicy::Any)
                 .max_output(1024),
         )
@@ -4780,6 +4662,8 @@ mod tests {
         let mut engine = Engine::new();
         let package = SysPackage::new(
             SysConfig::default()
+                .child_env(EnvPolicy::All)
+                .script_child_env(EnvPolicy::All)
                 .programs(ProgramPolicy::Any)
                 .max_output(1)
                 .process_scope(scope),
@@ -4902,6 +4786,7 @@ mod tests {
     }
 
     #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[cfg(not(feature = "no_index"))]
     #[test]
     fn readable_output_overflow_wins_when_deadline_expires_direct_child() {
         readable_output_overflow_wins_when_run_deadline_expires_in_same_step(
@@ -4911,6 +4796,7 @@ mod tests {
     }
 
     #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[cfg(not(feature = "no_index"))]
     #[test]
     fn readable_output_overflow_wins_when_deadline_expires_managed() {
         readable_output_overflow_wins_when_run_deadline_expires_in_same_step(
@@ -4948,6 +4834,8 @@ mod tests {
         engine.set_max_string_size(LIMIT);
         let package = SysPackage::new(
             SysConfig::default()
+                .child_env(EnvPolicy::All)
+                .script_child_env(EnvPolicy::All)
                 .programs(ProgramPolicy::Any)
                 .max_output(LIMIT)
                 .process_scope(scope),
@@ -5273,6 +5161,7 @@ mod tests {
         any(target_os = "linux", target_os = "macos"),
         not(feature = "no_float")
     ))]
+    #[cfg(not(feature = "no_index"))]
     #[test]
     fn committed_stdout_cause_survives_stderr_overflow_direct_child() {
         committed_child_output_limit_survives_later_stderr_overflow(
@@ -5285,6 +5174,7 @@ mod tests {
         any(target_os = "linux", target_os = "macos"),
         not(feature = "no_float")
     ))]
+    #[cfg(not(feature = "no_index"))]
     #[test]
     fn committed_stdout_cause_survives_stderr_overflow_managed() {
         committed_child_output_limit_survives_later_stderr_overflow(
@@ -5336,6 +5226,8 @@ mod tests {
         let mut engine = Engine::new();
         let package = SysPackage::new(
             SysConfig::default()
+                .child_env(EnvPolicy::All)
+                .script_child_env(EnvPolicy::All)
                 .programs(ProgramPolicy::Any)
                 .max_output(1024),
         )
@@ -5495,6 +5387,8 @@ mod tests {
         let _release_service_gate = ReleaseServiceGate(Arc::clone(&service_gate));
         let mut engine = Engine::new();
         let mut config = SysConfig::default()
+            .child_env(EnvPolicy::All)
+            .script_child_env(EnvPolicy::All)
             .programs(ProgramPolicy::Any)
             .max_output(1024);
         if managed {
@@ -5860,6 +5754,8 @@ mod tests {
         let mut engine = Engine::new();
         let package = SysPackage::new(
             SysConfig::default()
+                .child_env(EnvPolicy::All)
+                .script_child_env(EnvPolicy::All)
                 .programs(ProgramPolicy::Any)
                 .max_output(1024),
         )
@@ -6497,6 +6393,8 @@ mod tests {
             let mut engine = Engine::new();
             let package = SysPackage::new(
                 SysConfig::default()
+                    .child_env(EnvPolicy::All)
+                    .script_child_env(EnvPolicy::All)
                     .programs(ProgramPolicy::AllowList(vec![program.clone()]))
                     .process_scope(ProcessScope::Managed)
                     .max_output(4096),
@@ -6716,6 +6614,8 @@ mod tests {
         let mut engine = Engine::new();
         let package = SysPackage::new(
             SysConfig::default()
+                .child_env(EnvPolicy::All)
+                .script_child_env(EnvPolicy::All)
                 .programs(ProgramPolicy::Any)
                 .max_output(1024),
         )
@@ -6885,6 +6785,8 @@ mod tests {
             fail_managed_scope_setup_for_next_execution(pid_capture.as_raw_fd(), failure_point);
         let mut engine = Engine::new();
         let mut config = SysConfig::default()
+            .child_env(EnvPolicy::All)
+            .script_child_env(EnvPolicy::All)
             .programs(ProgramPolicy::Any)
             .process_scope(ProcessScope::Managed);
         if let Some(root) = fs_root {
@@ -7001,6 +6903,7 @@ mod tests {
         pid
     }
 
+    #[cfg(not(feature = "no_index"))]
     #[test]
     fn managed_scope_setup_failure_never_executes_unmanaged_child() {
         let fixture = FixtureDir::new();
@@ -7034,6 +6937,7 @@ mod tests {
         }
     }
 
+    #[cfg(not(feature = "no_index"))]
     #[test]
     fn managed_scope_partial_setup_failure_cleans_created_group() {
         let fixture = FixtureDir::new();
@@ -7060,6 +6964,7 @@ mod tests {
         }
     }
 
+    #[cfg(not(feature = "no_index"))]
     #[test]
     fn managed_scope_fchdir_failure_cleans_created_group() {
         let fixture = FixtureDir::new();
@@ -7088,6 +6993,7 @@ mod tests {
         }
     }
 
+    #[cfg(not(feature = "no_index"))]
     #[test]
     fn managed_scope_kernel_setpgid_denial_cleans_created_group() {
         let fixture = FixtureDir::new();
@@ -7159,6 +7065,8 @@ mod tests {
         let mut engine = Engine::new();
         let package = SysPackage::new(
             SysConfig::default()
+                .child_env(EnvPolicy::All)
+                .script_child_env(EnvPolicy::All)
                 .programs(ProgramPolicy::Any)
                 .max_output(1024),
         )
@@ -7269,6 +7177,7 @@ mod tests {
     }
 
     #[cfg(not(feature = "no_float"))]
+    #[cfg(not(feature = "no_index"))]
     #[test]
     fn inherited_pipe_holder_is_alive_at_timeout_and_fixture_releases_it() {
         const CHILD_ROLE: &str = "RHAI_TEST_OWNER_INHERITED_PIPE_CHILD_ROLE";

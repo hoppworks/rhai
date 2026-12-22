@@ -135,6 +135,7 @@ struct Control {
 }
 struct Lease {
     control: Arc<Control>,
+    max_wait: Option<Duration>,
 }
 
 // Once a child exists, retain its exact process and pipe ownership on every unwind.
@@ -197,7 +198,10 @@ pub(super) fn register(module: &mut Module, state: &Shared<SysState>) {
     )
     .with_purity(false)
     .set_into_module(module, |child: &mut ProcessChild| -> Res<Map> {
-        Ok(child.snapshot(true, None)?.cast())
+        match child.snapshot(true, None)? {
+            value if value.is_unit() => Err(wait_ceiling_error().into()),
+            value => Ok(value.cast()),
+        }
     });
     #[cfg(not(feature = "no_float"))]
     registration(
@@ -210,13 +214,13 @@ pub(super) fn register(module: &mut Module, state: &Shared<SysState>) {
         module,
         |child: &mut ProcessChild, seconds: crate::FLOAT| -> Res<Dynamic> {
             if !seconds.is_finite() || seconds < 0.0 {
-                return Err(SysError::Denied(
+                return Err(SysError::InvalidInput(
                     "wait timeout must be a finite non-negative number".into(),
                 )
                 .into());
             }
             let duration = Duration::try_from_secs_f64(seconds as f64)
-                .map_err(|_| SysError::Denied("wait timeout is out of range".into()))?;
+                .map_err(|_| SysError::InvalidInput("wait timeout is out of range".into()))?;
             child.snapshot(true, Some(duration))
         },
     );
@@ -231,7 +235,7 @@ pub(super) fn register(module: &mut Module, state: &Shared<SysState>) {
         module,
         |child: &mut ProcessChild, seconds: INT| -> Res<Dynamic> {
             if seconds < 0 {
-                return Err(SysError::Denied("wait timeout must be non-negative".into()).into());
+                return Err(SysError::InvalidInput("wait timeout must be non-negative".into()).into());
             }
             child.snapshot(true, Some(Duration::from_secs(seconds as u64)))
         },
@@ -289,10 +293,10 @@ impl ProcessChild {
         let control = &self.lease.control;
         let mut result = control.result.lock().unwrap_or_else(|p| p.into_inner());
         if wait {
-            if let Some(timeout) = timeout {
+            if let Some(timeout) = capped(timeout, self.lease.max_wait) {
                 let deadline = Instant::now()
                     .checked_add(timeout)
-                    .ok_or_else(|| SysError::Denied("wait timeout is out of range".into()))?;
+                    .ok_or_else(|| SysError::InvalidInput("wait timeout is out of range".into()))?;
                 while result.is_none() {
                     let remaining = deadline.saturating_duration_since(Instant::now());
                     if remaining.is_zero() {
@@ -400,9 +404,7 @@ fn spawn_inner(
     options: Map,
     #[cfg(test)] probe: Option<Arc<PendingProbe>>,
 ) -> Res<ProcessChild> {
-    if !state.config.programs.allows(program) {
-        return Err(SysError::Denied(format!("program `{program}` is not allowed")).into());
-    }
+    let executable = state.programs.find(&state.config.programs, program)?;
     if !state.config.allow_batch_files
         && [".bat", ".cmd"]
             .iter()
@@ -413,7 +415,7 @@ fn spawn_inner(
         );
     }
     if options.contains_key("timeout") {
-        return Err(SysError::Denied("spawn does not accept a timeout option".into()).into());
+        return Err(SysError::InvalidInput("spawn does not accept a timeout option".into()).into());
     }
     #[cfg(not(feature = "unchecked"))]
     let engine_limit = ctx.engine().max_string_size();
@@ -422,9 +424,14 @@ fn spawn_inner(
         let _ = ctx;
         0
     };
-    let mut options = parse_options(state, options, engine_limit)?;
+    let mut options = parse_options(&state.config, options, engine_limit)?;
     let managed_input = if state.config.process_scope == ProcessScope::Managed {
-        Some(super::managed_input(program, &args, &options)?)
+        Some(super::managed_input(
+            program,
+            &executable,
+            &args,
+            &options.env,
+        )?)
     } else {
         None
     };
@@ -446,6 +453,7 @@ fn spawn_inner(
     });
     let lease = Arc::new(Lease {
         control: Arc::clone(&control),
+        max_wait: max_timeout(&state.config),
     });
     let worker_program = program.to_owned();
     let (stdout, stdout_child) =
@@ -516,7 +524,7 @@ fn spawn_inner(
             handles,
             &application,
             &mut command_line,
-            environment.as_deref(),
+            Some(&environment),
             stdin,
             stdout,
             stderr,
@@ -525,21 +533,13 @@ fn spawn_inner(
         .and_then(launch::SuspendedOwner::resume)
         .map_err(|error| SysError::io("start managed process", program, &error))?
     } else {
-        let mut command = Command::new(program);
+        let mut command = Command::new(executable);
         command
             .args(args)
             .stdin(child_stdin.map_or_else(Stdio::null, Stdio::from))
             .stdout(Stdio::from(stdout_child))
             .stderr(Stdio::from(stderr_child));
-        if options.env_clear {
-            command.env_clear();
-        }
-        for key in &options.env_remove {
-            command.env_remove(key);
-        }
-        for (key, value) in options.env {
-            command.env(key, value);
-        }
+        command.env_clear().envs(options.env);
         let child = command
             .spawn()
             .map_err(|error| SysError::io("spawn process", program, &error))?;
@@ -578,7 +578,7 @@ fn spawn_inner(
 #[cfg(all(test, not(feature = "no_index")))]
 mod pending_tests {
     use super::*;
-    use crate::packages::sys::{ProgramPolicy, SysConfig};
+    use crate::packages::sys::{EnvPolicy, ProgramPolicy, SysConfig};
     use crate::{Engine, Scope};
     use std::path::PathBuf;
     use windows_sys::Win32::Foundation::WAIT_OBJECT_0;
@@ -671,9 +671,16 @@ mod pending_tests {
             probe.skip_cancellation.store(true, Ordering::Release);
         }
         let gate = ReleaseProbe(Arc::clone(&probe));
-        let config = SysConfig::default().programs(ProgramPolicy::Any);
+        let config = SysConfig::default()
+            .child_env(EnvPolicy::All)
+            .script_child_env(EnvPolicy::All)
+            .programs(ProgramPolicy::Any);
         let fs = crate::packages::sys::fs::FsState::open(&config.fs).unwrap();
-        let state = Shared::new(SysState { config, fs });
+        let state = Shared::new(SysState {
+            programs: crate::packages::sys::process::Programs::new(&config.programs),
+            config,
+            fs,
+        });
         let mut module = Module::new();
         register(&mut module, &state);
         let state_for_spawn = state.clone();
