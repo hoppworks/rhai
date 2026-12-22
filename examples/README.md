@@ -12,6 +12,7 @@
 | [`grain_bench`](grain_bench.rs)                           | comparison benchmarks for Rhai Grain bytecodes VM                                                                                                   |
 | [`hello`](hello.rs)                                       | simple example that evaluates an expression and prints the result                                                                                   |
 | [`lazy_bench`](lazy_bench.rs)                             | comparison benchmarks for lazy-loading                                                                                                              |
+| [`net`](net.rs)                                           | shows how to grant a script one TCP endpoint and exchange data with a loopback peer (requires the `net` feature)                                    |
 | [`pause_and_resume`](pause_and_resume.rs)                 | shows how to pause/resume/stop an `Engine` running in a separate thread via an MPSC channel                                                         |
 | [`reuse_scope`](reuse_scope.rs)                           | evaluates two pieces of code in separate runs, but using a common `Scope`                                                                           |
 | [`serde`](serde.rs)                                       | example to serialize and deserialize Rust types with [`serde`](https://crates.io/crates/serde) (requires the `serde` feature)                       |
