@@ -1,7 +1,7 @@
 //! Windows process argument and environment encoding for managed launches.
 
-use super::Options;
 use std::cmp::Ordering;
+use std::ffi::OsString;
 use std::io;
 use std::os::windows::ffi::OsStrExt;
 use windows_sys::Win32::Globalization::{
@@ -165,49 +165,14 @@ fn insert(entries: &mut Vec<Entry>, key: Vec<u16>, value: Vec<u16>) -> io::Resul
     Ok(())
 }
 
-/// `None` inherits unchanged; otherwise return a sorted, double-NUL-terminated block.
-pub(super) fn environment(options: &Options) -> io::Result<Option<Vec<u16>>> {
-    if !options.env_clear && options.env.is_empty() && options.env_remove.is_empty() {
-        return Ok(None);
-    }
+/// Return a sorted, double-NUL-terminated block.
+pub(super) fn environment(env: &[(OsString, OsString)]) -> io::Result<Vec<u16>> {
     let mut entries = Vec::new();
-    if !options.env_clear {
-        for (key, value) in std::env::vars_os() {
-            insert(
-                &mut entries,
-                key.encode_wide().collect(),
-                value.encode_wide().collect(),
-            )?;
-        }
-    }
-    for key in &options.env_remove {
-        if key.is_empty() || key.contains(['\0', '=']) {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                "invalid child environment key",
-            ));
-        }
-        let key: Vec<u16> = key.encode_utf16().collect();
-        let mut index = 0;
-        while index < entries.len() {
-            if compare(&entries[index].0, &key)? == Ordering::Equal {
-                entries.remove(index);
-                break;
-            }
-            index += 1;
-        }
-    }
-    for (key, value) in &options.env {
-        if key.contains('\0') || value.contains('\0') {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                "invalid child environment entry",
-            ));
-        }
+    for (key, value) in env {
         insert(
             &mut entries,
-            key.encode_utf16().collect(),
-            value.encode_utf16().collect(),
+            key.encode_wide().collect(),
+            value.encode_wide().collect(),
         )?;
     }
     let mut block = Vec::new();
@@ -221,5 +186,5 @@ pub(super) fn environment(options: &Options) -> io::Result<Option<Vec<u16>>> {
         block.push(0);
     }
     block.push(0);
-    Ok(Some(block))
+    Ok(block)
 }

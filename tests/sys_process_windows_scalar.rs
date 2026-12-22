@@ -3,7 +3,7 @@
 
 mod sys_support;
 
-use rhai::packages::sys::{ProcessScope, ProgramPolicy, SysConfig, SysError};
+use rhai::packages::sys::{EnvPolicy, ProcessScope, ProgramPolicy, SysConfig, SysError};
 use rhai::{Dynamic, EvalAltResult, ImmutableString, Map, Scope};
 
 #[link(name = "kernel32")]
@@ -30,7 +30,13 @@ fn windows_scalar_run_reports_native_hostname() {
     let expected = native_hostname();
     assert!(expected.is_ascii(), "hostname fixture needs an ASCII computer name: {expected:?}");
     for (label, supervision) in [("direct", ProcessScope::DirectChild), ("managed", ProcessScope::Managed)] {
-        let engine = sys_support::engine(SysConfig::default().programs(ProgramPolicy::Any).process_scope(supervision));
+        let engine = sys_support::engine(
+            SysConfig::default()
+                .child_env(EnvPolicy::All)
+                .script_child_env(EnvPolicy::All)
+                .programs(ProgramPolicy::Any)
+                .process_scope(supervision),
+        );
         let mut scope = Scope::new();
         scope.push("program", hostname_program());
         let report = engine.eval_with_scope::<Map>(&mut scope, "run(program)").expect("public scalar run must execute hostname.exe");
@@ -51,7 +57,13 @@ fn windows_scalar_run_reports_native_hostname() {
 #[test]
 fn windows_scalar_rejects_unavailable_env_remove_option() {
     for (label, supervision) in [("direct", ProcessScope::DirectChild), ("managed", ProcessScope::Managed)] {
-        let engine = sys_support::engine(SysConfig::default().programs(ProgramPolicy::Any).process_scope(supervision));
+        let engine = sys_support::engine(
+            SysConfig::default()
+                .child_env(EnvPolicy::All)
+                .script_child_env(EnvPolicy::All)
+                .programs(ProgramPolicy::Any)
+                .process_scope(supervision),
+        );
         let mut scope = Scope::new();
         scope.push("program", hostname_program());
         let error = engine
@@ -62,19 +74,16 @@ fn windows_scalar_rejects_unavailable_env_remove_option() {
             _ => None,
         };
         eprintln!("windows_scalar_env_remove_readback label={label} typed_error={typed:?}");
-        assert!(
-            matches!(&typed, Some(SysError::Denied(message)) if message.contains("unsupported Windows process option `env_remove`")),
-            "expected typed unavailable-option denial: {typed:?}"
-        );
+        assert!(matches!(&typed, Some(SysError::InvalidInput(message)) if message.contains("unknown process option `env_remove`")), "expected typed unavailable-option error: {typed:?}");
         if std::env::var("RHAI_WINDOWS_SCALAR_DENIAL_WRONG_EXPECTATION").as_deref() == Ok(label) {
-            assert!(!matches!(&typed, Some(SysError::Denied(_))), "deliberately wrong scalar denial expectation");
+            assert!(!matches!(&typed, Some(SysError::InvalidInput(_))), "deliberately wrong scalar denial expectation");
         }
     }
 }
 
 #[test]
 fn windows_scalar_does_not_register_raw_run() {
-    let engine = sys_support::engine(SysConfig::default().programs(ProgramPolicy::Any));
+    let engine = sys_support::engine(SysConfig::default().child_env(EnvPolicy::All).script_child_env(EnvPolicy::All).programs(ProgramPolicy::Any));
     let mut scope = Scope::new();
     scope.push("program", hostname_program());
     let error = engine

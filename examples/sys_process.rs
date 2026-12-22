@@ -2,7 +2,7 @@
 
 #[cfg(unix)]
 mod unix_example {
-    use rhai::packages::sys::{Child, ProgramPolicy, SysConfig, SysPackage};
+    use rhai::packages::sys::{Child, EnvPolicy, ProgramPolicy, SysConfig, SysPackage};
     use rhai::packages::Package;
     use rhai::{Dynamic, Engine, Map, Scope, INT};
     use std::fs;
@@ -243,6 +243,7 @@ mod unix_example {
         let package = SysPackage::new(
             SysConfig::default()
                 .programs(ProgramPolicy::AllowList(vec![program]))
+                .script_child_env(EnvPolicy::AllowList(vec![MODE.into(), DIRECTORY.into()]))
                 .default_timeout(Some(4.0))
                 .max_output(1024),
         )?;
