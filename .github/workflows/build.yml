@@ -35,6 +35,23 @@ jobs:
           command: check
           args: "--features decimal,metadata,serde,debugging,grain"
 
+  # the optional `sys` package needs a newer Rust version than the core
+  sys_msrv:
+    name: Sys MSRV
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cp Cargo.sys-msrv.lock Cargo.lock
+      - uses: actions-rs/toolchain@v1
+        with:
+          profile: minimal
+          toolchain: 1.77.2
+          override: true
+      - uses: actions-rs/cargo@v1
+        with:
+          command: check
+          args: "--lib --locked --features testing-environ,sys"
+
   # typical build with various feature combinations
   build:
     name: Build
@@ -69,6 +86,8 @@ jobs:
           - "--features testing-environ,no_module,serde,metadata,internals,debugging,grain"
           - "--features testing-environ,no_time,serde,metadata,internals,debugging,grain"
           - "--features testing-environ,no_closure,serde,metadata,internals,debugging,grain"
+          - "--features testing-environ,sys"
+          - "--features testing-environ,sys,sync,no_index,metadata,serde"
           - "--features testing-environ,compact_str,serde,metadata,internals,debugging,grain"
           - "--features testing-environ,sync,no_time,no_function,no_float,no_position,no_optimize,no_module,no_closure,no_custom_syntax,metadata,serde,unchecked,debugging,grain"
           - "--features testing-environ,no_time,no_function,no_float,no_position,no_index,no_object,no_optimize,no_module,no_closure,no_custom_syntax,unchecked,grain"
@@ -80,6 +99,8 @@ jobs:
           # smoke-tests for different toolchains
           - {toolchain: stable, os: windows-latest, experimental: false, flags: ""}
           - {toolchain: stable, os: macos-latest, experimental: false, flags: ""}
+          - {toolchain: stable, os: windows-latest, experimental: false, flags: "--features testing-environ,sys"}
+          - {toolchain: stable, os: macos-latest, experimental: false, flags: "--features testing-environ,sys"}
           - {toolchain: beta, os: ubuntu-latest, experimental: false, flags: "--features unstable"}
           - {toolchain: nightly, os: ubuntu-latest, experimental: true, flags: "--features unstable"}
       fail-fast: false

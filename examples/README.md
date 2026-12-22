@@ -17,6 +17,8 @@
 | [`serde`](serde.rs)                                       | example to serialize and deserialize Rust types with [`serde`](https://crates.io/crates/serde) (requires the `serde` feature)                       |
 | [`simple_fn`](simple_fn.rs)                               | shows how to register a simple Rust function                                                                                                        |
 | [`strings`](strings.rs)                                   | shows different ways to register Rust functions taking string arguments                                                                             |
+| [`sys`](sys.rs)                                           | shows how to give a script access to the files of one directory (requires the `sys` feature)                                                        |
+| [`sys_process`](sys_process.rs)                           | shows how to let a script run one program (requires the `sys` feature)                                                                              |
 | [`threading`](threading.rs)                               | shows how to communicate in duplex with an `Engine` running in a separate thread via a pair of MPSC channels                                        |
 
 ## Scriptable Event Handler With State Examples

@@ -75,6 +75,9 @@ bin-features = ["decimal", "metadata", "serde", "debugging", "rustyline", "dep:u
 fuzz = ["arbitrary", "rust_decimal?/rust-fuzz", "serde", "grain"]
 ## Enable the [Rhai Grain](grain/index.html) bytecodes compiler and VM
 grain = []
+## Enable the `sys` package: host-controlled access to the environment, filesystem and child processes
+## (requires `std`; incompatible with `no_std`, `no_object` and WASM targets; MSRV 1.77.2).
+sys = ["std", "dep:cap-std", "dep:chrono", "dep:libc", "dep:windows-sys"]
 ## Use [`compact_str`](https://crates.io/crates/compact_str) instead of the unmaintained [`smartstring`](https://crates.io/crates/smartstring) for identifiers and object map keys (changes the key type of `Map`).
 compact_str = ["dep:compact_str"]
 
@@ -158,6 +161,14 @@ name = "serde"
 required-features = ["serde"]
 
 [[example]]
+name = "sys"
+required-features = ["sys"]
+
+[[example]]
+name = "sys_process"
+required-features = ["sys"]
+
+[[example]]
 name = "definitions"
 required-features = ["metadata", "internals"]
 
@@ -198,11 +209,21 @@ codegen-units = 1
 #opt-level = "z"     # optimize for size
 #panic = 'abort'     # remove stack backtrace for no-std
 
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+cap-std = { version = "4.0", optional = true }
+chrono = { version = "0.4.35", default-features = false, features = ["clock"], optional = true }
+
+[target.'cfg(unix)'.dependencies]
+libc = { version = "0.2.189", optional = true }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61.2", optional = true, features = ["Win32_Foundation", "Win32_Security", "Win32_System_Diagnostics_ToolHelp", "Win32_System_JobObjects", "Win32_System_SystemInformation", "Win32_System_Threading"] }
+
 [target.'cfg(target_family = "wasm")'.dependencies]
 web-time = { version = "1.1.0" } # WASM implementation of std::time::Instant
 
 [package.metadata.docs.rs]
-features = ["document-features", "metadata", "serde", "internals", "decimal", "debugging", "grain"]
+features = ["document-features", "metadata", "serde", "internals", "decimal", "debugging", "grain", "sys"]
 
 [patch.crates-io]
 # Notice that a custom modified version of `rustyline` is used which supports bracketed paste on Windows.
