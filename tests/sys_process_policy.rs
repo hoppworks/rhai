@@ -43,8 +43,8 @@ fn child_sees_only_the_host_variables_the_host_passes_on() {
         assert_eq!(one.eval::<String>(&script).unwrap(), "");
     }
 
-    // `spawn` follows the same rule.
-    assert_eq!(none.eval::<String>(r#"spawn("env").wait().stdout"#).unwrap(), "");
+    // `start` follows the same rule.
+    assert_eq!(none.eval::<String>(r#"start("env").wait().stdout"#).unwrap(), "");
 }
 
 #[cfg(unix)]
@@ -53,7 +53,7 @@ fn script_sets_only_the_variables_the_host_allows() {
     let engine = engine(allow(&["env"]).script_child_env(names(&["LANG"])));
     assert_eq!(engine.eval::<String>(r#"run("env", #{env: #{LANG: "C"}}).stdout"#).unwrap(), "LANG=C\n");
     for name in ["PATH", "LD_PRELOAD", "lang"] {
-        for call in ["run", "spawn"] {
+        for call in ["run", "start"] {
             let script = format!(r#"{call}("env", #{{env: #{{{name}: "x"}}}})"#);
             let error = error(&engine, &script);
             assert!(matches!(&error, SysError::Denied(m) if m.contains(name)), "{error}");
@@ -76,8 +76,8 @@ fn script_cannot_replace_an_allowed_program() {
     let engine = engine(allow(&["uname"]).fs_root(root.path(), FsAccess::ReadWrite).script_child_env(EnvPolicy::All));
     let mut scope = rhai::Scope::new();
     scope.push("root", root.path().to_str().unwrap().to_string());
-    for call in ["run", "spawn"] {
-        let tail = if call == "spawn" { ".wait()" } else { "" };
+    for call in ["run", "start"] {
+        let tail = if call == "start" { ".wait()" } else { "" };
         for path in ["root", "\".\"", "\"\""] {
             let script = format!(r#"{call}("uname", #{{cwd: root, env: #{{PATH: {path}}}}}){tail}.stdout"#);
             let output = engine.eval_with_scope::<String>(&mut scope, &script).unwrap();
@@ -104,7 +104,7 @@ fn script_cannot_exceed_the_time_ceiling() {
         (r#"run("sleep", ["20"]).timed_out"#, 0.2),
         (r#"run("sleep", ["20"], #{timeout: ()}).timed_out"#, 0.4),
         (r#"run("sleep", ["20"], #{timeout: 60}).timed_out"#, 0.4),
-        (r#"let out = false; try { spawn("sleep", ["20"]).wait(); } catch (e) { out = e.kind == "Timeout"; } out"#, 0.4),
+        (r#"let out = false; try { start("sleep", ["20"]).wait(); } catch (e) { out = e.kind == "Timeout"; } out"#, 0.4),
     ] {
         let started = Instant::now();
         assert!(engine.eval::<bool>(script).unwrap(), "{script}");
@@ -113,7 +113,7 @@ fn script_cannot_exceed_the_time_ceiling() {
     }
 
     // A bounded wait keeps its contract: unit means "still running".
-    assert!(engine.eval::<bool>(r#"spawn("sleep", ["20"]).wait(60.0) == ()"#).unwrap());
+    assert!(engine.eval::<bool>(r#"start("sleep", ["20"]).wait(60.0) == ()"#).unwrap());
 }
 
 #[test]
@@ -166,7 +166,7 @@ fn mistakes_in_options_are_not_reported_as_denied() {
         r#"run(p, #{env_remove: "A"})"#,
         r#"run(p, #{stdin: 1})"#,
         r#"run(p, [1])"#,
-        r#"spawn(p, #{timeout: 1})"#,
+        r#"start(p, #{timeout: 1})"#,
     ] {
         let script = format!(r#"let kind = "ran"; try {{ {call}; }} catch (e) {{ kind = e.kind; }} kind"#);
         let kind = engine.eval_with_scope::<String>(&mut scope, &script).unwrap();

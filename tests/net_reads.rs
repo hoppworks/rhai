@@ -64,11 +64,7 @@ fn stream_read_string_returns_exact_lossy_text_from_peer_bytes() {
                 .unwrap()
         },
     );
-    if std::env::var_os("RHAI_NET_WRONG_READ_EXPECTATION").is_some() {
-        assert_eq!(actual, "wrong peer payload");
-    } else {
-        assert_eq!(actual, "a\u{fffd}b");
-    }
+    assert_eq!(actual, "a\u{fffd}b");
 }
 
 #[test]
@@ -110,7 +106,7 @@ fn one_shot_read_returns_an_available_short_prefix_without_waiting_for_more() {
 
 #[cfg(feature = "f32_float")]
 #[test]
-fn f32_float_timeout_arguments_reject_fractional_and_non_finite_values() {
+fn timeouts_are_positive_finite_seconds() {
     let result = connected(
         NetConfig::default().read_timeout(Duration::from_millis(35)),
         |mut peer| {
@@ -122,26 +118,25 @@ fn f32_float_timeout_arguments_reject_fractional_and_non_finite_values() {
             engine
                 .eval::<bool>(&format!(
                     r#"let stream = connect("127.0.0.1", {port});
-                       let fraction_rejected = false;
-                       try {{ stream.read_string(1, 1.5); }} catch (error) {{ fraction_rejected = true; }}
+                       let text_rejected = false;
+                       try {{ stream.read_string(1, "1"); }} catch (error) {{ text_rejected = error.kind == "InvalidInput"; }}
                        let nan = 0.0 / 0.0;
                        let nan_rejected = false;
                        try {{ stream.read_string(1, nan); }} catch (error) {{ nan_rejected = true; }}
                        let infinity = 1.0 / 0.0;
                        let infinity_rejected = false;
                        try {{ stream.read_string(1, infinity); }} catch (error) {{ infinity_rejected = true; }}
-                       let byte = stream.read_string(1, 100);
+                       let byte = stream.read_string(1, 1.5);
                        let extreme_capped = false;
                        try {{ stream.read_string(1, {}); }} catch (error) {{ extreme_capped = error.kind == "Timeout"; }}
                        close(stream);
-                       fraction_rejected && nan_rejected && infinity_rejected && byte == "Z" && extreme_capped"#,
+                       text_rejected && nan_rejected && infinity_rejected && byte == "Z" && extreme_capped"#,
                     rhai::INT::MAX
                 ))
                 .unwrap()
         },
     );
-    let expected = std::env::var_os("RHAI_NET_F32_WRONG_TIMEOUT_EXPECTATION").is_none();
-    assert_eq!(result, expected, "only integer millisecond timeouts are accepted, without consuming peer data");
+    assert!(result, "invalid timeouts are rejected without consuming peer data");
 }
 
 #[cfg(not(feature = "no_index"))]
@@ -210,7 +205,7 @@ fn no_data_read_times_out_and_bounded_eof_loop_reports_partial_progress() {
                 let invalid = false;
                 try {{ stream.read_string(1, 0); }} catch (err) {{ invalid = err.kind == "InvalidInput" && err.op == "read_string"; }}
                 let shortened = "NO_ERROR";
-                try {{ stream.read_string(1, 5); }} catch (err) {{ shortened = err.to_string(); }}
+                try {{ stream.read_string(1, 0.005); }} catch (err) {{ shortened = err.to_string(); }}
                 let host = "NO_ERROR";
                 try {{ stream.read_string(1); }} catch (err) {{ host = err.to_string(); }}
                 let details = invalid.to_string() + "," + shortened + "," + host; stream.close(); details
@@ -301,7 +296,7 @@ fn engine_string_limit_keeps_ascii_and_reports_lossy_expansion_progress() {
 #[cfg(all(feature = "unchecked", not(feature = "no_index")))]
 #[test]
 fn unchecked_mode_keeps_the_host_receive_cap() {
-    let configured_limit = if std::env::var_os("RHAI_NET_UNCHECKED_WIDEN_CAP_CONTROL").is_some() { 8 } else { 2 };
+    let configured_limit = 2;
     let actual = connected(
         NetConfig::default().max_read_bytes(configured_limit),
         |mut peer| {
@@ -316,7 +311,7 @@ fn unchecked_mode_keeps_the_host_receive_cap() {
             engine.eval_with_scope::<String>(&mut scope, "stream.read_to_end_string(8)").unwrap()
         },
     );
-    let expected = if std::env::var_os("RHAI_NET_UNCHECKED_WRONG_CAP_EXPECTATION").is_some() { "abc" } else { "ab" };
+    let expected = "ab";
     assert_eq!(actual, expected, "unchecked mode retains the host receive cap");
 }
 
@@ -331,7 +326,7 @@ fn accepted_stream_inherits_host_receive_cap() {
     peer.write_all(b"abcdef").unwrap();
     peer.shutdown(std::net::Shutdown::Write).unwrap();
     let actual = engine
-        .eval_with_scope::<String>(&mut scope, "let stream = listener.accept(500); let text = stream.read_string(8); stream.close(); text")
+        .eval_with_scope::<String>(&mut scope, "let stream = listener.accept(1); let text = stream.read_string(8); stream.close(); text")
         .unwrap();
     assert_eq!(actual, "ab", "accepted stream carries the package read cap");
 }
@@ -458,7 +453,6 @@ fn closing_a_clone_cancels_an_outstanding_read_and_releases_quota() {
     }));
     assert_eq!(ready_rx.recv_timeout(Duration::from_secs(1)).unwrap(), "read_wait", "read readiness must come from WouldBlock inside the actual public read operation");
     assert!(matches!(result_rx.try_recv(), Err(mpsc::TryRecvError::Empty)), "the observed read must still be outstanding before clone close");
-    eprintln!("public_read_wait_observed=true; read_result_pending=true; peer_open_without_bytes=true");
 
     // The peer remains open and sends no bytes; clone close must end this operation before its host deadline.
     let started = std::time::Instant::now();
@@ -473,5 +467,4 @@ fn closing_a_clone_cancels_an_outstanding_read_and_releases_quota() {
         .eval::<bool>(&format!(r#"let stream = connect("127.0.0.1", {}); stream.close(); true"#, endpoint.port()))
         .unwrap();
     cleanup.peer.take().unwrap().join().unwrap();
-    eprintln!("public_read_cancelled=true; reader_joined=true; quota_reused=true; peer_eof=true; peer_joined=true");
 }

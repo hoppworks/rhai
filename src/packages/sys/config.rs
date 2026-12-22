@@ -269,7 +269,7 @@ impl SysConfig {
     ///
     /// A script that asks `run` for more, or for no limit with `timeout: ()`, gets this
     /// ceiling. [`Engine::on_progress`][crate::Engine::on_progress] cannot interrupt a call
-    /// that is blocked, so this is the only bound on it. A child started with `spawn` may
+    /// that is blocked, so this is the only bound on it. A child started with `start` may
     /// live longer; only the waiting is bounded.
     #[must_use]
     pub const fn max_timeout(mut self, seconds: Option<f64>) -> Self {
@@ -323,7 +323,7 @@ impl SysConfig {
         self
     }
 
-    /// Whether a spawned child is killed when the script drops its handle. Default `true`.
+    /// Whether a started child is killed when the script drops its handle. Default `true`.
     #[must_use]
     pub const fn kill_on_drop(mut self, kill: bool) -> Self {
         self.kill_on_drop = kill;

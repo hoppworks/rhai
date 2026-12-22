@@ -67,19 +67,19 @@ fn metadata_documents_tcp_handle_operations_and_overloads() {
     }
     require_comments("connect", &["port from 1 through 65535", "host connect deadline", "neterror"]);
     require_comments("listen", &["port from 0 through 65535", "ephemeral port", "neterror"]);
-    require_comments("accept", &["positive timeout in milliseconds", "host accept deadline", "neterror"]);
+    require_comments("accept", &["positive timeout in seconds", "host accept deadline", "neterror"]);
     require_comments("read_string", &["zero-length request returns immediately", "positive request means eof", "host", "engine"]);
     #[cfg(not(feature = "no_index"))]
     require_comments("read_blob", &["zero-length request returns immediately", "positive request means eof", "host", "engine"]);
     require_signatures(&functions, "connect", &[(&[("address", "&str"), ("port", "crate::INT")], "NetStream")]);
     require_signatures(&functions, "listen", &[(&[("address", "&str"), ("port", "crate::INT")], "NetListener")]);
-    require_signatures(&functions, "accept", &[(&[("listener", "&mut super::NetListener"), ("timeout_ms", "crate::INT")], "Result<super::super::NetStream,Box<crate::EvalAltResult>>")]);
+    require_signatures(&functions, "accept", &[(&[("listener", "&mut super::NetListener"), ("timeout", "crate::Dynamic")], "Result<super::super::NetStream,Box<crate::EvalAltResult>>")]);
     require_signatures(
         &functions,
         "read_string",
         &[
             (&[("stream", "&mut super::NetStream"), ("len", "crate::INT")], "Result<String,Box<crate::EvalAltResult>>"),
-            (&[("stream", "&mut super::NetStream"), ("len", "crate::INT"), ("timeout_ms", "crate::INT")], "Result<String,Box<crate::EvalAltResult>>"),
+            (&[("stream", "&mut super::NetStream"), ("len", "crate::INT"), ("timeout", "crate::Dynamic")], "Result<String,Box<crate::EvalAltResult>>"),
         ],
     );
     #[cfg(not(feature = "no_index"))]
@@ -88,7 +88,7 @@ fn metadata_documents_tcp_handle_operations_and_overloads() {
         "read_blob",
         &[
             (&[("stream", "&mut super::NetStream"), ("len", "crate::INT")], "Result<crate::Blob,Box<crate::EvalAltResult>>"),
-            (&[("stream", "&mut super::NetStream"), ("len", "crate::INT"), ("timeout_ms", "crate::INT")], "Result<crate::Blob,Box<crate::EvalAltResult>>"),
+            (&[("stream", "&mut super::NetStream"), ("len", "crate::INT"), ("timeout", "crate::Dynamic")], "Result<crate::Blob,Box<crate::EvalAltResult>>"),
         ],
     );
     require_comments("read_to_end_string", &["effective byte cap", "minimum", "host limit", "engine limit"]);
@@ -97,7 +97,7 @@ fn metadata_documents_tcp_handle_operations_and_overloads() {
         "read_to_end_string",
         &[
             (&[("stream", "&mut super::NetStream"), ("max_bytes", "crate::INT")], "Result<String,Box<crate::EvalAltResult>>"),
-            (&[("stream", "&mut super::NetStream"), ("max_bytes", "crate::INT"), ("timeout_ms", "crate::INT")], "Result<String,Box<crate::EvalAltResult>>"),
+            (&[("stream", "&mut super::NetStream"), ("max_bytes", "crate::INT"), ("timeout", "crate::Dynamic")], "Result<String,Box<crate::EvalAltResult>>"),
         ],
     );
     #[cfg(not(feature = "no_index"))]
@@ -108,7 +108,7 @@ fn metadata_documents_tcp_handle_operations_and_overloads() {
             "read_to_end_blob",
             &[
                 (&[("stream", "&mut super::NetStream"), ("max_bytes", "crate::INT")], "Result<crate::Blob,Box<crate::EvalAltResult>>"),
-                (&[("stream", "&mut super::NetStream"), ("max_bytes", "crate::INT"), ("timeout_ms", "crate::INT")], "Result<crate::Blob,Box<crate::EvalAltResult>>"),
+                (&[("stream", "&mut super::NetStream"), ("max_bytes", "crate::INT"), ("timeout", "crate::Dynamic")], "Result<crate::Blob,Box<crate::EvalAltResult>>"),
             ],
         );
     }
@@ -119,7 +119,7 @@ fn metadata_documents_tcp_handle_operations_and_overloads() {
         "write_string",
         &[
             (&[("stream", "&mut super::NetStream"), ("value", "&str")], "Result<crate::INT,Box<crate::EvalAltResult>>"),
-            (&[("stream", "&mut super::NetStream"), ("value", "&str"), ("timeout_ms", "crate::INT")], "Result<crate::INT,Box<crate::EvalAltResult>>"),
+            (&[("stream", "&mut super::NetStream"), ("value", "&str"), ("timeout", "crate::Dynamic")], "Result<crate::INT,Box<crate::EvalAltResult>>"),
         ],
     );
     require_signatures(
@@ -127,7 +127,7 @@ fn metadata_documents_tcp_handle_operations_and_overloads() {
         "write_all_string",
         &[
             (&[("stream", "&mut super::NetStream"), ("value", "&str")], "Result<crate::INT,Box<crate::EvalAltResult>>"),
-            (&[("stream", "&mut super::NetStream"), ("value", "&str"), ("timeout_ms", "crate::INT")], "Result<crate::INT,Box<crate::EvalAltResult>>"),
+            (&[("stream", "&mut super::NetStream"), ("value", "&str"), ("timeout", "crate::Dynamic")], "Result<crate::INT,Box<crate::EvalAltResult>>"),
         ],
     );
     #[cfg(not(feature = "no_index"))]
@@ -139,7 +139,7 @@ fn metadata_documents_tcp_handle_operations_and_overloads() {
             "write_blob",
             &[
                 (&[("stream", "&mut super::NetStream"), ("value", "crate::Blob")], "Result<crate::INT,Box<crate::EvalAltResult>>"),
-                (&[("stream", "&mut super::NetStream"), ("value", "crate::Blob"), ("timeout_ms", "crate::INT")], "Result<crate::INT,Box<crate::EvalAltResult>>"),
+                (&[("stream", "&mut super::NetStream"), ("value", "crate::Blob"), ("timeout", "crate::Dynamic")], "Result<crate::INT,Box<crate::EvalAltResult>>"),
             ],
         );
         require_signatures(
@@ -147,7 +147,7 @@ fn metadata_documents_tcp_handle_operations_and_overloads() {
             "write_all_blob",
             &[
                 (&[("stream", "&mut super::NetStream"), ("value", "crate::Blob")], "Result<crate::INT,Box<crate::EvalAltResult>>"),
-                (&[("stream", "&mut super::NetStream"), ("value", "crate::Blob"), ("timeout_ms", "crate::INT")], "Result<crate::INT,Box<crate::EvalAltResult>>"),
+                (&[("stream", "&mut super::NetStream"), ("value", "crate::Blob"), ("timeout", "crate::Dynamic")], "Result<crate::INT,Box<crate::EvalAltResult>>"),
             ],
         );
     }
@@ -186,22 +186,11 @@ fn every_registered_net_function_has_rendered_comments() {
     let metadata: serde_json::Value = serde_json::from_str(&json).unwrap();
     let functions = metadata["functions"].as_array().expect("public net metadata functions");
     assert!(!functions.is_empty(), "registered net package must export functions");
-    let wrong_name = std::env::var("RHAI_NET_METADATA_WRONG_NAME").ok();
     for function in functions {
         let name = function["name"].as_str().expect("function name");
         let comments = function["docComments"].as_array().unwrap_or_else(|| panic!("net {name} has no rendered comments: {function}"));
         assert!(comments.iter().filter_map(serde_json::Value::as_str).any(|comment| !comment.trim().is_empty()), "net {name} has empty rendered comments: {function}");
-        if wrong_name.as_deref() == Some(name) {
-            assert!(
-                comments
-                    .iter()
-                    .filter_map(serde_json::Value::as_str)
-                    .any(|comment| comment.contains("deliberately absent documentation phrase")),
-                "net {name} deliberate wrong metadata expectation"
-            );
-        }
     }
-    eprintln!("net_metadata_all_comments_rendered functions={}", functions.len());
 }
 
 fn function_params(function: &serde_json::Value) -> Vec<(String, String)> {
@@ -256,12 +245,12 @@ fn require_signatures(functions: &[serde_json::Value], name: &str, expected: &[(
             }),
             "{name} has unexpected parameter or return types: {function}"
         );
-        if names.last() == Some(&"timeout_ms") {
+        if names.last() == Some(&"timeout") {
             let comments = function["docComments"]
                 .as_array()
                 .unwrap_or_else(|| panic!("{name} timeout overload has no metadata comments: {function}"));
             let comments = comments.iter().filter_map(serde_json::Value::as_str).collect::<Vec<_>>().join(" ").to_lowercase();
-            assert!(comments.contains("positive timeout in milliseconds"), "{name} timeout overload must document its unit and positive-value requirement: {function}");
+            assert!(comments.contains("positive timeout in seconds"), "{name} timeout overload must document its unit and positive-value requirement: {function}");
         }
         actual.push((params, return_type.to_owned()));
     }

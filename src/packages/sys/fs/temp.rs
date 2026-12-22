@@ -222,7 +222,7 @@ pub(super) fn register(module: &mut Module, state: &Shared<SysState>) {
 #[export_module]
 mod temp_path_functions {
     /// Absolute path of the temporary file or directory.
-    #[rhai_fn(get = "path", pure)]
+    #[rhai_fn(global, get = "path", pure)]
     pub fn path(temp: &mut TempPath) -> ImmutableString {
         temp.0.path.as_str().into()
     }
@@ -236,14 +236,14 @@ mod temp_path_functions {
     ///
     /// let path = tmp.keep();      // the file stays
     /// ```
-    #[rhai_fn(name = "keep", pure)]
+    #[rhai_fn(global, name = "keep", pure)]
     pub fn keep(temp: &mut TempPath) -> ImmutableString {
         temp.0.owned.store(false, Ordering::Release);
         temp.0.path.as_str().into()
     }
     /// Remove the temporary file or directory now and report a failure. Does nothing when it is
     /// already gone or was kept.
-    #[rhai_fn(name = "remove", pure, return_raw)]
+    #[rhai_fn(global, name = "remove", pure, return_raw)]
     pub fn remove(temp: &mut TempPath) -> Result<(), Box<EvalAltResult>> {
         Ok(temp.0.remove()?)
     }

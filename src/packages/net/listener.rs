@@ -67,17 +67,13 @@ impl NetListener {
             })
     }
 
-    fn accept(&mut self, timeout_ms: crate::INT) -> Result<super::NetStream, Box<EvalAltResult>> {
-        if timeout_ms <= 0 {
-            return Err(super::NetError::invalid(
-                "accept",
-                self.0.address.to_string(),
-                "accept timeout must be a positive number of milliseconds",
-            )
-            .into());
-        }
-        let requested = Duration::from_millis(timeout_ms as u64);
-        let timeout = requested.min(self.0.accept_timeout);
+    fn accept(&mut self, timeout: crate::Dynamic) -> Result<super::NetStream, Box<EvalAltResult>> {
+        let timeout = super::script_timeout(
+            timeout,
+            self.0.accept_timeout,
+            "accept",
+            &self.0.address.to_string(),
+        )?;
         let deadline = Instant::now().checked_add(timeout).ok_or_else(|| {
             super::NetError::invalid(
                 "accept",
@@ -245,14 +241,14 @@ mod net_listener_functions {
         listener.local_addr()
     }
 
-    /// Accepts one connection within a positive timeout in milliseconds, capped by the host accept deadline.
+    /// Accepts one connection within a positive timeout in seconds, capped by the host accept deadline.
     /// Raises NetError when the deadline expires or the listener cannot accept a connection.
     #[rhai_fn(name = "accept", return_raw)]
     pub fn accept(
         listener: &mut super::NetListener,
-        timeout_ms: crate::INT,
+        timeout: crate::Dynamic,
     ) -> Result<super::super::NetStream, Box<crate::EvalAltResult>> {
-        listener.accept(timeout_ms)
+        listener.accept(timeout)
     }
 }
 
