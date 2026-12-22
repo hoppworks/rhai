@@ -18,18 +18,22 @@ mod resolve;
 mod stdin;
 
 pub use child::ProcessChild;
+pub(super) use resolve::locate_program;
 
 use self::io::PipeReader;
 use self::native_child::OwnedChild;
 use self::stdin::PipeWriter;
+use super::options::{capped, max_timeout, parse_options, wait_ceiling_error};
 use super::{ProcessCause, ProcessDiagnostic, ProcessExit, ProcessReport};
 use crate::packages::sys::{ProcessScope, SysError, SysState};
 #[cfg(not(feature = "no_index"))]
 use crate::Array;
 use crate::{Dynamic, ImmutableString, Map, Module, NativeCallContext, Shared, INT};
+use std::ffi::OsString;
 use std::io as std_io;
 use std::os::windows::io::AsRawHandle;
 use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe};
+use std::path::Path;
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -70,11 +74,12 @@ impl Drop for ActivePermit {
 /// executables retain the CRT argument encoding.
 fn managed_input(
     program: &str,
+    executable: &Path,
     args: &[String],
-    options: &Options,
-) -> Res<(Vec<u16>, Vec<u16>, Option<Vec<u16>>)> {
-    let resolved = resolve::resolve_program(program, options)
-        .map_err(|error| SysError::io("resolve program", program, &error))?;
+    env: &[(OsString, OsString)],
+) -> Res<(Vec<u16>, Vec<u16>, Vec<u16>)> {
+    let resolved = resolve::wide(executable.as_os_str())
+        .map_err(|error| SysError::io("find program", program, &error))?;
     // Resolution may select `name.cmd.exe` for a requested `name.cmd` path.
     // The interpreter choice follows the executable that will actually start.
     let batch = matches!(
@@ -98,7 +103,7 @@ fn managed_input(
                 .map_err(|error| SysError::io("encode arguments", program, &error))?,
         )
     };
-    let environment = encoding::environment(options)
+    let environment = encoding::environment(env)
         .map_err(|error| SysError::io("encode environment", program, &error))?;
     Ok((application, command_line, environment))
 }
@@ -197,18 +202,11 @@ fn parse_args(args: Array) -> Res<Vec<String>> {
         .map(|arg| {
             arg.try_cast::<ImmutableString>()
                 .map(|text| text.to_string())
-                .ok_or_else(|| SysError::Denied("process arguments must be strings".into()).into())
+                .ok_or_else(|| {
+                    SysError::InvalidInput("process arguments must be strings".into()).into()
+                })
         })
         .collect()
-}
-
-struct Options {
-    env: Vec<(String, String)>,
-    env_remove: Vec<String>,
-    env_clear: bool,
-    stdin: Option<Vec<u8>>,
-    timeout: Option<Duration>,
-    limit: usize,
 }
 
 fn deadline_after(
@@ -219,153 +217,9 @@ fn deadline_after(
         .map(|duration| {
             started
                 .checked_add(duration)
-                .ok_or_else(|| SysError::Denied("process timeout is out of range".into()))
+                .ok_or_else(|| SysError::InvalidInput("process timeout is out of range".into()))
         })
         .transpose()
-}
-
-fn parse_options(state: &SysState, mut options: Map, engine_limit: usize) -> Res<Options> {
-    #[allow(unused_mut)]
-    let mut known = vec!["env", "env_clear", "stdin", "timeout", "max_output"];
-    #[cfg(not(feature = "no_index"))]
-    known.push("env_remove");
-    for key in options.keys() {
-        if !known.contains(&key.as_str()) {
-            return Err(
-                SysError::Denied(format!("unsupported Windows process option `{key}`")).into(),
-            );
-        }
-    }
-    let env_clear = match options.remove("env_clear") {
-        None => false,
-        Some(value) => value
-            .try_cast::<bool>()
-            .ok_or_else(|| SysError::Denied("process option `env_clear` must be a bool".into()))?,
-    };
-    #[cfg(not(feature = "no_index"))]
-    let env_remove = match options.remove("env_remove") {
-        None => Vec::new(),
-        Some(value) => value
-            .try_cast::<Array>()
-            .ok_or_else(|| SysError::Denied("process option `env_remove` must be an array".into()))?
-            .into_iter()
-            .map(|value| -> Res<String> {
-                let text = value
-                    .try_cast::<ImmutableString>()
-                    .ok_or_else(|| SysError::Denied("env_remove entries must be strings".into()))?;
-                if text.is_empty() || text.contains(['\0', '=']) {
-                    return Err(SysError::Denied("invalid env_remove key".into()).into());
-                }
-                Ok(text.to_string())
-            })
-            .collect::<Res<Vec<_>>>()?,
-    };
-    #[cfg(feature = "no_index")]
-    let env_remove: Vec<String> = Vec::new();
-    let env = match options.remove("env") {
-        None => Vec::new(),
-        Some(value) => value
-            .try_cast::<Map>()
-            .ok_or_else(|| SysError::Denied("process option `env` must be a map".into()))?
-            .into_iter()
-            .map(|(key, value)| {
-                value
-                    .try_cast::<ImmutableString>()
-                    .map(|text| (key.to_string(), text.to_string()))
-                    .ok_or_else(|| {
-                        SysError::Denied("environment values must be strings".into()).into()
-                    })
-            })
-            .collect::<Res<Vec<_>>>()?,
-    };
-    let stdin = match options.remove("stdin") {
-        None => None,
-        Some(value) if value.is_unit() => None,
-        Some(value) => Some(parse_stdin(value)?),
-    };
-    let timeout = match options.remove("timeout") {
-        None => state.config.default_timeout,
-        Some(value) if value.is_unit() => None,
-        Some(value) => Some(
-            value
-                .clone()
-                .try_cast::<INT>()
-                .map(|n| n as f64)
-                .or_else(|| {
-                    #[cfg(not(feature = "no_float"))]
-                    {
-                        value.try_cast::<crate::FLOAT>().map(|n| n as f64)
-                    }
-                    #[cfg(feature = "no_float")]
-                    {
-                        None
-                    }
-                })
-                .ok_or_else(|| {
-                    SysError::Denied("process option `timeout` must be numeric".into())
-                })?,
-        ),
-    }
-    .map(|seconds| {
-        if !seconds.is_finite() || seconds < 0.0 {
-            return Err(SysError::Denied(
-                "process timeout must be finite and non-negative".into(),
-            ));
-        }
-        Duration::try_from_secs_f64(seconds)
-            .map_err(|_| SysError::Denied("process timeout is out of range".into()))
-    })
-    .transpose()?;
-    let requested = options
-        .remove("max_output")
-        .map(|value| {
-            value
-                .try_cast::<INT>()
-                .ok_or_else(|| {
-                    SysError::Denied(
-                        "process option `max_output` must be a non-negative integer".into(),
-                    )
-                })
-                .and_then(|n| {
-                    usize::try_from(n)
-                        .map_err(|_| SysError::Denied("max_output must be non-negative".into()))
-                })
-        })
-        .transpose()?
-        .unwrap_or(state.config.max_output);
-    let limit = requested.min(state.config.max_output);
-    let limit = if engine_limit == 0 {
-        limit
-    } else {
-        limit.min(engine_limit)
-    };
-    Ok(Options {
-        env,
-        env_remove,
-        env_clear,
-        stdin,
-        timeout,
-        limit,
-    })
-}
-
-fn parse_stdin(value: Dynamic) -> Res<Vec<u8>> {
-    #[cfg(not(feature = "no_index"))]
-    let value = match value.try_cast_result::<crate::Blob>() {
-        Ok(bytes) => return Ok(bytes),
-        Err(value) => value,
-    };
-    value
-        .try_cast::<ImmutableString>()
-        .map(|text| text.as_bytes().to_vec())
-        .ok_or_else(|| {
-            let expected = if cfg!(feature = "no_index") {
-                "a string"
-            } else {
-                "a string or blob"
-            };
-            SysError::Denied(format!("process option `stdin` must be {expected}")).into()
-        })
 }
 
 fn run_map(
@@ -376,9 +230,7 @@ fn run_map(
     options: Map,
     raw: bool,
 ) -> Res<Map> {
-    if !state.config.programs.allows(program) {
-        return Err(SysError::Denied(format!("program `{program}` is not allowed")).into());
-    }
+    let executable = state.programs.find(&state.config.programs, program)?;
     if !state.config.allow_batch_files
         && [".bat", ".cmd"]
             .iter()
@@ -399,10 +251,15 @@ fn run_map(
         let _ = ctx;
         0
     };
-    let mut options = parse_options(state, options, engine_limit)?;
+    let mut options = parse_options(&state.config, options, engine_limit)?;
     let managed = state.config.process_scope == ProcessScope::Managed;
     let managed_input = if managed {
-        Some(self::managed_input(program, &args, &options)?)
+        Some(self::managed_input(
+            program,
+            &executable,
+            &args,
+            &options.env,
+        )?)
     } else {
         None
     };
@@ -430,7 +287,7 @@ fn run_map(
             handles,
             &application,
             &mut command_line,
-            environment.as_deref(),
+            Some(&environment),
             stdin,
             stdout,
             stderr,
@@ -439,21 +296,13 @@ fn run_map(
         .and_then(launch::SuspendedOwner::resume)
         .map_err(|error| SysError::io("start managed process", program, &error))?
     } else {
-        let mut command = Command::new(program);
+        let mut command = Command::new(executable);
         command
             .args(args)
             .stdin(child_stdin.map_or_else(Stdio::null, Stdio::from))
             .stdout(Stdio::from(stdout_child))
             .stderr(Stdio::from(stderr_child));
-        if options.env_clear {
-            command.env_clear();
-        }
-        for key in &options.env_remove {
-            command.env_remove(key);
-        }
-        for (key, value) in options.env {
-            command.env(key, value);
-        }
+        command.env_clear().envs(options.env);
         let child = command
             .spawn()
             .map_err(|error| SysError::io("spawn process", program, &error))?;
@@ -2096,7 +1945,7 @@ mod tests {
     }
 
     #[test]
-    fn windows_deadline_overflow_is_denied() {
+    fn windows_deadline_overflow_is_invalid_input() {
         let near_limit = Instant::now()
             .checked_add(Duration::from_secs(u64::MAX / 2))
             .expect("first half of the Windows Instant range is representable");
@@ -2107,7 +1956,7 @@ mod tests {
                 "deliberately wrong deadline overflow expectation"
             );
         } else {
-            assert!(matches!(result, Err(SysError::Denied(_))));
+            assert!(matches!(result, Err(SysError::InvalidInput(_))));
         }
     }
 }

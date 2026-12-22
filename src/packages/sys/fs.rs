@@ -327,6 +327,29 @@ impl FsState {
     }
 }
 
+/// Read a whole file, refusing one that is larger than `limit` bytes.
+fn read_whole_file(r: &Resolved, path: &str, limit: usize) -> Result<Vec<u8>, SysError> {
+    let mut bytes = Vec::new();
+    // Read one byte more than allowed instead of trusting the reported length: the file may
+    // grow meanwhile, and special files report no length at all.
+    let max = (limit as u64).saturating_add(1);
+    match &r.host_path {
+        Some(path) => std::fs::File::open(path).and_then(|f| f.take(max).read_to_end(&mut bytes)),
+        None => r
+            .dir()
+            .open(&r.rel)
+            .and_then(|f| f.take(max).read_to_end(&mut bytes)),
+    }
+    .map_err(|e| map_io("read file", path, &e))?;
+
+    if bytes.len() > limit {
+        return Err(SysError::OutputLimit(format!(
+            "file `{path}` is larger than the read limit of {limit} bytes"
+        )));
+    }
+    Ok(bytes)
+}
+
 /// Map an I/O error from `cap-std`, turning its sandbox-escape error into `Denied`.
 fn map_io(op: &'static str, path: &str, err: &io::Error) -> SysError {
     if err.kind() == io::ErrorKind::PermissionDenied
@@ -742,11 +765,7 @@ pub(super) fn register(module: &mut Module, state: &Shared<SysState>) {
         ],
         |path: &str| -> Res<String> {
             let r = state.fs.resolve(path, Need::Read)?;
-            let bytes = match &r.host_path {
-                Some(path) => std::fs::read(path),
-                None => r.dir().read(&r.rel),
-            }
-            .map_err(|e| map_io("read file", path, &e))?;
+            let bytes = read_whole_file(&r, path, state.config.max_file_read)?;
             Ok(String::from_utf8_lossy(&bytes).into_owned())
         }
     );
@@ -759,11 +778,7 @@ pub(super) fn register(module: &mut Module, state: &Shared<SysState>) {
         &["/// Read a whole file as a BLOB."],
         |path: &str| -> Res<crate::Blob> {
             let r = state.fs.resolve(path, Need::Read)?;
-            match &r.host_path {
-                Some(path) => std::fs::read(path),
-                None => r.dir().read(&r.rel),
-            }
-            .map_err(|e| map_io("read file", path, &e).into())
+            Ok(read_whole_file(&r, path, state.config.max_file_read)?)
         }
     );
 

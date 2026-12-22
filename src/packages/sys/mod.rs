@@ -54,6 +54,8 @@ use crate::{Module, Shared, SharedModule};
 struct SysState {
     config: SysConfig,
     fs: fs::FsState,
+    #[cfg(any(unix, windows))]
+    programs: process::Programs,
     #[cfg(unix)]
     cleanup: process::CleanupService,
 }
@@ -78,12 +80,17 @@ pub struct SysPackage(SharedModule);
 impl SysPackage {
     /// Create the package from a configuration.
     ///
-    /// Fails when a configured filesystem root cannot be opened.
+    /// Fails when a configured filesystem root cannot be opened or a time limit is invalid.
     pub fn new(config: SysConfig) -> Result<Self, SysError> {
+        config.validate()?;
         let fs = fs::FsState::open(&config.fs)?;
+        #[cfg(any(unix, windows))]
+        let programs = process::Programs::new(&config.programs);
         let state: Shared<SysState> = Shared::new(SysState {
             config,
             fs,
+            #[cfg(any(unix, windows))]
+            programs,
             #[cfg(unix)]
             cleanup: process::CleanupService::new(),
         });

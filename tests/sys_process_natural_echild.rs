@@ -3,7 +3,7 @@
 
 mod sys_support;
 
-use rhai::packages::sys::{ProcessCause, ProcessScope, ProgramPolicy, SysConfig, SysError};
+use rhai::packages::sys::{EnvPolicy, ProcessCause, ProcessScope, ProgramPolicy, SysConfig, SysError};
 use rhai::{EvalAltResult, Map};
 use std::fs;
 use std::io::{self, Write};
@@ -146,6 +146,8 @@ fn natural_echild_fixture() {
             };
             let engine = engine(
                 SysConfig::default()
+                    .child_env(EnvPolicy::All)
+                    .script_child_env(EnvPolicy::All)
                     .programs(ProgramPolicy::AllowList(vec![program.clone()]))
                     .process_scope(scope_value)
                     .max_output(if output_first { 0 } else { 4096 }),
