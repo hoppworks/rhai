@@ -67,7 +67,7 @@ waits for output, the deadline or a cancellation. The observable timeout contrac
 | D22, done | Support registration under a namespace: `sys::read_file(...)`. Methods and getters stay global. | `run`, `exists`, `rename` and `connect` are very general global names. |
 | D23, done on the clean branch | Use normal version ranges for `libc` and `windows-sys`. | Both are pinned with `=`. In a library this blocks other crates in the same build from using a newer patch version. |
 | D25, done, proposed | A program that closes its input without reading all of it is not an error. | `head` and similar programs do this on purpose. It was an `Io` error before. |
-| D24 | Leave `net` out of the first part shown to the maintainers. | It accepts only exact numeric IP and port pairs and has no DNS or TLS, so it cannot reach most services. A small HTTP client would serve scripts better and needs its own plan. |
+| D24, accepted 2026-12-22 | Leave `net` out of the first part shown to the maintainers. It stays in the fork and can follow later. | It accepts only exact numeric IP and port pairs and has no DNS or TLS, so it cannot reach most services. The HTTP client in `http-client/` serves scripts better. |
 
 ### 2.3 Where the library ends up
 
@@ -416,7 +416,7 @@ Rhai already has JSON (`parse_json`, `to_json`), maths, strings, `sleep` and a m
    `format_local_time(seconds, format)`.
 3. Done: `temp_file`, `temp_dir` and `walk_dir`, bounded by `SysConfig::max_walk_entries`.
 4. Script arguments, standard input and exit code, for command-line hosts.
-5. HTTP client with a host allow-list, in its own crate.
+5. Done: HTTP client with a host allow-list, in its own crate `http-client/`.
 6. Regular expressions, hashing, base64, each only if there is demand.
 
 Random numbers exist in `rhai-rand` and URLs in `rhai-url`; do not rebuild them.
@@ -436,10 +436,9 @@ excludes, except for this plan.
 | This plan | Keep out of the contribution. |
 | Work logs of the old fork `main` (`.scratch/`, `docs/development/` and similar, about 19,000 files) | Removed from the fork's branches on 2026-12-22. |
 
-## 9. Open questions for the owner
+## 9. Open question for the owner
 
-1. D13: does the library stay inside the `rhai` crate until the maintainers decide?
-2. D24: is `net` left out of the first part shown to the maintainers?
+D13: does the library stay inside the `rhai` crate until the maintainers decide?
 
 ## Appendix: sources
 
