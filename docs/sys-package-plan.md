@@ -412,8 +412,8 @@ Rhai already has JSON (`parse_json`, `to_json`), maths, strings, `sleep` and a m
 `timestamp`. Script authors would still look for these, in suggested order:
 
 1. Path helpers: join, parent, file name, extension. Small, and needed for portable scripts.
-2. Wall-clock date and time with formatting. `metadata().modified` returns Unix seconds that a
-   script cannot format today.
+2. Done: wall-clock time with `unix_time()`, `format_time(seconds, format)` and
+   `format_local_time(seconds, format)`.
 3. Temporary files and directories, recursive directory listing.
 4. Script arguments, standard input and exit code, for command-line hosts.
 5. HTTP client with a host allow-list, in its own crate.
