@@ -39,6 +39,7 @@ mod error;
 mod fs;
 mod path;
 mod process;
+mod time;
 
 pub use config::{EnvPolicy, FsAccess, FsPolicy, FsRoot, ProcessScope, ProgramPolicy, SysConfig};
 pub use error::SysError;
@@ -103,6 +104,7 @@ impl SysPackage {
         env::register(&mut module, &state);
         fs::register(&mut module, &state);
         path::register(&mut module);
+        time::register(&mut module);
         module.build_index();
 
         Ok(Self(module.into()))

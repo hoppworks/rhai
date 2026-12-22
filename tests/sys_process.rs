@@ -5471,7 +5471,9 @@ fn run_overrides_and_clears_inherited_environment_in_public_child() {
     assert_eq!(cleared, "variable=PATH present=false matches_expected=false\n");
     let mut explicit_names = vec![FIXTURE_ENV, FIXTURE_RECORD_ENV, FIXTURE_ENV_QUERY, FIXTURE_ENV_QUERY_RECORD, FIXTURE_ENV_QUERY_EXPECTED, FIXTURE_ENV_CENSUS_RECORD];
     explicit_names.sort();
-    assert_eq!(cleared_names.lines().collect::<Vec<_>>(), explicit_names, "env_clear child inherited an unlisted variable");
+    // On macOS, CoreFoundation (linked through `chrono`) sets this variable inside the fixture process itself.
+    let names = cleared_names.lines().filter(|name| !cfg!(target_os = "macos") || *name != "__CF_USER_TEXT_ENCODING");
+    assert_eq!(names.collect::<Vec<_>>(), explicit_names, "env_clear child inherited an unlisted variable");
 
     match std::env::var("RHAI_PROCESS_ENV_WRONG_EXPECTATION").ok().as_deref() {
         Some("x9") => assert_eq!(override_record, "variable=PATH present=true matches_expected=false\n", "X9 deliberate wrong env override expectation"),
