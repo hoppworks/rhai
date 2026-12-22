@@ -1,6 +1,6 @@
 //! Public-Engine acceptance fixture for the shared `spawn`/`Child` API.
 
-use rhai::packages::sys::{FsAccess, ProgramPolicy, SysConfig, SysPackage};
+use rhai::packages::sys::{EnvPolicy, FsAccess, ProgramPolicy, SysConfig, SysPackage};
 use rhai::packages::Package;
 use rhai::{Dynamic, Engine, Map, Scope, INT};
 use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe};
@@ -160,6 +160,8 @@ fn engine(kill_on_drop: bool) -> Engine {
     let executable = std::env::current_exe().expect("test executable");
     let executable = executable.to_string_lossy().into_owned();
     let config = SysConfig::default()
+        .child_env(EnvPolicy::All)
+        .script_child_env(EnvPolicy::All)
         .programs(ProgramPolicy::AllowList(vec![executable]))
         .kill_on_drop(kill_on_drop)
         .max_output(64 * 1024);
@@ -173,6 +175,8 @@ fn engine_with_read_root(root: &Path) -> Engine {
     let executable = executable.to_string_lossy().into_owned();
     let config = SysConfig::default()
         .fs_root(root, FsAccess::Read)
+        .child_env(EnvPolicy::All)
+        .script_child_env(EnvPolicy::All)
         .programs(ProgramPolicy::AllowList(vec![executable]))
         .kill_on_drop(true)
         .max_output(64 * 1024);

@@ -3,7 +3,7 @@
 
 mod sys_support;
 
-use rhai::packages::sys::{ProcessCause, ProcessScope, ProgramPolicy, SysConfig, SysError};
+use rhai::packages::sys::{EnvPolicy, ProcessCause, ProcessScope, ProgramPolicy, SysConfig, SysError};
 use rhai::{Blob, Dynamic, EvalAltResult, ImmutableString, Map, Scope};
 use std::ffi::c_void;
 use std::os::windows::io::AsRawHandle;
@@ -41,7 +41,6 @@ const MANAGED_RUN_CLOSURE_WRONG_ENV: &str = "RHAI_WINDOWS_MANAGED_RUN_CLOSURE_WR
 const DIRECT_RUN_SURVIVAL_WRONG_ENV: &str = "RHAI_WINDOWS_DIRECT_RUN_SURVIVAL_WRONG_EXPECTATION";
 const DIRECT_PIPE_CLOSED_ENV: &str = "RHAI_WINDOWS_DIRECT_PIPE_CLOSED_DESCENDANT";
 const MANAGED_BATCH_WRONG_ENV: &str = "RHAI_WINDOWS_MANAGED_BATCH_WRONG_EXPECTATION";
-const MANAGED_CWD_CONTROLLER_ENV: &str = "RHAI_WINDOWS_MANAGED_CWD_CONTROLLER";
 const MANAGED_CWD_WRONG_ENV: &str = "RHAI_WINDOWS_MANAGED_CWD_WRONG_EXPECTATION";
 const MANAGED_PATH_WRONG_ENV: &str = "RHAI_WINDOWS_MANAGED_PATH_WRONG_EXPECTATION";
 const LIBTEST_QUIET_START: &[u8] = b"\nrunning 1 test\n";
@@ -365,7 +364,13 @@ fn windows_env_remove_preserves_parent_and_applies_overrides() {
         scope.push("program", std::env::current_exe().unwrap().to_string_lossy().into_owned());
         scope.push("pid_record", pid_record.to_string_lossy().into_owned());
         scope.push("data_record", data_record.to_string_lossy().into_owned());
-        let engine = engine(SysConfig::default().programs(ProgramPolicy::Any).process_scope(supervision));
+        let engine = engine(
+            SysConfig::default()
+                .child_env(EnvPolicy::All)
+                .script_child_env(EnvPolicy::All)
+                .programs(ProgramPolicy::Any)
+                .process_scope(supervision),
+        );
         let script = if spawn {
             r#"spawn(program, ["--exact", "windows_env_remove_fixture", "--nocapture", "--quiet"],
                 #{ env_remove: ["sYsTeMrOoT", "pAtH"], env: #{ PATH: "rhai-child-path",
@@ -468,7 +473,13 @@ fn windows_removed_path_controller() {
         std::env::set_var("RHAI_WINDOWS_ENV_PID_RECORD", &pid_record);
         std::env::set_var("RHAI_WINDOWS_ENV_DATA_RECORD", &data_record);
         let observer = thread::spawn(move || observe_stdin_child(pid_record));
-        let engine = engine(SysConfig::default().programs(ProgramPolicy::Any).process_scope(supervision));
+        let engine = engine(
+            SysConfig::default()
+                .child_env(EnvPolicy::All)
+                .script_child_env(EnvPolicy::All)
+                .programs(ProgramPolicy::Any)
+                .process_scope(supervision),
+        );
         let result = engine.eval::<Map>(
             r#"
             run_raw("rhai-env-path-probe", ["--exact", "windows_removed_path_fixture", "--quiet"],
@@ -626,7 +637,13 @@ fn windows_env_remove_rejects_invalid_options_before_child_start() {
             scope.push("program", std::env::current_exe().unwrap().to_string_lossy().into_owned());
             scope.push("record", record.to_string_lossy().into_owned());
             scope.push_dynamic("invalid", invalid);
-            let engine = engine(SysConfig::default().programs(ProgramPolicy::Any).process_scope(supervision));
+            let engine = engine(
+                SysConfig::default()
+                    .child_env(EnvPolicy::All)
+                    .script_child_env(EnvPolicy::All)
+                    .programs(ProgramPolicy::Any)
+                    .process_scope(supervision),
+            );
             let script = if spawn {
                 r#"spawn(program, ["--exact", "windows_path_probe_fixture", "--quiet"],
                     #{ env_remove: invalid, env: #{ RHAI_WINDOWS_PATH_PROBE_RECORD: record } })"#
@@ -640,7 +657,7 @@ fn windows_env_remove_rejects_invalid_options_before_child_start() {
                 EvalAltResult::ErrorRuntime(value, _) => value.try_cast::<SysError>(),
                 _ => None,
             };
-            assert!(matches!(error, Some(SysError::Denied(_))), "unexpected invalid-option error: {error:?}");
+            assert!(matches!(error, Some(SysError::InvalidInput(_))), "unexpected invalid-option error: {error:?}");
             let started = record.exists();
             eprintln!("windows_env_remove_invalid_readback mode={mode} case={label} child_record_exists={started}");
             if std::env::var_os("RHAI_WINDOWS_ENV_REMOVE_INVALID_WRONG_EXPECTATION").is_some() {
@@ -694,7 +711,7 @@ fn windows_run_raw_transfers_blob_while_draining_both_streams() {
     let input: Blob = (0..1_048_576).map(|n| (n % 251) as u8).collect();
     let mut scope = Scope::new();
     scope.push("input", input.clone());
-    let mut engine = engine(SysConfig::default().programs(ProgramPolicy::Any));
+    let mut engine = engine(SysConfig::default().child_env(EnvPolicy::All).script_child_env(EnvPolicy::All).programs(ProgramPolicy::Any));
     #[cfg(not(feature = "unchecked"))]
     engine.set_max_array_size(2_097_152);
     let script = format!(
@@ -728,7 +745,7 @@ fn windows_run_raw_transfers_blob_while_draining_both_streams() {
 #[test]
 fn windows_run_string_empty_and_unit_stdin_reach_child_eof() {
     let executable = std::env::current_exe().unwrap().to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
-    let engine = engine(SysConfig::default().programs(ProgramPolicy::Any));
+    let engine = engine(SysConfig::default().child_env(EnvPolicy::All).script_child_env(EnvPolicy::All).programs(ProgramPolicy::Any));
     let cases = [("string", Some("Rhai stdin: café, 東京, and a newline\n")), ("empty", Some("")), ("unit", None)];
     for (mode, input) in cases {
         let records = TempDir::new();
@@ -824,7 +841,7 @@ fn windows_run_raw_timeout_terminates_exact_child_and_retains_output() {
             timeout: 5
         }})"#
     );
-    let result = engine(SysConfig::default().programs(ProgramPolicy::Any)).eval::<Map>(&script);
+    let result = engine(SysConfig::default().child_env(EnvPolicy::All).script_child_env(EnvPolicy::All).programs(ProgramPolicy::Any)).eval::<Map>(&script);
     let (pid, observed_exit) = observer.join().expect("join exact timeout-child observer");
     eprintln!("windows_timeout_child_readback pid={pid} exit={observed_exit} exact_handle_signaled=true");
     let error = result.expect_err("a running child must time out");
@@ -872,7 +889,7 @@ fn windows_run_raw_times_out_with_unread_stdin() {
     let script_record = record.to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
     let mut scope = Scope::new();
     scope.push("input", vec![0x5au8; 1_048_576]);
-    let mut engine = engine(SysConfig::default().programs(ProgramPolicy::Any));
+    let mut engine = engine(SysConfig::default().child_env(EnvPolicy::All).script_child_env(EnvPolicy::All).programs(ProgramPolicy::Any));
     #[cfg(not(feature = "unchecked"))]
     engine.set_max_array_size(2_097_152);
     let script = format!(
@@ -919,20 +936,20 @@ fn windows_run_raw_rejects_timeout_outside_duration_range_before_spawn() {
             timeout: 1.0e20
         }})"#
     );
-    let result = engine(SysConfig::default().programs(ProgramPolicy::Any)).eval::<Map>(&script);
+    let result = engine(SysConfig::default().child_env(EnvPolicy::All).script_child_env(EnvPolicy::All).programs(ProgramPolicy::Any)).eval::<Map>(&script);
     let child_record = std::fs::read_to_string(&record).ok();
     eprintln!("timeout_range_child_record={child_record:?}");
     let error = result.expect_err("timeout outside Duration range must be rejected before spawn");
     match *error {
         EvalAltResult::ErrorRuntime(value, _) => {
-            assert!(matches!(value.try_cast::<SysError>(), Some(SysError::Denied(_))));
+            assert!(matches!(value.try_cast::<SysError>(), Some(SysError::InvalidInput(_))));
         }
-        other => panic!("expected typed Denied error, got {other:?}"),
+        other => panic!("expected typed InvalidInput error, got {other:?}"),
     }
     assert!(child_record.is_none(), "rejected timeout started a real child");
 }
 
-/// A child-local PATH resolves a name without `.exe` to the exact copied fixture.
+/// Records which executable this process runs from.
 #[test]
 fn windows_path_probe_fixture() {
     let Ok(record) = std::env::var("RHAI_WINDOWS_PATH_PROBE_RECORD") else {
@@ -942,183 +959,48 @@ fn windows_path_probe_fixture() {
     std::fs::write(record, format!("pid={}\npath={}\n", process::id(), executable.display())).expect("write own PID and executable path");
 }
 
+/// Neither the script's `PATH` nor the current directory selects the program. The test runs
+/// itself again so that only that process gets the planted file as its current directory.
 #[test]
-fn windows_direct_run_resolves_child_path_and_implicit_exe() {
-    let records = TempDir::new();
-    let copied = records.path().join("rhai-path-fixture.exe");
-    let record = records.path().join("path-child.txt");
-    std::fs::copy(std::env::current_exe().unwrap(), &copied).expect("copy own path fixture");
-    let mut scope = Scope::new();
-    scope.push("fixture_path", records.path().to_string_lossy().into_owned());
-    scope.push("record", record.to_string_lossy().into_owned());
-    let engine = engine(SysConfig::default().programs(ProgramPolicy::AllowList(vec!["rhai-path-fixture".into()])));
-    let result = engine
-        .eval_with_scope::<Map>(
-            &mut scope,
-            r#"
-        run_raw("rhai-path-fixture", ["--exact", "windows_path_probe_fixture", "--quiet"], #{
-            env_clear: true,
-            env: #{ PATH: fixture_path, RHAI_WINDOWS_PATH_PROBE_RECORD: record },
-            timeout: 15
-        })
-    "#,
-        )
-        .expect("public run resolves copied fixture through child PATH");
-    assert_eq!(result["code"].as_int().unwrap(), 0);
-    let observed = std::fs::read_to_string(&record).expect("independent child PID record");
-    let mut lines = observed.lines();
-    let pid = lines.next().unwrap().strip_prefix("pid=").unwrap().parse::<u32>().unwrap();
-    assert_ne!(pid, 0);
-    let actual = std::fs::canonicalize(lines.next().unwrap().strip_prefix("path=").unwrap()).unwrap();
-    let expected = std::fs::canonicalize(&copied).unwrap();
-    assert!(lines.next().is_none());
-    assert_eq!(actual, expected, "child must run the exact PATH fixture");
-    eprintln!("windows_child_path_readback pid={pid} exact_exe=true");
-    if std::env::var_os("RHAI_WINDOWS_PATH_WRONG_EXPECTATION").is_some() {
-        assert_ne!(actual, expected, "deliberately wrong child PATH expectation");
-    }
-}
-
-/// Only this child process changes its cwd; the parent test environment is untouched.
-#[test]
-fn windows_managed_cwd_controller() {
-    let Some(root) = std::env::var_os(MANAGED_CWD_CONTROLLER_ENV) else {
+fn windows_script_path_and_cwd_do_not_select_the_program() {
+    const ROOT: &str = "RHAI_WINDOWS_PLANTED_PROGRAM_ROOT";
+    let Some(root) = std::env::var_os(ROOT) else {
+        let root = TempDir::new();
+        std::fs::copy(std::env::current_exe().unwrap(), root.path().join("rhai-planted.exe")).expect("plant own program");
+        let status = process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "windows_script_path_and_cwd_do_not_select_the_program", "--nocapture"])
+            .current_dir(root.path())
+            .env(ROOT, root.path())
+            .status()
+            .expect("run own test in the planted directory");
+        assert!(status.success());
         return;
     };
-    let root = std::path::PathBuf::from(root);
-    std::env::set_current_dir(&root).expect("enter isolated controller cwd");
+    let record = std::path::Path::new(&root).join("record.txt");
     let mut scope = Scope::new();
-    scope.push("record", root.join("cwd-child.txt").to_string_lossy().into_owned());
-    let config = SysConfig::default()
-        .programs(ProgramPolicy::AllowList(vec!["rhai-managed-cwd-probe".into(), "rhai-managed-path-probe".into()]))
-        .process_scope(ProcessScope::Managed);
-    let engine = engine(config);
-    let report = engine
-        .eval_with_scope::<Map>(
-            &mut scope,
-            r#"
-            run_raw("rhai-managed-cwd-probe", ["--exact", "windows_path_probe_fixture", "--quiet"], #{
-                env_clear: true,
-                env: #{ RHAI_WINDOWS_PATH_PROBE_RECORD: record },
-                timeout: 15
-            })
-        "#,
-        )
-        .expect("public Managed run must find a simple executable in parent cwd");
-    assert_eq!(report["code"].as_int().unwrap(), 0);
-    scope.push("selected_path", root.join("selected-path").to_string_lossy().into_owned());
-    scope.push("path_record", root.join("path-child.txt").to_string_lossy().into_owned());
-    let report = engine
-        .eval_with_scope::<Map>(
-            &mut scope,
-            r#"
-            run_raw("rhai-managed-path-probe", ["--exact", "windows_path_probe_fixture", "--quiet"], #{
-                env_clear: true,
-                env: #{ PATH: selected_path, RHAI_WINDOWS_PATH_PROBE_RECORD: path_record },
-                timeout: 15
-            })
-        "#,
-        )
-        .expect("public Managed run must prefer explicit child PATH over parent cwd");
-    assert_eq!(report["code"].as_int().unwrap(), 0);
-}
-
-#[test]
-fn windows_managed_run_resolves_simple_program_from_parent_cwd() {
-    struct ControllerGuard {
-        child: Option<std::process::Child>,
-        root: Option<TempDir>,
-        root_safe_to_retire: bool,
-    }
-    impl Drop for ControllerGuard {
-        fn drop(&mut self) {
-            if let Some(mut child) = self.child.take() {
-                let exact = child.as_raw_handle() as Handle;
-                if unsafe { WaitForSingleObject(exact, 0) } != WAIT_OBJECT_0 {
-                    let _ = child.kill();
-                }
-                if unsafe { WaitForSingleObject(exact, 10_000) } != WAIT_OBJECT_0 {
-                    eprintln!("cwd controller exit unconfirmed; retain exact handle and fixture root");
-                    std::mem::forget(child);
-                    if let Some(root) = self.root.take() {
-                        std::mem::forget(root);
-                    }
-                    return;
-                }
-                let _ = child.wait();
-            }
-            if !self.root_safe_to_retire {
-                eprintln!("cwd controller did not prove fixture cleanup; retain root for scoped runner");
-                if let Some(root) = self.root.take() {
-                    std::mem::forget(root);
-                }
-            }
+    scope.push("root", root.to_string_lossy().into_owned());
+    scope.push("record", record.to_string_lossy().into_owned());
+    for policy in [ProgramPolicy::Any, ProgramPolicy::AllowList(vec!["rhai-planted".into()])] {
+        for supervision in [ProcessScope::DirectChild, ProcessScope::Managed] {
+            let engine = engine(
+                SysConfig::default()
+                    .child_env(EnvPolicy::All)
+                    .script_child_env(EnvPolicy::All)
+                    .programs(policy.clone())
+                    .process_scope(supervision),
+            );
+            let script = r#"
+                run("rhai-planted", ["--exact", "windows_path_probe_fixture", "--quiet"], #{
+                    env: #{ PATH: root, RHAI_WINDOWS_PATH_PROBE_RECORD: record }
+                })"#;
+            let error = engine.eval_with_scope::<Map>(&mut scope, script).expect_err("the planted program must not be found");
+            let EvalAltResult::ErrorRuntime(value, _) = *error else {
+                panic!("expected a SysError");
+            };
+            let error = value.try_cast::<SysError>().expect("a SysError");
+            assert!(matches!(&error, SysError::Io { kind, .. } if *kind == std::io::ErrorKind::NotFound), "{error}");
+            assert!(!record.exists(), "the planted program ran");
         }
-    }
-
-    let parent_cwd = std::env::current_dir().expect("read unchanged parent cwd");
-    let records = TempDir::new();
-    let root = records.path().to_path_buf();
-    let copied = root.join("rhai-managed-cwd-probe.exe");
-    std::fs::copy(std::env::current_exe().unwrap(), &copied).expect("copy executable into isolated controller cwd");
-    let competing = root.join("rhai-managed-path-probe.exe");
-    let selected_dir = root.join("selected-path");
-    std::fs::create_dir(&selected_dir).expect("create isolated child PATH directory");
-    let selected = selected_dir.join("rhai-managed-path-probe.exe");
-    std::fs::copy(std::env::current_exe().unwrap(), &competing).expect("copy competing executable into isolated controller cwd");
-    std::fs::copy(std::env::current_exe().unwrap(), &selected).expect("copy selected executable into child PATH directory");
-    let out = std::fs::File::create(root.join("controller.out")).unwrap();
-    let err = std::fs::File::create(root.join("controller.err")).unwrap();
-    let child = std::process::Command::new(std::env::current_exe().unwrap())
-        .args(["--exact", "windows_managed_cwd_controller", "--quiet"])
-        .env_clear()
-        .env(MANAGED_CWD_CONTROLLER_ENV, &root)
-        .stdin(std::process::Stdio::null())
-        .stdout(out)
-        .stderr(err)
-        .spawn()
-        .expect("start isolated cwd controller");
-    let mut guard = ControllerGuard {
-        child: Some(child),
-        root: Some(records),
-        root_safe_to_retire: false,
-    };
-    let deadline = Instant::now() + Duration::from_secs(30);
-    let status = loop {
-        if let Some(status) = guard.child.as_mut().unwrap().try_wait().expect("wait for cwd controller") {
-            break status;
-        }
-        assert!(Instant::now() < deadline, "isolated cwd controller exceeded 30 seconds");
-        thread::sleep(Duration::from_millis(10));
-    };
-    let stderr = std::fs::read_to_string(root.join("controller.err")).unwrap();
-    assert!(status.success(), "public Managed cwd controller failed: {status:?}; {stderr}");
-    let observed = std::fs::read_to_string(root.join("cwd-child.txt")).expect("fresh independent child-written executable record");
-    let mut lines = observed.lines();
-    let pid = lines.next().unwrap().strip_prefix("pid=").unwrap().parse::<u32>().unwrap();
-    let actual = std::fs::canonicalize(lines.next().unwrap().strip_prefix("path=").unwrap()).unwrap();
-    let expected = std::fs::canonicalize(&copied).unwrap();
-    assert!(lines.next().is_none());
-    assert_ne!(pid, 0);
-    assert_eq!(actual, expected, "Managed child must run the exact cwd executable");
-    let path_observed = std::fs::read_to_string(root.join("path-child.txt")).expect("fresh independent child PATH executable record");
-    let mut path_lines = path_observed.lines();
-    let path_pid = path_lines.next().unwrap().strip_prefix("pid=").unwrap().parse::<u32>().unwrap();
-    let path_actual = std::fs::canonicalize(path_lines.next().unwrap().strip_prefix("path=").unwrap()).unwrap();
-    let path_expected = std::fs::canonicalize(&selected).unwrap();
-    assert!(path_lines.next().is_none());
-    assert_ne!(path_pid, 0);
-    assert_eq!(path_actual, path_expected, "Managed child must select explicit child PATH before parent cwd");
-    assert_eq!(std::env::current_dir().unwrap(), parent_cwd, "parent test cwd changed");
-    guard.root_safe_to_retire = true;
-    drop(guard);
-    eprintln!("windows_managed_cwd_readback child_pid={pid} exact_cwd_exe=true parent_cwd_unchanged=true");
-    eprintln!("windows_managed_path_readback child_pid={path_pid} selected_child_path=true competing_parent_cwd=true");
-    if std::env::var_os(MANAGED_CWD_WRONG_ENV).is_some() {
-        assert_ne!(actual, expected, "deliberately wrong Managed cwd executable expectation");
-    }
-    if std::env::var_os(MANAGED_PATH_WRONG_ENV).is_some() {
-        assert_ne!(path_actual, path_expected, "deliberately wrong Managed child PATH precedence expectation");
     }
 }
 
@@ -1137,7 +1019,7 @@ fn windows_direct_run_preserves_embedded_quote_argument() {
     scope.push("fixture", script_file.to_string_lossy().into_owned());
     scope.push("argument", argument.to_owned());
     scope.push("record", record.to_string_lossy().into_owned());
-    let result = engine(SysConfig::default().programs(ProgramPolicy::Any))
+    let result = engine(SysConfig::default().child_env(EnvPolicy::All).script_child_env(EnvPolicy::All).programs(ProgramPolicy::Any))
         .eval_with_scope::<Map>(
             &mut scope,
             r#"run_raw(program, ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", fixture, argument],
@@ -1158,7 +1040,7 @@ fn windows_direct_run_preserves_embedded_quote_argument() {
 /// are observed independently.
 #[test]
 fn windows_run_raw_captures_output_and_nonzero_exit() {
-    let engine = engine(SysConfig::default().programs(ProgramPolicy::Any));
+    let engine = engine(SysConfig::default().child_env(EnvPolicy::All).script_child_env(EnvPolicy::All).programs(ProgramPolicy::Any));
     let executable = std::env::current_exe().unwrap().to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
 
     for code in [0, 7] {
@@ -1208,7 +1090,7 @@ fn windows_run_raw_captures_output_and_nonzero_exit() {
 /// process exits; waiting twice returns the same completed snapshot.
 #[test]
 fn windows_spawn_child_can_be_polled_and_waited_through_clones() {
-    let engine = engine(SysConfig::default().programs(ProgramPolicy::Any));
+    let engine = engine(SysConfig::default().child_env(EnvPolicy::All).script_child_env(EnvPolicy::All).programs(ProgramPolicy::Any));
     let executable = std::env::current_exe().unwrap().to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
     let records = TempDir::new();
     let record = records.path().join("spawn-child-record.txt");
@@ -1291,7 +1173,7 @@ fn windows_spawn_kill_stops_child_with_unread_buffered_input() {
     let record = records.path().join("spawn-kill-child.txt");
     let executable = std::env::current_exe().unwrap().to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
     let script_record = record.to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
-    let mut engine = engine(SysConfig::default().programs(ProgramPolicy::Any));
+    let mut engine = engine(SysConfig::default().child_env(EnvPolicy::All).script_child_env(EnvPolicy::All).programs(ProgramPolicy::Any));
     #[cfg(not(feature = "unchecked"))]
     engine.set_max_array_size(2_097_152);
     let mut scope = Scope::new();
@@ -1349,7 +1231,7 @@ fn windows_spawn_retains_early_stdin_close_error() {
     let records = TempDir::new();
     let record = records.path().join("spawn-close-child.txt");
     let executable = std::env::current_exe().unwrap().to_string_lossy().into_owned();
-    let mut engine = engine(SysConfig::default().programs(ProgramPolicy::Any));
+    let mut engine = engine(SysConfig::default().child_env(EnvPolicy::All).script_child_env(EnvPolicy::All).programs(ProgramPolicy::Any));
     #[cfg(not(feature = "unchecked"))]
     engine.set_max_array_size(2_097_152);
     let mut scope = Scope::new();
@@ -1466,7 +1348,13 @@ fn windows_spawn_retains_early_stdin_close_error() {
 fn windows_spawn_child_drop_follows_host_policy() {
     for kill_on_drop in [true, false] {
         let mode = if kill_on_drop { "kill" } else { "retain" };
-        let engine = engine(SysConfig::default().programs(ProgramPolicy::Any).kill_on_drop(kill_on_drop));
+        let engine = engine(
+            SysConfig::default()
+                .child_env(EnvPolicy::All)
+                .script_child_env(EnvPolicy::All)
+                .programs(ProgramPolicy::Any)
+                .kill_on_drop(kill_on_drop),
+        );
         let records = TempDir::new();
         let record = records.path().join("drop-child.txt");
         let executable = std::env::current_exe().unwrap().to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
@@ -1531,7 +1419,7 @@ fn windows_spawn_child_drop_follows_host_policy() {
 /// as the raw-byte contract, but returns replacement characters for invalid UTF-8.
 #[test]
 fn windows_run_returns_lossy_text_and_nonzero_exit() {
-    let mut engine = engine(SysConfig::default().programs(ProgramPolicy::Any));
+    let mut engine = engine(SysConfig::default().child_env(EnvPolicy::All).script_child_env(EnvPolicy::All).programs(ProgramPolicy::Any));
     // Leave room for the four argument literals while keeping the raw output larger.
     #[cfg(not(feature = "unchecked"))]
     engine.set_max_array_size(16);
@@ -1580,7 +1468,7 @@ fn windows_run_returns_lossy_text_and_nonzero_exit() {
 fn windows_run_rejects_decoded_text_expansion_with_original_raw_report() {
     use rhai::packages::sys::ProcessCause;
 
-    let mut engine = engine(SysConfig::default().programs(ProgramPolicy::Any));
+    let mut engine = engine(SysConfig::default().child_env(EnvPolicy::All).script_child_env(EnvPolicy::All).programs(ProgramPolicy::Any));
     let executable = std::env::current_exe().unwrap().to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
     let records = TempDir::new();
     let record = records.path().join("limit-child-record.txt");
@@ -1667,7 +1555,11 @@ fn windows_managed_run_executes_explicitly_allowed_batch() {
     let mut scope = Scope::new();
     scope.push("program", program.clone());
     scope.push("record", record.to_string_lossy().into_owned());
-    let denied_config = SysConfig::default().programs(ProgramPolicy::AllowList(vec![program.clone()])).process_scope(ProcessScope::Managed);
+    let denied_config = SysConfig::default()
+        .child_env(EnvPolicy::All)
+        .script_child_env(EnvPolicy::All)
+        .programs(ProgramPolicy::AllowList(vec![program.clone()]))
+        .process_scope(ProcessScope::Managed);
     let script = r#"run_raw(program, #{ env: #{ RHAI_WINDOWS_BATCH_RECORD: record }, timeout: 15 })"#;
     let denied = engine(denied_config).eval_with_scope::<Map>(&mut scope, script).expect_err("batch execution is denied by default");
     match *denied {
@@ -1680,6 +1572,8 @@ fn windows_managed_run_executes_explicitly_allowed_batch() {
     assert!(!record.exists(), "denied batch must not start");
     eprintln!("windows_managed_batch_denial_readback batch_denied=true child_file_absent=true");
     let config = SysConfig::default()
+        .child_env(EnvPolicy::All)
+        .script_child_env(EnvPolicy::All)
         .programs(ProgramPolicy::AllowList(vec![program]))
         .process_scope(ProcessScope::Managed)
         .allow_batch_files(true);
@@ -1704,7 +1598,10 @@ fn windows_managed_batch_argument_cannot_create_an_extra_file() {
     let record = records.path().join("expected.txt");
     let injected = records.path().join("injected.txt");
     assert!(
-        injected.to_string_lossy().chars().all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '\\' | ':' | '_' | '-' | '.')),
+        injected
+            .to_string_lossy()
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '\\' | ':' | '_' | '-' | '.' | '~')),
         "fixture path must contain only safe ASCII path characters"
     );
     std::fs::write(&batch, b"@echo off\r\n>\"%RHAI_WINDOWS_BATCH_RECORD%\" echo batch-started\r\n").expect("write own batch fixture");
@@ -1715,6 +1612,8 @@ fn windows_managed_batch_argument_cannot_create_an_extra_file() {
     scope.push("injected", injected.to_string_lossy().into_owned());
     scope.push("argument", "safe&echo(INJECTED>%RHAI_WINDOWS_BATCH_INJECT%".to_owned());
     let config = SysConfig::default()
+        .child_env(EnvPolicy::All)
+        .script_child_env(EnvPolicy::All)
         .programs(ProgramPolicy::AllowList(vec![program]))
         .process_scope(ProcessScope::Managed)
         .allow_batch_files(true);
@@ -1938,7 +1837,14 @@ fn windows_direct_run_keeps_descendant_alive_after_normal_parent_exit() {
         env_clear: true, env: #{{ {MANAGED_ROOT_ENV}: "{root}", {DIRECT_PIPE_CLOSED_ENV}: "1" }}, max_output: 1024, timeout: 15
     }})"#
     );
-    let result = engine(SysConfig::default().programs(ProgramPolicy::Any).process_scope(ProcessScope::DirectChild)).eval::<Map>(&script);
+    let result = engine(
+        SysConfig::default()
+            .child_env(EnvPolicy::All)
+            .script_child_env(EnvPolicy::All)
+            .programs(ProgramPolicy::Any)
+            .process_scope(ProcessScope::DirectChild),
+    )
+    .eval::<Map>(&script);
     let handles = receiver.recv_timeout(Duration::from_secs(1)).ok();
     let worker_live_at_return = handles.as_ref().map(|(_, worker)| unsafe { WaitForSingleObject(worker.handle(), 0) == WAIT_TIMEOUT }).unwrap_or(false);
     let observation = observer.join().expect("join direct process observer");
@@ -2023,7 +1929,14 @@ fn windows_managed_run_closes_descendant_on_normal_parent_exit() {
         env_clear: true, env: #{{ {MANAGED_ROOT_ENV}: "{root}" }}, max_output: 1024, timeout: 15
     }})"#
     );
-    let result = engine(SysConfig::default().programs(ProgramPolicy::Any).process_scope(ProcessScope::Managed)).eval::<Map>(&script);
+    let result = engine(
+        SysConfig::default()
+            .child_env(EnvPolicy::All)
+            .script_child_env(EnvPolicy::All)
+            .programs(ProgramPolicy::Any)
+            .process_scope(ProcessScope::Managed),
+    )
+    .eval::<Map>(&script);
     let mut handles = receiver.try_recv().ok();
     let observed_closed_at_return = handles.as_ref().map(|(_, worker)| unsafe { WaitForSingleObject(worker.handle(), 0) == WAIT_OBJECT_0 }).unwrap_or(false);
     if handles.is_none() {
@@ -2094,7 +2007,14 @@ fn windows_managed_spawn_wait_closes_descendant_on_parent_exit() {
         env_clear: true, env: #{{ {MANAGED_ROOT_ENV}: "{root}" }}, max_output: 1024
     }}); child.wait()"#
     );
-    let result = engine(SysConfig::default().programs(ProgramPolicy::Any).process_scope(ProcessScope::Managed)).eval::<Map>(&script);
+    let result = engine(
+        SysConfig::default()
+            .child_env(EnvPolicy::All)
+            .script_child_env(EnvPolicy::All)
+            .programs(ProgramPolicy::Any)
+            .process_scope(ProcessScope::Managed),
+    )
+    .eval::<Map>(&script);
     let mut handles = receiver.try_recv().ok();
     let observed_closed_at_return = handles.as_ref().map(|(_, worker)| unsafe { WaitForSingleObject(worker.handle(), 0) == WAIT_OBJECT_0 }).unwrap_or(false);
     if handles.is_none() {
@@ -2154,7 +2074,13 @@ fn windows_managed_spawn_kill_closes_descendant_and_preserves_sentinel() {
         env_clear: true, env: #{{ {MANAGED_ROOT_ENV}: "{script_root}" {debug_env} }}, max_output: 1024
     }})"#
     );
-    let engine = engine(SysConfig::default().programs(ProgramPolicy::Any).process_scope(ProcessScope::Managed));
+    let engine = engine(
+        SysConfig::default()
+            .child_env(EnvPolicy::All)
+            .script_child_env(EnvPolicy::All)
+            .programs(ProgramPolicy::Any)
+            .process_scope(ProcessScope::Managed),
+    );
     let child = engine.eval::<Dynamic>(&script).expect("start managed child");
     let deadline = Instant::now() + Duration::from_secs(5);
     let worker_pid = wait_for_pid(&root.join("worker.pid"), deadline).expect("worker ready");
@@ -2240,7 +2166,14 @@ fn windows_managed_timeout_closes_descendant_and_preserves_sentinel() {
         env_clear: true, env: #{{ {MANAGED_ROOT_ENV}: "{script_root}" }}, max_output: 1024, timeout: 6
     }})"#
     );
-    let result = engine(SysConfig::default().programs(ProgramPolicy::Any).process_scope(ProcessScope::Managed)).eval::<Map>(&script);
+    let result = engine(
+        SysConfig::default()
+            .child_env(EnvPolicy::All)
+            .script_child_env(EnvPolicy::All)
+            .programs(ProgramPolicy::Any)
+            .process_scope(ProcessScope::Managed),
+    )
+    .eval::<Map>(&script);
     let mut handles = receiver.try_recv().ok();
     let stopped_at_return = handles
         .as_ref()
@@ -2304,7 +2237,13 @@ fn windows_managed_output_limit_closes_descendant_and_preserves_sentinel() {
     let mut scope = Scope::new();
     scope.push("program", std::env::current_exe().unwrap().to_string_lossy().into_owned());
     scope.push("root", root.to_string_lossy().into_owned());
-    let engine = engine(SysConfig::default().programs(ProgramPolicy::Any).process_scope(ProcessScope::Managed));
+    let engine = engine(
+        SysConfig::default()
+            .child_env(EnvPolicy::All)
+            .script_child_env(EnvPolicy::All)
+            .programs(ProgramPolicy::Any)
+            .process_scope(ProcessScope::Managed),
+    );
     let child = engine
         .eval_with_scope::<Dynamic>(
             &mut scope,
@@ -2401,7 +2340,14 @@ fn windows_managed_spawn_final_drop_follows_host_policy() {
             env_clear: true, env: #{{ {MANAGED_ROOT_ENV}: "{script_root}" }}, max_output: 1024
         }})"#
         );
-        let engine = engine(SysConfig::default().programs(ProgramPolicy::Any).process_scope(ProcessScope::Managed).kill_on_drop(kill_on_drop));
+        let engine = engine(
+            SysConfig::default()
+                .child_env(EnvPolicy::All)
+                .script_child_env(EnvPolicy::All)
+                .programs(ProgramPolicy::Any)
+                .process_scope(ProcessScope::Managed)
+                .kill_on_drop(kill_on_drop),
+        );
         let child = engine.eval::<Dynamic>(&script).expect("start managed drop fixture");
         let sibling = child.clone();
         let deadline = Instant::now() + Duration::from_secs(5);

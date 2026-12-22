@@ -7,7 +7,7 @@ mod sys_support;
 #[path = "fixtures/sys_process_shared_child_contract.rs"]
 mod shared_child_contract;
 
-use rhai::packages::sys::{FsAccess, ProcessCause, ProcessScope, ProgramPolicy, SysConfig, SysError};
+use rhai::packages::sys::{EnvPolicy, FsAccess, ProcessCause, ProcessScope, ProgramPolicy, SysConfig, SysError};
 #[cfg(not(feature = "no_index"))]
 use rhai::Blob;
 use rhai::{Dynamic, Engine, EvalAltResult, Map, Scope};
@@ -696,6 +696,8 @@ fn direct_spawn_kill_on_drop_false_preserves_child_and_capture() {
     let release = fixture.path("release").to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
     let challenge = fixture.path("challenge").to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
     let config = SysConfig::default()
+        .child_env(EnvPolicy::All)
+        .script_child_env(EnvPolicy::All)
         .programs(ProgramPolicy::AllowList(vec![executable.clone()]))
         .max_output(2 * 1024 * 1024)
         .kill_on_drop(false);
@@ -758,7 +760,11 @@ fn direct_spawn_try_wait_returns_unit_until_child_exits() {
     }
     let _release = ReleaseChild(release_path.clone());
 
-    let config = SysConfig::default().programs(ProgramPolicy::AllowList(vec![executable.clone()])).max_output(4096);
+    let config = SysConfig::default()
+        .child_env(EnvPolicy::All)
+        .script_child_env(EnvPolicy::All)
+        .programs(ProgramPolicy::AllowList(vec![executable.clone()]))
+        .max_output(4096);
     let engine = engine(config);
     let script = format!(
         r#"spawn("{executable}", ["--exact", "process_fixture", "--nocapture", "--quiet"], #{{
@@ -839,7 +845,11 @@ fn direct_spawn_kill_wait_and_repeated_kill_preserve_terminal_result() {
     let executable = path_literal(&std::env::current_exe().expect("current test executable"));
     let record = path_literal(&record_path);
     let release = path_literal(&release_path);
-    let config = SysConfig::default().programs(ProgramPolicy::AllowList(vec![executable.clone()])).max_output(4096);
+    let config = SysConfig::default()
+        .child_env(EnvPolicy::All)
+        .script_child_env(EnvPolicy::All)
+        .programs(ProgramPolicy::AllowList(vec![executable.clone()]))
+        .max_output(4096);
     let engine = engine(config);
     let script = format!(
         r#"spawn("{executable}", ["--exact", "process_fixture", "--nocapture", "--quiet"], #{{
@@ -2707,6 +2717,8 @@ fn managed_zombie_host_process() {
     let release_literal = root.join("release-worker").to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
     let ack_literal = root.join("pidfd-ack").to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
     let config = SysConfig::default()
+        .child_env(EnvPolicy::All)
+        .script_child_env(EnvPolicy::All)
         .programs(ProgramPolicy::AllowList(vec![executable_text.clone()]))
         .process_scope(ProcessScope::Managed);
     let engine = engine(config);
@@ -2768,6 +2780,8 @@ fn managed_zombie_host_deadline(root: &std::path::Path, host_pid: i32, host_star
     let release = root.join("release-worker").to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
     let ack = root.join("pidfd-ack").to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
     let config = SysConfig::default()
+        .child_env(EnvPolicy::All)
+        .script_child_env(EnvPolicy::All)
         .programs(ProgramPolicy::AllowList(vec![executable_text.clone()]))
         .process_scope(ProcessScope::Managed)
         .max_output(4096);
@@ -2836,6 +2850,8 @@ fn managed_zombie_host_escaped_pipe_deadline(root: &std::path::Path, host_pid: i
     let leader_record = root.join("leader-record").to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
     let sentinel_group = std::env::var(MANAGED_PIPE_SENTINEL_GROUP_ENV).expect("sentinel process group");
     let config = SysConfig::default()
+        .child_env(EnvPolicy::All)
+        .script_child_env(EnvPolicy::All)
         .programs(ProgramPolicy::AllowList(vec![executable_text.clone()]))
         .process_scope(ProcessScope::Managed)
         .max_output(4096);
@@ -2909,6 +2925,8 @@ fn managed_zombie_host_output_limit(root: &std::path::Path, host_pid: i32, host_
     let release = root.join("release-worker").to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
     let ack = root.join("pidfd-ack").to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
     let config = SysConfig::default()
+        .child_env(EnvPolicy::All)
+        .script_child_env(EnvPolicy::All)
         .programs(ProgramPolicy::AllowList(vec![executable_text.clone()]))
         .process_scope(ProcessScope::Managed)
         .max_output(CAP);
@@ -2965,6 +2983,8 @@ fn managed_zombie_host_child_kill(root: &std::path::Path, host_pid: i32, host_st
     let leaf_literal = root.join("leaf-record").to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
     let release_literal = root.join("release-worker").to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
     let config = SysConfig::default()
+        .child_env(EnvPolicy::All)
+        .script_child_env(EnvPolicy::All)
         .programs(ProgramPolicy::AllowList(vec![executable_text.clone()]))
         .process_scope(ProcessScope::Managed);
     let engine = engine(config);
@@ -3008,6 +3028,8 @@ fn managed_zombie_host_final_drop(root: &std::path::Path, host_pid: i32, host_st
     let leaf_literal = root.join("leaf-record").to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
     let release_literal = root.join("release-worker").to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
     let config = SysConfig::default()
+        .child_env(EnvPolicy::All)
+        .script_child_env(EnvPolicy::All)
         .programs(ProgramPolicy::AllowList(vec![executable_text.clone()]))
         .process_scope(ProcessScope::Managed);
     let engine = engine(config);
@@ -4154,7 +4176,11 @@ fn managed_run_closes_worker_after_leader_exit_and_preserves_sentinel() {
     let worker_record = fixture.path("worker-record").to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
     let leaf_record = fixture.path("leaf-record").to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
     let release = fixture.path("release-worker").to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
-    let configured = SysConfig::default().programs(ProgramPolicy::AllowList(vec![executable.clone()])).process_scope(ProcessScope::Managed);
+    let configured = SysConfig::default()
+        .child_env(EnvPolicy::All)
+        .script_child_env(EnvPolicy::All)
+        .programs(ProgramPolicy::AllowList(vec![executable.clone()]))
+        .process_scope(ProcessScope::Managed);
     let engine = engine(configured);
     let script = format!(
         r#"run("{executable}", ["--exact", "managed_scope_leader_fixture", "--nocapture", "--quiet"], #{{
@@ -4236,7 +4262,11 @@ fn managed_run_closes_pipe_closed_worker_before_return() {
             std::fs::write(ack, "live identities validated and pidfds acquired\n").unwrap();
         }
     });
-    let configured = SysConfig::default().programs(ProgramPolicy::AllowList(vec![executable.clone()])).process_scope(ProcessScope::Managed);
+    let configured = SysConfig::default()
+        .child_env(EnvPolicy::All)
+        .script_child_env(EnvPolicy::All)
+        .programs(ProgramPolicy::AllowList(vec![executable.clone()]))
+        .process_scope(ProcessScope::Managed);
     let engine = engine(configured);
     let script = format!(
         r#"run("{executable}", ["--exact", "managed_scope_leader_fixture", "--nocapture", "--quiet"], #{{
@@ -4281,6 +4311,8 @@ fn direct_run_returns_with_pipe_closed_worker_live_control() {
         }
     });
     let configured = SysConfig::default()
+        .child_env(EnvPolicy::All)
+        .script_child_env(EnvPolicy::All)
         .programs(ProgramPolicy::AllowList(vec![executable.clone()]))
         .process_scope(ProcessScope::DirectChild);
     let engine = engine(configured);
@@ -4405,7 +4437,11 @@ fn assert_darwin_pipe_closed_scope(configured_scope: ProcessScope, expect_descen
     let root = fixture.root.as_script_path();
     let path = |name| fixture.path(name).to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
     let ack = fixture.path("native-identity-ack");
-    let configured = SysConfig::default().programs(ProgramPolicy::AllowList(vec![executable.clone()])).process_scope(configured_scope);
+    let configured = SysConfig::default()
+        .child_env(EnvPolicy::All)
+        .script_child_env(EnvPolicy::All)
+        .programs(ProgramPolicy::AllowList(vec![executable.clone()]))
+        .process_scope(configured_scope);
     let engine = engine(configured);
     let script = format!(
         r#"run("{executable}", ["--exact", "managed_scope_leader_fixture", "--nocapture", "--quiet"], #{{
@@ -4500,6 +4536,8 @@ fn assert_darwin_managed_run_cancellation(mode: &str) {
     let path = |name| fixture.path(name).to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
     let ack = fixture.path("native-identity-ack");
     let configured = SysConfig::default()
+        .child_env(EnvPolicy::All)
+        .script_child_env(EnvPolicy::All)
         .programs(ProgramPolicy::AllowList(vec![executable.clone()]))
         .process_scope(ProcessScope::Managed)
         .max_output(CAP);
@@ -4657,7 +4695,11 @@ fn managed_timeout_kills_leader_after_it_changes_process_group() {
     let executable = std::env::current_exe().unwrap().to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
     let record = fixture.path("leader-record").to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
     let release = fixture.path("release").to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
-    let config = SysConfig::default().programs(ProgramPolicy::AllowList(vec![executable.clone()])).process_scope(ProcessScope::Managed);
+    let config = SysConfig::default()
+        .child_env(EnvPolicy::All)
+        .script_child_env(EnvPolicy::All)
+        .programs(ProgramPolicy::AllowList(vec![executable.clone()]))
+        .process_scope(ProcessScope::Managed);
     let engine = engine(config);
     let script = format!(
         r#"run("{executable}", ["--exact", "managed_scope_escape_fixture", "--nocapture", "--quiet"], #{{
@@ -4693,6 +4735,8 @@ fn managed_spawn_script(fixture: &ManagedFixture, kill_on_drop: bool) -> (Engine
     let leaf = fixture.path("leaf-record").to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
     let release = fixture.path("release-worker").to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
     let config = SysConfig::default()
+        .child_env(EnvPolicy::All)
+        .script_child_env(EnvPolicy::All)
         .programs(ProgramPolicy::AllowList(vec![executable.clone()]))
         .process_scope(ProcessScope::Managed)
         .max_output(4096)
@@ -4716,6 +4760,8 @@ fn managed_false_drop_spawn_script(fixture: &ManagedFixture) -> (Engine, String)
     let release_worker = fixture.path("release-worker").to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
     let release_leader = fixture.path("release-leader").to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
     let config = SysConfig::default()
+        .child_env(EnvPolicy::All)
+        .script_child_env(EnvPolicy::All)
         .programs(ProgramPolicy::AllowList(vec![executable.clone()]))
         .process_scope(ProcessScope::Managed)
         .max_output(4096)
@@ -4740,6 +4786,8 @@ fn managed_escaped_pipe_spawn_script(fixture: &ManagedEscapedPipeFixture, sentin
     let holder_ack = fixture.path("holder-ack").to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
     let leader_record = fixture.path("leader-record").to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
     let config = SysConfig::default()
+        .child_env(EnvPolicy::All)
+        .script_child_env(EnvPolicy::All)
         .programs(ProgramPolicy::AllowList(vec![executable.clone()]))
         .process_scope(ProcessScope::Managed)
         .max_output(4096)
@@ -5200,7 +5248,7 @@ fn managed_spawn_final_clone_drop_stops_group_but_nonfinal_drop_does_not() {
 #[test]
 #[cfg(not(feature = "no_index"))]
 fn run_raw_captures_exact_stream_bytes_and_nonzero_exit_as_data() {
-    let engine = engine(SysConfig::default().programs(ProgramPolicy::Any));
+    let engine = engine(SysConfig::default().child_env(EnvPolicy::All).script_child_env(EnvPolicy::All).programs(ProgramPolicy::Any));
     let executable = std::env::current_exe().unwrap();
     let executable = executable.to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
 
@@ -5262,7 +5310,7 @@ fn run_raw_captures_exact_stream_bytes_and_nonzero_exit_as_data() {
 #[test]
 #[cfg(not(feature = "no_index"))]
 fn run_preserves_argv_boundaries_without_shell_interpolation() {
-    let engine = engine(SysConfig::default().programs(ProgramPolicy::Any));
+    let engine = engine(SysConfig::default().child_env(EnvPolicy::All).script_child_env(EnvPolicy::All).programs(ProgramPolicy::Any));
     let records = TempDir::new();
     let argument_record = records.path().join("argv.bin");
     let child_record = records.path().join("child-record.txt");
@@ -5316,7 +5364,7 @@ fn run_removes_inherited_environment_variable_from_public_child() {
     const REMOVED_VARIABLE: &str = "PATH";
     assert!(std::env::var_os(REMOVED_VARIABLE).is_some(), "test requires an inherited PATH value");
 
-    let engine = engine(SysConfig::default().programs(ProgramPolicy::Any));
+    let engine = engine(SysConfig::default().child_env(EnvPolicy::All).script_child_env(EnvPolicy::All).programs(ProgramPolicy::Any));
     let executable = std::env::current_exe().expect("test executable");
     let executable = executable.to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
     let records = TempDir::new();
@@ -5372,7 +5420,7 @@ fn run_overrides_and_clears_inherited_environment_in_public_child() {
     let inherited_path = std::env::var_os("PATH").expect("test requires an inherited PATH value");
     assert_ne!(inherited_path.as_os_str(), std::ffi::OsStr::new(OVERRIDE));
 
-    let engine = engine(SysConfig::default().programs(ProgramPolicy::Any));
+    let engine = engine(SysConfig::default().child_env(EnvPolicy::All).script_child_env(EnvPolicy::All).programs(ProgramPolicy::Any));
     let executable = std::env::current_exe().expect("test executable");
     let executable = executable.to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
     let records = TempDir::new();
@@ -5458,13 +5506,23 @@ fn default_and_nonmatching_process_policies_deny_public_run_without_starting_chi
 
     let mismatch_record = records.path().join("allowlist-mismatch-child.txt");
     let executable_parent = executable.parent().expect("test executable parent").to_string_lossy().into_owned();
-    let mismatch_engine = engine(SysConfig::default().programs(ProgramPolicy::AllowList(vec![executable_parent])));
+    let mismatch_engine = engine(
+        SysConfig::default()
+            .child_env(EnvPolicy::All)
+            .script_child_env(EnvPolicy::All)
+            .programs(ProgramPolicy::AllowList(vec![executable_parent])),
+    );
     let mismatch_error = sys_support::sys_err(&mismatch_engine, &invocation(&mismatch_record));
     assert!(matches!(&mismatch_error, SysError::Denied(_)), "nonmatching allowlist returned {mismatch_error:?}");
     assert!(!mismatch_record.exists(), "nonmatching allowlist started the child");
 
     let control_record = records.path().join("allowlist-control-child.txt");
-    let control_engine = engine(SysConfig::default().programs(ProgramPolicy::AllowList(vec![executable_value])));
+    let control_engine = engine(
+        SysConfig::default()
+            .child_env(EnvPolicy::All)
+            .script_child_env(EnvPolicy::All)
+            .programs(ProgramPolicy::AllowList(vec![executable_value])),
+    );
     let control_result = control_engine.eval::<Map>(&invocation(&control_record)).expect("matching allowlist should run the fixture");
     assert_eq!(control_result["success"].as_bool(), Ok(true));
     assert_child_record(&control_record, 0);
@@ -5487,7 +5545,13 @@ fn default_and_nonmatching_process_policies_deny_public_run_without_starting_chi
 fn missing_program_and_cwd_report_not_found_without_starting_child() {
     let records = TempDir::new();
     let executable = std::env::current_exe().expect("test executable");
-    let engine = engine(SysConfig::default().fs_unrestricted(FsAccess::Read).programs(ProgramPolicy::Any));
+    let engine = engine(
+        SysConfig::default()
+            .fs_unrestricted(FsAccess::Read)
+            .child_env(EnvPolicy::All)
+            .script_child_env(EnvPolicy::All)
+            .programs(ProgramPolicy::Any),
+    );
     let script_path = |path: &std::path::Path| path.to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
     let invocation = |program: &str, record: &std::path::Path, cwd: Option<&std::path::Path>| {
         let program = program.replace('\\', "\\\\").replace('"', "\\\"");
@@ -5617,6 +5681,8 @@ fn process_scope_overhead_measurement() {
         .into_iter()
         .map(|scope| {
             let config = SysConfig::default()
+                .child_env(EnvPolicy::All)
+                .script_child_env(EnvPolicy::All)
                 .programs(ProgramPolicy::AllowList(vec![true_program.into(), fixture_executable.clone()]))
                 .max_output(OUTPUT_LIMIT)
                 .default_timeout(Some(TRUE_TIMEOUT_SECS))
@@ -5702,6 +5768,8 @@ fn process_scope_retained_resource_census() {
             };
             let config = SysConfig::default()
                 .default_timeout(Some(2.0))
+                .child_env(EnvPolicy::All)
+                .script_child_env(EnvPolicy::All)
                 .programs(ProgramPolicy::AllowList(vec![executable.clone()]))
                 .process_scope(scope)
                 .max_output(4096);
@@ -5753,6 +5821,8 @@ fn process_scope_retained_resource_census() {
         );
         let config = SysConfig::default()
             .default_timeout(Some(2.0))
+            .child_env(EnvPolicy::All)
+            .script_child_env(EnvPolicy::All)
             .programs(ProgramPolicy::AllowList(vec![executable.clone()]))
             .process_scope(scope)
             .max_output(4096);
@@ -5812,7 +5882,7 @@ fn assert_output_limit_error(error: Box<rhai::EvalAltResult>, stream: &str, pref
 #[test]
 #[cfg(all(unix, not(feature = "no_index")))]
 fn run_reports_a_real_unix_child_signal_without_an_exit_code() {
-    let engine = engine(SysConfig::default().programs(ProgramPolicy::Any));
+    let engine = engine(SysConfig::default().child_env(EnvPolicy::All).script_child_env(EnvPolicy::All).programs(ProgramPolicy::Any));
     let records = TempDir::new();
     let record_path = records.path().join("signal-child.txt");
     let record_literal = record_path.to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
@@ -5911,7 +5981,7 @@ fn repeated_public_run_calls_keep_fd_count_stable() {
 #[ignore = "run by the public X30 test in a fresh process for a stable descriptor census"]
 #[cfg(all(any(target_os = "linux", target_os = "macos"), not(feature = "no_index")))]
 fn repeated_public_run_calls_keep_fd_count_stable_isolated() {
-    let engine = engine(SysConfig::default().programs(ProgramPolicy::Any));
+    let engine = engine(SysConfig::default().child_env(EnvPolicy::All).script_child_env(EnvPolicy::All).programs(ProgramPolicy::Any));
     let true_script = if cfg!(target_os = "macos") { r#"run("/usr/bin/true")"# } else { r#"run("/bin/true")"# };
     let run_once = || engine.eval::<Map>(true_script).unwrap_or_else(|error| panic!("public Engine run failed: {error:?}"));
 
@@ -5952,7 +6022,12 @@ fn repeated_public_run_calls_keep_fd_count_stable_isolated() {
 #[cfg(all(target_os = "linux", not(feature = "no_index"), not(feature = "no_float")))]
 fn run_retains_error_when_child_closes_stdin_with_unsent_input() {
     const INPUT_BYTES: usize = 4 * 1024 * 1024;
-    let config = SysConfig::default().max_output(1024 * 1024).programs(ProgramPolicy::Any).process_scope(ProcessScope::Managed);
+    let config = SysConfig::default()
+        .max_output(1024 * 1024)
+        .child_env(EnvPolicy::All)
+        .script_child_env(EnvPolicy::All)
+        .programs(ProgramPolicy::Any)
+        .process_scope(ProcessScope::Managed);
     let mut engine = engine(config);
     #[cfg(not(feature = "unchecked"))]
     engine.set_max_string_size(INPUT_BYTES + 4096);
@@ -6147,7 +6222,12 @@ fn valid_child_success_map(value: &Dynamic) -> bool {
 #[cfg(all(target_os = "linux", not(feature = "no_index"), not(feature = "no_float")))]
 fn spawn_retains_error_when_child_closes_stdin_with_unsent_input() {
     const INPUT_BYTES: usize = 4 * 1024 * 1024;
-    let config = SysConfig::default().max_output(1024 * 1024).programs(ProgramPolicy::Any).process_scope(ProcessScope::Managed);
+    let config = SysConfig::default()
+        .max_output(1024 * 1024)
+        .child_env(EnvPolicy::All)
+        .script_child_env(EnvPolicy::All)
+        .programs(ProgramPolicy::Any)
+        .process_scope(ProcessScope::Managed);
     let mut engine = engine(config);
     #[cfg(not(feature = "unchecked"))]
     engine.set_max_string_size(INPUT_BYTES + 4096);
@@ -6569,7 +6649,12 @@ fn spawn_retains_error_when_child_closes_stdin_with_unsent_input_darwin() {
     let (sdk_pipe_header, darwin_pipe_min_prefill, darwin_pipe_max_bytes) = darwin_sdk_pipe_bounds().expect("resolve active macOS SDK pipe bounds");
     assert!(INPUT_BYTES > darwin_pipe_max_bytes, "supplied input must exceed the active Darwin SDK's maximum pipe buffer");
 
-    let config = SysConfig::default().max_output(1024 * 1024).programs(ProgramPolicy::Any).process_scope(ProcessScope::Managed);
+    let config = SysConfig::default()
+        .max_output(1024 * 1024)
+        .child_env(EnvPolicy::All)
+        .script_child_env(EnvPolicy::All)
+        .programs(ProgramPolicy::Any)
+        .process_scope(ProcessScope::Managed);
     let mut engine = engine(config);
     #[cfg(not(feature = "unchecked"))]
     engine.set_max_string_size(INPUT_BYTES + 4096);
@@ -6824,7 +6909,7 @@ fn spawn_retains_error_when_child_closes_stdin_with_unsent_input_darwin() {
 #[test]
 #[cfg(not(feature = "no_index"))]
 fn run_io_contract_empty_output() {
-    let engine = engine(SysConfig::default().programs(ProgramPolicy::Any));
+    let engine = engine(SysConfig::default().child_env(EnvPolicy::All).script_child_env(EnvPolicy::All).programs(ProgramPolicy::Any));
     let records = TempDir::new();
     let record_path = records.path().join("empty-output-child.txt");
     let record_literal = record_path.to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
@@ -6852,7 +6937,13 @@ fn run_io_contract_empty_output() {
 #[test]
 #[cfg(all(feature = "f32_float", not(feature = "no_index"), not(feature = "no_float")))]
 fn f32_process_timeouts_validate_before_launch_and_preserve_host_output_bounds() {
-    let engine = engine(SysConfig::default().max_output(4).programs(ProgramPolicy::AllowList(vec!["/bin/sh".into()])));
+    let engine = engine(
+        SysConfig::default()
+            .max_output(4)
+            .child_env(EnvPolicy::All)
+            .script_child_env(EnvPolicy::All)
+            .programs(ProgramPolicy::AllowList(vec!["/bin/sh".into()])),
+    );
     let records = TempDir::new();
     let record = records.path().join("f32-child.txt");
     let record_literal = record.to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
@@ -6891,7 +6982,7 @@ fn f32_process_timeouts_validate_before_launch_and_preserve_host_output_bounds()
 #[test]
 #[cfg(not(feature = "no_index"))]
 fn run_io_contract_string_stdin_round_trip() {
-    let engine = engine(SysConfig::default().programs(ProgramPolicy::Any));
+    let engine = engine(SysConfig::default().child_env(EnvPolicy::All).script_child_env(EnvPolicy::All).programs(ProgramPolicy::Any));
     let records = TempDir::new();
     let record_path = records.path().join("string-stdin-child.txt");
     let record_literal = record_path.to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
@@ -6921,7 +7012,7 @@ fn run_io_contract_blob_stdin_round_trip_with_concurrent_output() {
     const INPUT_BYTES: usize = 1024 * 1024;
     const STREAM_BYTES: usize = 256 * 1024;
     const OUTPUT_LIMIT: usize = 2 * 1024 * 1024;
-    let engine = engine(SysConfig::default().programs(ProgramPolicy::Any));
+    let engine = engine(SysConfig::default().child_env(EnvPolicy::All).script_child_env(EnvPolicy::All).programs(ProgramPolicy::Any));
     let executable = std::env::current_exe().unwrap();
     let executable = executable.to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
     let records = TempDir::new();
@@ -6982,7 +7073,7 @@ fn process_supervisor_handles_large_simultaneous_io_and_exact_per_stream_caps() 
     const INPUT_BYTES: usize = 128 * 1024;
     const CAP: usize = 256 * 1024;
     const EXPECTED_OUTPUT_BYTE: u8 = b'o';
-    let engine = engine(SysConfig::default().programs(ProgramPolicy::Any));
+    let engine = engine(SysConfig::default().child_env(EnvPolicy::All).script_child_env(EnvPolicy::All).programs(ProgramPolicy::Any));
     let executable = std::env::current_exe().unwrap();
     let executable = executable.to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
     let records = TempDir::new();
@@ -7018,7 +7109,12 @@ fn process_supervisor_drains_interleaved_four_mib_streams_in_both_scopes() {
     let executable = executable.to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
 
     for (name, scope) in [("direct", ProcessScope::DirectChild), ("managed", ProcessScope::Managed)] {
-        let config = SysConfig::default().programs(ProgramPolicy::Any).process_scope(scope).max_output(OUTPUT_LIMIT);
+        let config = SysConfig::default()
+            .child_env(EnvPolicy::All)
+            .script_child_env(EnvPolicy::All)
+            .programs(ProgramPolicy::Any)
+            .process_scope(scope)
+            .max_output(OUTPUT_LIMIT);
         #[cfg(feature = "no_float")]
         let config = config.default_timeout(Some(15.0));
         let engine = engine(config);
@@ -7060,7 +7156,7 @@ fn process_supervisor_drains_interleaved_four_mib_streams_in_both_scopes() {
 fn process_output_limit_is_primary_and_retains_each_stream_prefix_at_n_plus_one() {
     const INPUT_BYTES: usize = 96 * 1024;
     const CAP: usize = 4096;
-    let engine = engine(SysConfig::default().programs(ProgramPolicy::Any));
+    let engine = engine(SysConfig::default().child_env(EnvPolicy::All).script_child_env(EnvPolicy::All).programs(ProgramPolicy::Any));
     let executable = std::env::current_exe().unwrap();
     let executable = executable.to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
 
@@ -7089,7 +7185,13 @@ fn process_output_limit_is_primary_and_retains_each_stream_prefix_at_n_plus_one(
 #[cfg(not(feature = "no_index"))]
 fn process_script_output_option_cannot_raise_the_host_cap() {
     const CAP: usize = 4096;
-    let engine = engine(SysConfig::default().max_output(CAP).programs(ProgramPolicy::Any));
+    let engine = engine(
+        SysConfig::default()
+            .max_output(CAP)
+            .child_env(EnvPolicy::All)
+            .script_child_env(EnvPolicy::All)
+            .programs(ProgramPolicy::Any),
+    );
     let executable = std::env::current_exe().unwrap();
     let executable = executable.to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
     for stream in ["stdout", "stderr"] {
@@ -7116,7 +7218,7 @@ fn process_script_output_option_cannot_raise_the_host_cap() {
 #[test]
 #[cfg(not(feature = "no_index"))]
 fn zero_output_cap_reports_output_limit_with_an_empty_retained_prefix() {
-    let engine = engine(SysConfig::permissive().programs(ProgramPolicy::Any));
+    let engine = engine(SysConfig::permissive().child_env(EnvPolicy::All).script_child_env(EnvPolicy::All).programs(ProgramPolicy::Any));
     for stream in ["none", "stdout", "stderr"] {
         let records = TempDir::new();
         let record_path = records.path().join(format!("zero-cap-{stream}.txt"));
@@ -7153,7 +7255,13 @@ fn zero_output_cap_reports_output_limit_with_an_empty_retained_prefix() {
 #[cfg(not(feature = "no_index"))]
 fn raw_zero_output_cap_closes_direct_child_and_managed_group() {
     for (name, scope) in [("direct", ProcessScope::DirectChild), ("managed", ProcessScope::Managed)] {
-        let engine = engine(SysConfig::permissive().programs(ProgramPolicy::Any).process_scope(scope));
+        let engine = engine(
+            SysConfig::permissive()
+                .child_env(EnvPolicy::All)
+                .script_child_env(EnvPolicy::All)
+                .programs(ProgramPolicy::Any)
+                .process_scope(scope),
+        );
         for stream in ["none", "stdout", "stderr"] {
             let records = TempDir::new();
             let record_path = records.path().join(format!("{name}-raw-zero-cap-{stream}.txt"));
@@ -7216,7 +7324,7 @@ fn raw_zero_output_cap_closes_direct_child_and_managed_group() {
 #[test]
 #[cfg(not(feature = "no_index"))]
 fn run_deadline_returns_bounded_partial_output_after_terminating_child() {
-    let config = SysConfig::default().programs(ProgramPolicy::Any);
+    let config = SysConfig::default().child_env(EnvPolicy::All).script_child_env(EnvPolicy::All).programs(ProgramPolicy::Any);
     #[cfg(feature = "no_float")]
     let config = config.default_timeout(Some(0.1));
     let engine = engine(config);
@@ -7283,7 +7391,11 @@ fn run_deadline_returns_bounded_partial_output_after_terminating_child() {
 fn run_deadline_with_blocked_stdin_and_active_stdout_stderr() {
     const INPUT_BYTES: usize = 512 * 1024;
     const OUTPUT_LIMIT: usize = 64 * 1024 * 1024;
-    let config = SysConfig::default().max_output(OUTPUT_LIMIT).programs(ProgramPolicy::Any);
+    let config = SysConfig::default()
+        .max_output(OUTPUT_LIMIT)
+        .child_env(EnvPolicy::All)
+        .script_child_env(EnvPolicy::All)
+        .programs(ProgramPolicy::Any);
     #[cfg(feature = "no_float")]
     let config = config.default_timeout(Some(0.25));
     let mut engine = engine(config);
@@ -7350,7 +7462,13 @@ fn run_deadline_with_blocked_stdin_and_active_stdout_stderr() {
 #[test]
 #[cfg(not(feature = "no_index"))]
 fn unit_timeout_disables_configured_default_deadline() {
-    let engine = engine(SysConfig::default().default_timeout(Some(0.05)).programs(ProgramPolicy::Any));
+    let engine = engine(
+        SysConfig::default()
+            .default_timeout(Some(0.05))
+            .child_env(EnvPolicy::All)
+            .script_child_env(EnvPolicy::All)
+            .programs(ProgramPolicy::Any),
+    );
     let executable = std::env::current_exe().unwrap();
     let executable = executable.to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
     let records = TempDir::new();
@@ -7388,7 +7506,7 @@ fn assert_timed_child_record(path: &std::path::Path) {
 #[test]
 #[cfg(not(feature = "no_index"))]
 fn unit_stdin_means_immediate_eof() {
-    let engine = engine(SysConfig::default().programs(ProgramPolicy::Any));
+    let engine = engine(SysConfig::default().child_env(EnvPolicy::All).script_child_env(EnvPolicy::All).programs(ProgramPolicy::Any));
     let executable = std::env::current_exe().unwrap();
     let executable = executable.to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
     let records = TempDir::new();
@@ -7434,6 +7552,8 @@ fn process_cwd_uses_the_opened_filesystem_capability_after_root_replacement() {
     let engine = engine(
         SysConfig::default()
             .fs_root(&allowed, FsAccess::Read)
+            .child_env(EnvPolicy::All)
+            .script_child_env(EnvPolicy::All)
             .programs(ProgramPolicy::AllowList(vec!["/bin/sh".into(), fixture_executable.clone()])),
     );
 
@@ -7523,7 +7643,7 @@ fn process_cwd_uses_the_opened_filesystem_capability_after_root_replacement() {
 #[test]
 #[cfg(all(not(feature = "no_index"), not(feature = "unchecked")))]
 fn lossy_run_reports_engine_limit_expansion_without_returning_truncated_text() {
-    let mut engine = engine(SysConfig::default().programs(ProgramPolicy::Any));
+    let mut engine = engine(SysConfig::default().child_env(EnvPolicy::All).script_child_env(EnvPolicy::All).programs(ProgramPolicy::Any));
     let executable = std::env::current_exe().unwrap();
     let executable = executable.to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
     let records = TempDir::new();
@@ -7577,7 +7697,12 @@ fn child_wait_preserves_decoded_expansion_reports_and_committed_primary_cause() 
         } else {
             expected_raw.truncate(engine_limit);
         }
-        let mut engine = engine(SysConfig::default().programs(ProgramPolicy::AllowList(vec![executable.clone()])));
+        let mut engine = engine(
+            SysConfig::default()
+                .child_env(EnvPolicy::All)
+                .script_child_env(EnvPolicy::All)
+                .programs(ProgramPolicy::AllowList(vec![executable.clone()])),
+        );
         engine.set_max_string_size(engine_limit);
         let script = format!(
             r#"spawn({executable:?}, ["--exact", "process_fixture", "--nocapture", "--quiet"], #{{
@@ -7691,7 +7816,12 @@ fn scalar_unit_stdin_reaches_child_eof_without_collections() {
     let quote = |text: &str| text.replace('\\', "\\\\").replace('"', "\\\"");
     let program = script_path.to_string_lossy().to_string();
     let record = record_path.to_string_lossy();
-    let engine = engine(SysConfig::default().programs(ProgramPolicy::AllowList(vec![program.clone()])));
+    let engine = engine(
+        SysConfig::default()
+            .child_env(EnvPolicy::All)
+            .script_child_env(EnvPolicy::All)
+            .programs(ProgramPolicy::AllowList(vec![program.clone()])),
+    );
     let script = format!(r#"run("{}", #{{ stdin: (), timeout: 5, env_clear: true, env: #{{ RECORD: "{}" }} }})"#, quote(&program), quote(&record));
     let result = engine.eval::<Map>(&script).expect("public scalar run with unit stdin");
     assert!(result["success"].as_bool().unwrap());
@@ -7753,7 +7883,13 @@ fn managed_scalar_zero_output_cap_closes_group() {
 
 #[cfg(feature = "no_index")]
 fn scalar_zero_output_cap_in_scope(scope: ProcessScope, name: &str) {
-    let engine = engine(SysConfig::permissive().programs(ProgramPolicy::Any).process_scope(scope));
+    let engine = engine(
+        SysConfig::permissive()
+            .child_env(EnvPolicy::All)
+            .script_child_env(EnvPolicy::All)
+            .programs(ProgramPolicy::Any)
+            .process_scope(scope),
+    );
     for stream in ["none", "stdout", "stderr"] {
         let records = TempDir::new();
         let record_path = records.path().join(format!("{name}-scalar-zero-cap-{stream}.txt"));
@@ -7877,7 +8013,13 @@ fn scalar_run_denies_outside_parent_and_symlink_escape_cwd_before_child_start() 
             }})"#
         )
     };
-    let engine = engine(SysConfig::default().fs_root(&allowed, FsAccess::Read).programs(ProgramPolicy::AllowList(vec!["/bin/sh".into()])));
+    let engine = engine(
+        SysConfig::default()
+            .fs_root(&allowed, FsAccess::Read)
+            .child_env(EnvPolicy::All)
+            .script_child_env(EnvPolicy::All)
+            .programs(ProgramPolicy::AllowList(vec!["/bin/sh".into()])),
+    );
     for (cwd, record) in [(outside.to_string_lossy().to_string(), &absolute_record), ("../outside".to_string(), &parent_record), ("escape".to_string(), &symlink_record)] {
         let denied = match engine.eval::<Map>(&command(&cwd, record)) {
             Err(denied) => denied,
@@ -7945,7 +8087,13 @@ fn spawn_denies_outside_parent_and_symlink_escape_cwd_before_child_start() {
             }})"#
         )
     };
-    let engine = engine(SysConfig::default().fs_root(&allowed, FsAccess::Read).programs(ProgramPolicy::AllowList(vec!["/bin/sh".into()])));
+    let engine = engine(
+        SysConfig::default()
+            .fs_root(&allowed, FsAccess::Read)
+            .child_env(EnvPolicy::All)
+            .script_child_env(EnvPolicy::All)
+            .programs(ProgramPolicy::AllowList(vec!["/bin/sh".into()])),
+    );
     let wait_arg = if cfg!(feature = "no_float") { "5" } else { "5.0" };
     fn cancel_and_check(engine: &Engine, scope: &mut Scope<'_>, wait_arg: &str, pid: Option<libc::pid_t>, record: &std::path::Path) -> String {
         let kill = engine.eval_with_scope::<Dynamic>(scope, "child.kill()");
