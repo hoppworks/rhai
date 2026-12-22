@@ -114,6 +114,37 @@ These streaming handles are separate from whole-file functions such as `read_fil
 than `max_file_read`. `read_file` replaces invalid UTF-8 with U+FFFD, while
 `FileHandle.read_string` reports invalid UTF-8.
 
+### Temporary files and recursive listing
+
+`temp_file()` and `temp_dir()` create an entry with a random name and return a handle. Its `path`
+is absolute and works with every other function. The entry is removed when the last copy of the
+handle is dropped, so keep the handle in a variable; `keep()` cancels the removal and `remove()`
+performs it at once. If the host process is killed, the entry stays behind. Entries are created in
+the first root, or in the directory passed as argument. `temp_file` needs `ReadWrite` access and
+`temp_dir` needs `ReadWriteDelete`, because its cleanup deletes recursively.
+
+`walk_dir(path)` returns everything below a directory as sorted relative paths, and
+`walk_dir(path, max_depth)` stops at a depth. Symbolic links are listed but not followed. A tree
+with more than `SysConfig::max_walk_entries` entries (100,000 by default) raises `OutputLimit`.
+`walk_dir` is unavailable with `no_index`.
+
+### Paths
+
+Paths are strings. These functions follow the rules of the host platform, never touch the
+filesystem and need no grant:
+
+| Function | Result |
+| -------- | ------ |
+| `join_path(base, path)` | Both joined with the host's separator. An absolute `path` replaces `base`. |
+| `parent_path(path)` | The path without its last component. |
+| `file_name(path)` | The last component. |
+| `file_stem(path)` | The file name without its last extension. |
+| `extension(path)` | The last extension, without the dot. |
+| `with_extension(path, extension)` | The path with its last extension replaced, added or, for `""`, removed. |
+| `is_absolute(path)` | Whether the path is independent of the current directory. |
+
+`parent_path`, `file_name`, `file_stem` and `extension` return `()` when the path has no such part.
+
 ### Host configuration and errors
 
 The Rust host grants capabilities through `SysConfig`. `SysConfig::default()` denies filesystem,

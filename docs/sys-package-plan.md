@@ -400,7 +400,7 @@ CI runs these tests on Linux, Windows and macOS. Its results replace status note
 | 1 | Repair S1 to S4. Apply D19. | Done 2026-12-22 |
 | 2 | Shrink: rewrite process supervision and its tests. Apply D14, D20, D21 and D22. | Done 2026-12-22 |
 | 3 | Run everything on macOS and Windows. | All rows pass on three systems |
-| 4 | Fill the first gaps from section 7: path helpers, wall-clock time. | Each has its own short plan |
+| 4 | Fill the first gaps from section 7: path helpers, wall-clock time, temporary files. | Done 2026-12-22 |
 | 5 | Owner shows it to the maintainers, in parts: environment, filesystem and `run` first, then child handles. | Owner decides |
 
 CI replaces the hand-recorded evidence process. A row counts as done when its test passes in CI on
@@ -411,10 +411,10 @@ the systems it applies to. Attempt logs, hashes and screenshots are not needed f
 Rhai already has JSON (`parse_json`, `to_json`), maths, strings, `sleep` and a monotonic
 `timestamp`. Script authors would still look for these, in suggested order:
 
-1. Path helpers: join, parent, file name, extension. Small, and needed for portable scripts.
+1. Done: path helpers, see `src/packages/sys/path.rs`.
 2. Done: wall-clock time with `unix_time()`, `format_time(seconds, format)` and
    `format_local_time(seconds, format)`.
-3. Temporary files and directories, recursive directory listing.
+3. Done: `temp_file`, `temp_dir` and `walk_dir`, bounded by `SysConfig::max_walk_entries`.
 4. Script arguments, standard input and exit code, for command-line hosts.
 5. HTTP client with a host allow-list, in its own crate.
 6. Regular expressions, hashing, base64, each only if there is demand.
