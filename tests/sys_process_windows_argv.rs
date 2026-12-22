@@ -3,7 +3,7 @@
 
 mod sys_support;
 
-use rhai::packages::sys::{ProcessScope, ProgramPolicy, SysConfig};
+use rhai::packages::sys::{EnvPolicy, ProcessScope, ProgramPolicy, SysConfig};
 use rhai::{Array, Dynamic, Map, Scope};
 use std::ffi::c_void;
 use std::os::windows::ffi::OsStrExt;
@@ -207,7 +207,13 @@ fn windows_process_arguments_reach_the_child_without_shell_interpretation() {
             .chain(expected.iter().map(|arg| Dynamic::from(arg.clone())))
             .collect::<Array>();
         scope.push("arguments", arguments);
-        let engine = engine(SysConfig::default().programs(ProgramPolicy::Any).process_scope(supervision));
+        let engine = engine(
+            SysConfig::default()
+                .child_env(EnvPolicy::All)
+                .script_child_env(EnvPolicy::All)
+                .programs(ProgramPolicy::Any)
+                .process_scope(supervision),
+        );
         let script = match mode {
             "run" => r#"run(program, arguments, #{ env: #{ RHAI_WINDOWS_ARGV_RECORD: record }, timeout: 15 })"#,
             "raw" => r#"run_raw(program, arguments, #{ env: #{ RHAI_WINDOWS_ARGV_RECORD: record }, timeout: 15 })"#,

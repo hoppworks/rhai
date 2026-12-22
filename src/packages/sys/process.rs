@@ -3,14 +3,22 @@
 use crate::{Dynamic, ImmutableString, Module, INT};
 use std::io;
 
+#[cfg(any(unix, windows))]
+mod options;
 #[cfg(unix)]
 mod unix;
 #[cfg(windows)]
 mod windows;
+#[cfg(any(unix, windows))]
+pub(super) use options::Programs;
+#[cfg(unix)]
+use unix as platform;
 #[cfg(unix)]
 pub(super) use unix::CleanupService;
 #[cfg(unix)]
 pub use unix::ProcessChild as Child;
+#[cfg(windows)]
+use windows as platform;
 #[cfg(windows)]
 pub use windows::ProcessChild as Child;
 

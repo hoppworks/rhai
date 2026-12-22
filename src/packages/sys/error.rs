@@ -32,6 +32,9 @@ use std::io;
 pub enum SysError {
     /// The host configuration does not allow the operation.
     Denied(String),
+    /// The script passed an unknown option or a value of the wrong type or range, or the
+    /// host configuration contains an invalid value.
+    InvalidInput(String),
     /// The operating system reported an error.
     Io {
         /// What was attempted, e.g. `read file`.
@@ -45,7 +48,7 @@ pub enum SysError {
     },
     /// A child process did not finish within the configured timeout.
     Timeout(String),
-    /// A child process produced more output than the configured limit.
+    /// A child process produced more output, or a file is larger, than the configured limit.
     OutputLimit(String),
     /// A path, file name or environment value is not valid UTF-8.
     NotUtf8(String),
@@ -64,6 +67,7 @@ impl SysError {
     pub const fn kind(&self) -> &'static str {
         match self {
             Self::Denied(..) => "Denied",
+            Self::InvalidInput(..) => "InvalidInput",
             Self::Io { .. } => "Io",
             Self::Timeout(..) => "Timeout",
             Self::OutputLimit(..) => "OutputLimit",
@@ -91,7 +95,7 @@ impl SysError {
 
 #[export_module]
 mod sys_error_functions {
-    /// Name of the error variant and primary process failure category, such as `Denied`, `Io`, `Timeout`, `OutputLimit` or `NotUtf8`.
+    /// Name of the error variant and primary process failure category, such as `Denied`, `InvalidInput`, `Io`, `Timeout`, `OutputLimit` or `NotUtf8`.
     ///
     /// # Example
     ///
@@ -181,6 +185,7 @@ impl fmt::Display for SysError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Denied(msg) => write!(f, "Denied: {msg}"),
+            Self::InvalidInput(msg) => write!(f, "InvalidInput: {msg}"),
             Self::Io {
                 op,
                 target,
