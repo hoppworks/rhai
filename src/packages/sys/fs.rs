@@ -9,6 +9,12 @@
 //! `cap-std` treats an absolute link target as an escape attempt even when it points back
 //! into the root, and the operation fails with [`SysError::Denied`].
 
+mod temp;
+#[cfg(not(feature = "no_index"))]
+mod walk;
+
+pub use temp::TempPath;
+
 use super::config::{FsAccess, FsPolicy};
 use super::error::SysError;
 use super::{method, reg, SysState};
@@ -362,7 +368,6 @@ fn map_io(op: &'static str, path: &str, err: &io::Error) -> SysError {
     }
 }
 
-#[cfg(not(feature = "no_index"))]
 fn os_to_string(what: &str, s: std::ffi::OsString) -> Result<String, SysError> {
     s.into_string()
         .map_err(|s| SysError::NotUtf8(format!("{what} {s:?}")))
@@ -739,6 +744,9 @@ fn register_file_handle(module: &mut Module, max_file_read: usize) {
 
 pub(super) fn register(module: &mut Module, state: &Shared<SysState>) {
     register_file_handle(module, state.config.max_file_read);
+    temp::register(module, state);
+    #[cfg(not(feature = "no_index"))]
+    walk::register(module, state);
 
     with_state!(state, module, "open_file", &["/// Open a file read/write with the default `w+` mode, creating it without truncating existing content."], |path: &str| -> Res<FileHandle> {
         open_file(&state.fs, path, "w+")

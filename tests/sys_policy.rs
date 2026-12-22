@@ -647,11 +647,15 @@ fn package_works_as_a_namespace() {
         sys::write_file("a.txt", "hello");
         let file = sys::open_file("a.txt", "r");
         let text = file.read_string();
+        let temporary = sys::temp_file();
+        let removed = sys::exists(temporary.path);
+        temporary.remove();
+        removed = removed && !sys::exists(temporary.path);
         let kind = "";
         try { sys::read_file("missing"); } catch (e) { kind = e.kind; }
         let child = sys::start("hostname");
         let ok = child.id > 0 && child.wait().success && sys::run("hostname").success;
-        text == "hello" && kind == "Io" && ok
+        text == "hello" && kind == "Io" && removed && ok
     "#;
     assert!(engine.eval::<bool>(script).unwrap());
     assert!(engine.compile(r#"exists("a.txt")"#).and_then(|ast| Ok(engine.run_ast(&ast).is_err())).unwrap());
