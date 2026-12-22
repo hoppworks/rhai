@@ -1,5 +1,5 @@
 #![cfg(feature = "sys")]
-//! Policy enforcement (matrix rows P1 to P12, R1, R2, R7).
+//! Policy enforcement.
 
 mod sys_support;
 
@@ -7,7 +7,7 @@ use rhai::packages::sys::{EnvPolicy, FsAccess, SysConfig, SysError};
 use rhai::{Engine, EvalAltResult};
 use sys_support::{engine, err_kind, sys_err, TempDir};
 
-// P1: default config denies every filesystem call.
+// Default config denies every filesystem call.
 #[test]
 fn test_default_config_denies_fs() {
     let e = engine(SysConfig::default());
@@ -19,7 +19,7 @@ fn test_default_config_denies_fs() {
     }
 }
 
-// P3, P4: read-only root.
+// Read-only root.
 #[test]
 fn test_read_only_root() {
     let t = TempDir::new();
@@ -36,7 +36,7 @@ fn test_read_only_root() {
     assert_eq!(t.read("a.txt"), b"hello");
 }
 
-// P5: recursive deletion needs ReadWriteDelete.
+// Recursive deletion needs ReadWriteDelete.
 #[test]
 fn test_remove_dir_all_needs_delete_access() {
     let t = TempDir::new();
@@ -51,7 +51,7 @@ fn test_remove_dir_all_needs_delete_access() {
     assert!(!t.exists("d"));
 }
 
-// P6: `..` cannot leave the root and nothing outside is touched.
+// `..` cannot leave the root and nothing outside is touched.
 #[test]
 fn test_parent_traversal_is_denied() {
     let outer = TempDir::new();
@@ -72,7 +72,7 @@ fn test_parent_traversal_is_denied() {
     assert!(root.join("ok.txt").exists());
 }
 
-// P7: a symlink inside the root that points outside is refused by cap-std.
+// A symlink inside the root that points outside is refused by cap-std.
 #[cfg(unix)]
 #[test]
 fn test_symlink_escape_is_denied() {
@@ -90,7 +90,7 @@ fn test_symlink_escape_is_denied() {
     assert!(!outer.exists("new.txt"));
 }
 
-// P8, P9: absolute paths inside and outside a root.
+// Absolute paths inside and outside a root.
 #[test]
 fn test_absolute_paths() {
     let t = TempDir::new();
@@ -124,12 +124,12 @@ fn test_multiple_roots() {
     assert!(b.exists("new.txt"));
     let new_in_a = format!("{}/new.txt", a.as_script_path());
     assert_eq!(err_kind(&e, &format!(r#"write_file("{new_in_a}", "x")"#)), "Denied");
-    // F16: rename across roots.
+    // Rename across roots.
     let from = format!("{}/in_b.txt", b.as_script_path());
     assert_eq!(err_kind(&e, &format!(r#"rename("{from}", "moved.txt")"#)), "Denied");
 }
 
-// P12: env allow-list.
+// Allow-list for environment variables.
 #[test]
 fn test_env_allow_list() {
     if !sys_support::run_env_fixture("test_env_allow_list", &[("RHAI_SYS_TEST_ALLOWED", "yes".into()), ("RHAI_SYS_TEST_HIDDEN", "no".into())]) {
@@ -164,7 +164,7 @@ fn test_missing_root_fails_early() {
     assert!(matches!(err, SysError::Io { .. }), "{err}");
 }
 
-// R7: scripts can catch the error and inspect it.
+// Scripts can catch the error and inspect it.
 #[test]
 fn test_errors_are_catchable() {
     let t = TempDir::new();
@@ -209,7 +209,7 @@ fn test_errors_are_catchable() {
     assert_eq!(n, 3);
 }
 
-// R1: without the package nothing is registered.
+// Without the package nothing is registered.
 #[test]
 fn test_plain_engine_has_no_sys_functions() {
     let e = Engine::new();
@@ -299,9 +299,7 @@ fn test_absolute_path_through_symlinked_root_ancestor() {
     assert_eq!(e.eval::<String>(&format!(r#"read_file("{via_alias}")"#)).unwrap(), "a");
     assert_eq!(e.eval::<String>(&format!(r#"read_file("{via_canonical}")"#)).unwrap(), "a");
     assert_eq!(err_kind(&e, &format!(r#"write_file("{via_alias}", "changed")"#)), "Denied");
-    let host_readback = std::fs::read(t.path().join("real/sub/a.txt")).unwrap();
-    let expected_host_readback: &[u8] = b"a";
-    assert_eq!(host_readback, expected_host_readback, "F23 independent host readback must retain the original payload");
+    assert_eq!(t.read("real/sub/a.txt"), b"a");
     let outside = format!("{}/../../../outside.txt", t.path().join("alias/sub").display());
     assert_eq!(err_kind(&e, &format!(r#"read_file("{outside}")"#)), "Denied");
 }

@@ -260,8 +260,7 @@ try {
 
 ## 5. Requirements
 
-Every row needs at least one test through a real `Engine` and the real OS. IDs are stable because
-tests refer to them. The phase column is historical.
+Every row needs at least one test through a real `Engine` and the real OS. IDs are used only on this page. The phase column is historical.
 
 ### 5.1 Policy (P)
 

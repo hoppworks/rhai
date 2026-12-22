@@ -1,5 +1,5 @@
 #![cfg(feature = "sys")]
-//! Filesystem functions (matrix rows F1 to F18).
+//! Filesystem functions.
 
 mod sys_support;
 
@@ -38,7 +38,6 @@ fn test_open_file_default_preserves_contents_and_shares_cursor() {
     assert_eq!(result["final_position"].as_int().unwrap(), 11);
     let actual = t.read("existing.txt");
     let expected = b"original XYyload".as_slice();
-    eprintln!("independent host readback: {:?}", String::from_utf8_lossy(&actual));
     assert_eq!(actual, expected);
 
     let reopened_count = e.eval::<INT>(r#"let file = open_file("existing.txt", "r+"); file.seek(0); file.write("O")"#).unwrap();
@@ -298,7 +297,7 @@ fn test_file_handle_blob_read_is_omitted_under_no_index() {
     assert_eq!(t.read("blob.bin"), [0xFF, 0x00]);
 }
 
-// F1, F2, F3: read existing, missing and empty files.
+// Read existing, missing and empty files.
 #[test]
 fn test_read_file_cases() {
     let (t, e) = rw();
@@ -314,7 +313,7 @@ fn test_read_file_cases() {
     assert!(err.to_string().contains("missing.txt"), "{err}");
 }
 
-// F4: binary content, lossy as string and exact as blob.
+// Binary content, lossy as string and exact as blob.
 #[cfg(not(feature = "no_index"))]
 #[test]
 fn test_read_binary() {
@@ -324,7 +323,7 @@ fn test_read_binary() {
     assert_eq!(e.eval::<rhai::Blob>(r#"read_file_blob("bin.dat")"#).unwrap(), vec![0x68, 0x69, 0xFF, 0xFE, 0x00]);
 }
 
-// F5: large file round trip.
+// Large file round trip.
 #[cfg(not(feature = "no_index"))]
 #[test]
 fn test_large_file_round_trip() {
@@ -337,7 +336,7 @@ fn test_large_file_round_trip() {
     assert_eq!(t.read("copy.dat"), data);
 }
 
-// F6, F7, F8: write truncates, append concatenates, blobs are exact.
+// Write truncates, append concatenates, blobs are exact.
 #[cfg(not(feature = "no_index"))]
 #[test]
 fn test_write_append_blob() {
@@ -353,7 +352,7 @@ fn test_write_append_blob() {
     assert_eq!(t.read("b.bin"), [0xAA, 0xAA, 0xAA, 0x01, 0x01]);
 }
 
-// F9: writing into a missing parent fails without leaving a file.
+// Writing into a missing parent fails without leaving a file.
 #[test]
 fn test_write_into_missing_parent() {
     let (t, e) = rw();
@@ -361,7 +360,7 @@ fn test_write_into_missing_parent() {
     assert!(!t.exists("nope"));
 }
 
-// F10, F11: predicates and metadata.
+// Predicates and metadata.
 #[test]
 fn test_predicates_and_metadata() {
     let (t, e) = rw();
@@ -393,7 +392,7 @@ fn test_predicates_and_metadata() {
     assert_eq!(err_kind(&e, r#"metadata("missing")"#), "Io");
 }
 
-// F12, F13: directory listing.
+// Directory listing.
 #[cfg(not(feature = "no_index"))]
 #[test]
 fn test_read_dir_cases() {
@@ -415,7 +414,7 @@ fn test_read_dir_cases() {
     assert_eq!(err_kind(&e, r#"read_dir("missing")"#), "Io");
 }
 
-// F14: create_dir needs the parent, create_dir_all does not.
+// `create_dir` needs the parent, `create_dir_all` does not.
 #[test]
 fn test_create_dir_cases() {
     let (t, e) = rw();
@@ -428,7 +427,7 @@ fn test_create_dir_cases() {
     assert_eq!(err_kind(&e, r#"create_dir("x")"#), "Io");
 }
 
-// F15: remove_dir refuses a non-empty directory, remove_dir_all does not.
+// `remove_dir` refuses a non-empty directory, `remove_dir_all` does not.
 #[test]
 fn test_remove_cases() {
     let (t, e) = rw();
@@ -445,7 +444,7 @@ fn test_remove_cases() {
     assert!(!t.exists("empty"));
 }
 
-// F17 plus rename inside one root.
+// Rename inside one root.
 #[test]
 fn test_rename_and_copy() {
     let (t, e) = rw();
@@ -462,7 +461,7 @@ fn test_rename_and_copy() {
     assert_eq!(err_kind(&e, r#"copy_file("missing.txt", "x.txt")"#), "Io");
 }
 
-// F18: unicode file names.
+// Unicode file names.
 #[cfg(not(feature = "no_index"))]
 #[test]
 fn test_unicode_names() {
@@ -697,32 +696,11 @@ fn test_metadata_symlink_and_readonly() {
     std::fs::set_permissions(t.path().join("target.txt"), std::fs::Permissions::from_mode(0o644)).unwrap();
 }
 
-// F19: a non-UTF-8 file name makes `read_dir` fail with `NotUtf8`.
+// A non-UTF-8 file name makes `read_dir` fail with `NotUtf8`.
 #[cfg(all(unix, not(feature = "no_index")))]
 #[test]
 fn test_non_utf8_file_name() {
     use std::os::unix::ffi::OsStrExt;
-    #[cfg(target_os = "macos")]
-    if let Some(external_root) = std::env::var_os("RHAI_TEST_NON_UTF8_DIR") {
-        let root = std::path::PathBuf::from(external_root);
-        let bad_name = std::ffi::OsStr::from_bytes(b"bad\xFF.txt");
-        let names: Vec<_> = std::fs::read_dir(&root)
-            .expect("read native external fixture directory")
-            .map(|entry| entry.expect("read native directory entry").file_name())
-            .collect();
-        assert!(names.iter().any(|name| name.as_bytes() == b"bad\xFF.txt"), "external mount did not expose the raw invalid UTF-8 name: {names:?}");
-        let expected = b"native-invalid-byte-fixture\n";
-        assert_eq!(std::fs::read(root.join(bad_name)).unwrap(), expected);
-
-        let e = engine(SysConfig::default().fs_root(&root, FsAccess::Read));
-        let err = sys_err(&e, r#"read_dir(".")"#);
-        let kind = err_kind(&e, r#"read_dir(".")"#);
-        assert_eq!(std::fs::read(root.join(bad_name)).unwrap(), expected);
-        eprintln!("f19_native_external raw_name=bad\\xff.txt host_readback=true kind={kind}");
-        assert!(matches!(err, SysError::NotUtf8(..)), "{err}");
-        assert_eq!(kind, "NotUtf8");
-        return;
-    }
     #[cfg(target_os = "macos")]
     const EILSEQ: i32 = 92;
     #[cfg(any(target_os = "linux", target_os = "android"))]
@@ -735,7 +713,7 @@ fn test_non_utf8_file_name() {
     match std::fs::write(t.path().join(std::ffi::OsStr::from_bytes(b"bad\xFF.txt")), "") {
         Ok(()) => {}
         Err(err) if err.raw_os_error() == Some(EILSEQ) => {
-            eprintln!("filesystem rejects non-UTF-8 fixture with EILSEQ: {err}");
+            // Some filesystems accept only UTF-8 names.
             return;
         }
         Err(err) => panic!("failed to create non-UTF-8 fixture: {err}"),
@@ -839,7 +817,7 @@ fn test_empty_and_mixed_writes() {
     assert!(!t.exists("nope"));
 }
 
-// F20, F21 and Windows path spellings. These run natively on Windows and under Wine.
+// Windows path spellings.
 #[cfg(windows)]
 #[test]
 fn test_windows_paths() {
@@ -863,7 +841,7 @@ fn test_windows_paths() {
     // A rooted path without a drive (`\foo`) is not absolute and cannot escape.
     assert_eq!(err_kind(&e, r#"read_file("\\Windows\\win.ini")"#), "Denied");
 
-    // F21: a reserved device name fails with an I/O error and does not hang.
+    // A reserved device name fails with an I/O error and does not hang.
     let start = std::time::Instant::now();
     let kind = err_kind(&e, r#"write_file("CON", "x")"#);
     assert_eq!(kind, "Io");

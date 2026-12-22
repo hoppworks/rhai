@@ -1,4 +1,5 @@
-//! Immutable process result snapshots and diagnostics.
+//! Child processes of the `sys` package. This file holds the report of a process; starting and
+//! supervising it is in the submodules.
 
 use crate::{Dynamic, ImmutableString, Module, INT};
 use std::io;
