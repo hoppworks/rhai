@@ -52,7 +52,7 @@ Bug fixes
 New features
 ------------
 
-* New `sys` feature with `SysPackage` (`rhai::packages::sys`), giving scripts host-controlled access to files, environment variables and child processes. Everything is denied by default and granted through `SysConfig`; filesystem confinement uses [`cap-std`](https://crates.io/crates/cap-std).
+* New `sys` feature with `SysPackage` (`rhai::packages::sys`), giving scripts host-controlled access to files, environment variables and programs, plus functions for paths and date/time. Everything is denied by default and granted through `SysConfig`; filesystem confinement uses [`cap-std`](https://crates.io/crates/cap-std).
 * New `net` feature with `NetPackage` (`rhai::packages::net`), giving scripts host-controlled TCP connections and listeners.
 * _Experimental_ custom syntax generator `rhai-syntax-gen` in `bin` to generate a custom syntax implementation from an EBNF grammar ([`#1254`](https://github.com/rhaiscript/rhai/pull/1254)).
 

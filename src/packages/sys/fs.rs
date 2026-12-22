@@ -312,10 +312,9 @@ impl FsState {
         }
     }
 
+    /// Open the working directory for a child. The child changes to this handle, so the path
+    /// cannot be exchanged after it was checked.
     #[cfg(unix)]
-    /// Open a child working directory through the configured filesystem capability. Retaining
-    /// this directory handle lets the process launcher change directory by descriptor without
-    /// reopening a pathname after policy validation.
     pub(super) fn open_process_cwd(&self, path: &str) -> Result<Dir, SysError> {
         let resolved = self.resolve(path, Need::Read)?;
         let unrestricted = resolved.host_path.is_some();
