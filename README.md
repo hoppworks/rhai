@@ -55,6 +55,92 @@ Standard features
 * A [debugging](https://rhai.rs/book/engine/debugging) interface.
 
 
+Host filesystem access
+----------------------
+
+The optional `sys` feature adds [`SysPackage`](src/packages/sys/mod.rs) for granting scripts
+specific filesystem capabilities. Register a package configured with the directories and access
+levels the script needs; the default configuration denies filesystem, environment and program
+access. The feature declares Rust 1.77.2 as its minimum version and requires `std` and object-map
+support, so it cannot build on WASM, `no_std`, or `no_object` targets. Consult the crate's CI and
+release configuration for the current platform and feature matrix.
+
+When the host grants environment access, `env_var(name)` returns `()` for an unset, denied or
+non-UTF-8 value. `env_vars()` omits entries whose names or values are not valid UTF-8. The
+package does not change the host process environment.
+
+With `sys` enabled, `open_file(path)` opens a streaming handle in `w+` mode. The mode creates a
+missing file and reads and writes from its current byte cursor, while preserving the contents of
+an existing file. Pass a mode explicitly to select other behavior:
+
+| Mode | Access and open behavior |
+| ---- | ------------------------ |
+| `r` | Read an existing file. |
+| `r+` | Read and write an existing file without truncating it. |
+| `w` | Write, creating or truncating the file. |
+| `wx` | Write a new file; fail if it already exists. |
+| `w+` | Read and write, creating the file without truncating an existing file. |
+| `a` | Append, creating the file if needed. |
+| `ax` | Append to a new file; fail if it already exists. |
+| `a+` | Read and append, creating the file if needed. |
+| `ax+` | Read and append to a new file; fail if it already exists. |
+
+Opening a mode that reads requires read access, and any mode that can create or modify a file
+requires write access. The package checks those grants before opening the file, so a denied write
+does not truncate or create it. `FileHandle` provides `read_string`, `read_blob`, `write`,
+`seek`, and `position`. Reads and writes advance the shared byte cursor. Cloning a handle shares
+the same cursor and file lifetime; there is no script-visible `close` method, and the host file
+is released when the last handle clone is dropped.
+
+For `read_string` and `read_blob`, a positive length requests up to that many bytes, stopping at
+EOF and returning the bytes actually read. An omitted or zero length reads toward EOF, subject to
+the configured cap. Negative lengths produce an error. String reads require strict UTF-8; if the
+bytes read are invalid or end partway through a character, the read reports an error after
+consuming those bytes. The default `max_file_read` host cap is 8 MiB and can be changed with
+`SysConfig::max_file_read`. In checked builds, a nonzero Engine string or array limit may lower
+the effective cap. The `unchecked` feature skips those Engine limits, while the host cap still
+applies. Setting `max_file_read` to zero returns no bytes and leaves the cursor in place.
+`read_blob` is unavailable with `no_index`; string operations remain available.
+
+These streaming handles are separate from whole-file functions such as `read_file`, `read_blob`,
+and `write_file`. Whole-file reads use their own behavior and limits; for example, `read_file`
+replaces invalid UTF-8 with U+FFFD, while `FileHandle.read_string` reports invalid UTF-8.
+
+### Host configuration and errors
+
+The Rust host grants capabilities through `SysConfig`. `SysConfig::default()` denies filesystem,
+environment and program access; use `fs_root(path, access)`, `env(policy)` and `programs(policy)`
+to grant only what a script needs. The builder also sets process behavior and read/output limits,
+including `default_timeout`, `max_output`, `max_file_read`, `kill_on_drop`, `allow_batch_files`
+and `process_scope`. See the [`SysConfig` API](src/packages/sys/config.rs) and
+[`Child` process guide](docs/sys-process.md) for their defaults and effects.
+
+Script-visible failures are catchable `ErrorRuntime` values carrying `SysError`. Scripts can read
+`kind` and `message`; I/O failures also provide `io_kind`, `op` and `target`, while process failures
+may include a `process` report. Rust callers can recover the value from the runtime error payload.
+`SysError` is `Clone`, `Eq` and `Error`, and is marked `#[non_exhaustive]`: external Rust matches
+must account for future variants. Its `Io` variant stores the `ErrorKind` and message rather than
+the original `std::io::Error`.
+
+### Relationship to `rhai-fs`
+
+The optional [`rhai-fs` package](https://github.com/rhaiscript/rhai-fs) and `sys` overlap in several
+filesystem names. `sys` keeps the same names and argument order for `cwd()`, `exists(path)`,
+`create_dir(path)`, `remove_dir(path)` and `remove_file(path)`, but those operations are confined
+by the host's `SysConfig` grants. The streaming `FileHandle` API is a compatible subset with a
+different handle contract: it shares its byte cursor across clones, has no script-visible `close`,
+and applies the host `max_file_read` cap together with checked Engine limits. `read_blob` is not
+registered with `no_index`. Whole-file `read_file` replaces invalid UTF-8, whereas streaming
+`FileHandle.read_string` requires valid UTF-8. These differences are intentional; `sys` is not an
+unrestricted substitute for `rhai-fs`.
+
+See [`examples/sys.rs`](examples/sys.rs) for a runnable example that confines a script to a
+temporary directory and verifies the script's write from the host.
+
+For the current Unix child-process API, host-selected lifetime scopes, shared handles and
+cleanup reports, see [Child process access](docs/sys-process.md).
+
+
 Protected against attacks
 -------------------------
 
