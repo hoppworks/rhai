@@ -1,6 +1,5 @@
 //! Resolve a Windows executable before passing it as an explicit application name.
 
-use super::Options;
 use std::ffi::{OsStr, OsString};
 use std::io;
 use std::os::windows::ffi::{OsStrExt, OsStringExt};
@@ -9,7 +8,7 @@ use std::ptr;
 use windows_sys::Win32::Storage::FileSystem::GetFullPathNameW;
 use windows_sys::Win32::System::SystemInformation::{GetSystemDirectoryW, GetWindowsDirectoryW};
 
-fn wide(value: &OsStr) -> io::Result<Vec<u16>> {
+pub(super) fn wide(value: &OsStr) -> io::Result<Vec<u16>> {
     let mut result: Vec<u16> = value.encode_wide().collect();
     if result.contains(&0) {
         return Err(io::Error::new(
@@ -85,9 +84,16 @@ fn exists(path: &Path) -> Option<Vec<u16>> {
     absolute(path).ok()
 }
 
-/// Resolve normal executables using the standard Windows Command search order.
-/// Native path equivalence and batch command-interpreter semantics remain open.
-pub(super) fn resolve_program(program: &str, options: &Options) -> io::Result<Vec<u16>> {
+/// Find the file an allowed program name stands for, the way `std::process::Command` does.
+///
+/// Neither the script's environment nor the current directory takes part in the search,
+/// because a script may be able to influence both.
+pub(in super::super) fn locate_program(program: &str, _fixed: bool) -> io::Result<PathBuf> {
+    let wide = locate(program)?;
+    Ok(PathBuf::from(OsString::from_wide(&wide[..wide.len() - 1])))
+}
+
+fn locate(program: &str) -> io::Result<Vec<u16>> {
     let name = Path::new(program);
     let trailing_separator =
         program.ends_with('\\') || (!program.starts_with(r"\\?\") && program.ends_with('/'));
@@ -110,38 +116,12 @@ pub(super) fn resolve_program(program: &str, options: &Options) -> io::Result<Ve
     if !program.contains('.') {
         filename.push(".exe");
     }
-    let parent_path = std::env::var_os("PATH");
-    let changed_env =
-        options.env_clear || !options.env.is_empty() || !options.env_remove.is_empty();
-    let explicit_path = options
-        .env
-        .iter()
-        .rev()
-        .find(|(key, _)| key.eq_ignore_ascii_case("PATH"))
-        .map(|(_, value)| OsString::from(value));
-    let path_removed = options
-        .env_remove
-        .iter()
-        .any(|key| key.eq_ignore_ascii_case("PATH"));
-    let child_path = explicit_path.or_else(|| {
-        (!options.env_clear && !path_removed)
-            .then(|| parent_path.clone())
-            .flatten()
-    });
     let mut directories = Vec::new();
-    if changed_env {
-        if let Some(paths) = child_path.as_ref() {
-            directories.extend(std::env::split_paths(paths).filter(|p| !p.as_os_str().is_empty()));
-        }
-    }
     if let Ok(executable) = std::env::current_exe() {
         if let Some(parent) = executable.parent() {
             directories.push(parent.to_path_buf());
         }
     }
-    // CreateProcess also searches the calling process's current directory for
-    // a simple name. The child's configured cwd does not replace this entry.
-    directories.push(std::env::current_dir()?);
     for query in [
         GetSystemDirectoryW as unsafe extern "system" fn(*mut u16, u32) -> u32,
         GetWindowsDirectoryW,
@@ -150,11 +130,17 @@ pub(super) fn resolve_program(program: &str, options: &Options) -> io::Result<Ve
             directories.push(directory);
         }
     }
-    if let Some(paths) = parent_path.as_ref() {
-        directories.extend(std::env::split_paths(paths).filter(|p| !p.as_os_str().is_empty()));
+    if let Some(paths) = std::env::var_os("PATH") {
+        // An empty or relative entry means "wherever the process happens to be".
+        directories.extend(std::env::split_paths(&paths).filter(|p| p.is_absolute()));
     }
     directories
         .into_iter()
         .find_map(|dir| exists(&dir.join(&filename)))
-        .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "program not found"))
+        .ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::NotFound,
+                "no such program in the host's `PATH`",
+            )
+        })
 }

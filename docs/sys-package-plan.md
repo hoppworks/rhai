@@ -13,7 +13,7 @@ New evidence belongs in commit messages, pull requests and CI, not here.
 
 **Reading the status column.** *Accepted* means the owner agreed on 2026-09-29, 2026-09-30 or
 2026-10-02. *Proposed* means this review recommends it and the owner has not decided yet.
-Nothing marked proposed is implemented.
+Rows marked *done* are implemented and can still be changed.
 
 ## 1. Goal and non-goals
 
@@ -26,7 +26,7 @@ access only. Section 7 lists what a script author would also expect from a stand
 
 Trust model: scripts are reviewed by the host owner. An allow-listed program runs with the full
 rights of the host process, and filesystem roots do not restrict it. This is not an OS sandbox.
-Even so, the limits a host configures must hold. Section 3 lists where they do not today.
+Even so, the limits a host configures must hold. Section 3 lists where they did not.
 
 Non-goals: async, shell command strings, changing the host's own environment, sandboxing
 child processes, and support for `no_std`, `no_object` or WASM.
@@ -57,11 +57,11 @@ non-blocking pipes. The observable timeout contract is unchanged.
 |---|---|---|
 | D13, refines D1 | Keep the code in-tree behind the `sys` and `net` features, and keep it free of crate-internal names so that it could move to its own repository. | See 2.3. |
 | D14 | Rename `spawn` to `start`. | `spawn` is a reserved word in Rhai. The fork changes the core token table to permit it. On unmodified Rhai a script calling `spawn(...)` does not parse. `start` is free. |
-| D15 | A child no longer inherits the host environment by default. The host chooses which variables a child inherits and which ones a script may set. | Finding S1 and S2. A block list is not enough: `PATH`, `LD_PRELOAD`, `GIT_SSH_COMMAND` and many others can run code. |
-| D16 | Resolve each allow-listed bare program name to an absolute path when the package is created, using the host's `PATH`. | Finding S2. |
-| D17 | `read_file` and `read_file_blob` obey `max_file_read` while reading, and raise a limit error instead of truncating. | Finding S3. |
-| D18 | Add `max_timeout`, a ceiling that scripts cannot raise. `timeout: ()` then means "the ceiling". Set a finite default. | Finding S4. `net` already works this way. |
-| D19 | Report wrong option types and unknown options as `InvalidInput`, not `Denied`. | Scripts cannot tell a typo from a policy refusal today. |
+| D15, done | A child no longer inherits the host environment by default. The host chooses which variables a child inherits and which ones a script may set. | Finding S1 and S2. A block list is not enough: `PATH`, `LD_PRELOAD`, `GIT_SSH_COMMAND` and many others can run code. |
+| D16, done | Resolve each allow-listed bare program name to an absolute path when the package is created, using the host's `PATH`. | Finding S2. |
+| D17, done | `read_file` and `read_file_blob` obey `max_file_read` while reading, and raise a limit error instead of truncating. | Finding S3. |
+| D18, done | Add `max_timeout`, a ceiling that scripts cannot raise. `timeout: ()` then means "the ceiling". Set a finite default. Implemented as 300 s ceiling and 30 s default; the ceiling also bounds `wait`. | Finding S4. `net` already works this way. |
+| D19, done | Report wrong option types and unknown options as `InvalidInput`, not `Denied`. | Scripts cannot tell a typo from a policy refusal today. |
 | D20, revises the 2026-10-02 decision | In managed mode on Unix, once every remaining group member is a zombie, return the result and add a cleanup diagnostic. | Finding S5. A zombie runs no code. |
 | D21 | Use seconds for every duration, as Rhai's own `sleep` does. | `sys` takes seconds, `net` takes integer milliseconds. |
 | D22 | Support registration under a namespace: `sys::read_file(...)`. | `run`, `exists`, `rename` and `connect` are very general global names. Functions already work through `register_static_module`; methods on `FileHandle` do not yet. |
@@ -99,6 +99,7 @@ for files, environment and processes.
 ## 3. Findings to repair before any release
 
 Each was reproduced on 2026-12-22 on Linux x86_64 with Rust 1.97 through real scripts.
+S1 to S4 are repaired, with contract tests in `tests/sys_process_policy.rs`. S5 is open.
 
 | ID | Finding | Observed | Repair |
 |---|---|---|---|
@@ -108,9 +109,9 @@ Each was reproduced on 2026-12-22 on Linux x86_64 with Rust 1.97 through real sc
 | S4 | A script can remove the host's time limit. | With `default_timeout` 0.3 s, `timeout: ()` let a 1 s program finish. `Engine::on_progress` cannot interrupt a running call either: a stop requested after 0.2 s took effect after 3.1 s. | D18 |
 | S5 | Managed mode fails successful programs in some containers. | `sh -c "sleep 5 & echo hi"` raised `TimedOut` after 1 s. Seven managed-scope tests fail in the same container. The evidence fits orphans that PID 1 reaps late; this was not traced further. | D20 |
 
-S1 is recorded in the accepted process contract as intended behavior ("child environment
-inheritance remains explicit and separate"). It is listed here because a host that sets
-`EnvPolicy::None` will not expect it, and the public guide does not mention it.
+The accepted process contract recorded S1 as intended behavior ("child environment
+inheritance remains explicit and separate"). It still is separate: `child_env` and
+`script_child_env` are their own grants. Only the default changed from everything to nothing.
 
 ## 4. Script-facing contract as implemented
 
@@ -129,7 +130,7 @@ env_vars()                 // Map of every variable the policy exposes
 cwd()                      // String; the process working directory
 ```
 
-Policy: `EnvPolicy::None` (both functions return empty), `EnvPolicy::AllowList(names)`,
+Policy, set with `env`: `EnvPolicy::None` (both functions return empty), `EnvPolicy::AllowList(names)`,
 `EnvPolicy::All`.
 An environment value that cannot be decoded as UTF-8 returns `()` from
 `env_var` and is omitted from `env_vars`; entries with invalid UTF-8 names
@@ -147,7 +148,7 @@ multiple-root rules and regression expectations live in the accepted
 [path contract](https://github.com/hoppworks/rhai/blob/4fcf99bb/.scratch/stdlib-wayfinder/issues/02-filesystem-contract.md#accepted-path-contract).
 
 ```rhai
-read_file(path)                  // String
+read_file(path)                  // String; OutputLimit above max_file_read
 read_file_blob(path)             // Blob
 write_file(path, data)           // data: String or Blob; creates or truncates
 append_file(path, data)
@@ -186,11 +187,11 @@ Policy: each root carries `FsAccess::Read`, `FsAccess::ReadWrite`, or
 let r = run("git", ["status", "--short"]);
 let r = run("git", ["status"], #{
     cwd:        "/repo",          // must be inside a configured fs root
-    env:        #{ GIT_PAGER: "cat" },
-    env_clear:  true,             // start from an empty environment
+    env:        #{ GIT_PAGER: "cat" }, // needs script_child_env
+    env_clear:  true,             // drop what child_env passes on
     env_remove: ["GIT_DIR"],
     stdin:      "input text",     // String or Blob; () closes stdin
-    timeout:    5.0,              // seconds; () means none, even if the host set a default
+    timeout:    5.0,              // seconds; capped at max_timeout, which () selects
     max_output: 1_000_000,        // bytes per stream; exceeding it raises SysError::OutputLimit
 });
 r.success       // bool: code == 0
@@ -209,14 +210,15 @@ r.stderr        // String
 let c = spawn("long-task", [], #{ stdin: "..." });   // same options minus timeout
 c.id            // int
 c.try_wait()    // () while running, else the result map above
-c.wait()        // blocks; result map
+c.wait()        // blocks; result map; Timeout error after max_timeout
 c.wait(10.0)    // blocks up to 10 s; () on timeout
 c.kill()        // best effort; idempotent
 ```
 
 Policy: `ProgramPolicy::None`, `ProgramPolicy::AllowList(names)`, `ProgramPolicy::Any`.
-Names in the allow-list are compared against the program string as given; the config may
-also pin absolute paths. `cwd` is validated against the fs roots. Arguments are always passed
+Names in the allow-list are compared against the program string as given and located once, when
+the package is created. A child inherits only what `child_env` grants, and a script sets only
+what `script_child_env` grants. `cwd` is validated against the fs roots. Arguments are always passed
 as a vector, never through a shell.
 
 The implementation also includes host-selected managed process groups/jobs,
@@ -235,7 +237,9 @@ let cfg = SysConfig::default()
     .fs_root("/srv/app/data", FsAccess::ReadWrite)
     .programs(ProgramPolicy::AllowList(vec!["git".into(), "ffmpeg".into()]))
     .env(EnvPolicy::AllowList(vec!["HOME".into(), "PATH".into()]))
+    .child_env(EnvPolicy::AllowList(vec!["HOME".into(), "PATH".into()]))
     .default_timeout(Some(30.0))
+    .max_timeout(Some(300.0))
     .max_output(8 * 1024 * 1024)
     .kill_on_drop(true);
 
@@ -390,15 +394,15 @@ Fork `main` in a Linux container, Rust 1.97, features `testing-environ,sys,net,m
 226 passed, 9 failed, 3 ignored. Two failures need IPv6, which the container lacks. The other seven are
 managed-scope tests that report a process group still present, as in S5. The clean branch on
 upstream `1efc7139` shows the same nine failures and no others. With default features, all of
-the existing Rhai tests pass (325). Rust 1.66 still builds the core, and 1.77.2 builds `sys` and `net`. macOS and
-Windows were not run for this review; earlier partial runs there are not repeatable evidence.
+the existing Rhai tests pass (325). Rust 1.66 still builds the core, and 1.77.2 builds `sys` and `net`. On GitHub's Linux runner all `sys` and `net`
+tests pass, so the nine failures come from the container.
 
 ## 6. Phases
 
 | Phase | Work | Done when |
 |---|---|---|
 | 0 | Clean fork `main` on current upstream `main`, without evidence logs. | Done 2026-12-22 |
-| 1 | Repair S1 to S4 with a failing test first. Apply D19. | P15 to P18, F24 and R9 pass |
+| 1 | Repair S1 to S4. Apply D19. | Done 2026-12-22 |
 | 2 | Shrink: rewrite the process tests, move fault hooks out of production code, decide on managed mode and D20. Apply D14, D21 and D22. | One test per X row; section 8 is done |
 | 3 | Run everything on macOS and Windows. | All rows pass on three systems |
 | 4 | Fill the first gaps from section 7: path helpers, wall-clock time. | Each has its own short plan |

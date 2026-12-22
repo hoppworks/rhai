@@ -109,16 +109,19 @@ the effective cap. The `unchecked` feature skips those Engine limits, while the 
 applies. Setting `max_file_read` to zero returns no bytes and leaves the cursor in place.
 `read_blob` is unavailable with `no_index`; string operations remain available.
 
-These streaming handles are separate from whole-file functions such as `read_file`, `read_blob`,
-and `write_file`. Whole-file reads use their own behavior and limits; for example, `read_file`
-replaces invalid UTF-8 with U+FFFD, while `FileHandle.read_string` reports invalid UTF-8.
+These streaming handles are separate from whole-file functions such as `read_file`,
+`read_file_blob` and `write_file`. Whole-file reads raise an `OutputLimit` error for a file larger
+than `max_file_read`. `read_file` replaces invalid UTF-8 with U+FFFD, while
+`FileHandle.read_string` reports invalid UTF-8.
 
 ### Host configuration and errors
 
 The Rust host grants capabilities through `SysConfig`. `SysConfig::default()` denies filesystem,
 environment and program access; use `fs_root(path, access)`, `env(policy)` and `programs(policy)`
-to grant only what a script needs. The builder also sets process behavior and read/output limits,
-including `default_timeout`, `max_output`, `max_file_read`, `kill_on_drop`, `allow_batch_files`
+to grant only what a script needs. A child process inherits only the variables granted with
+`child_env(policy)`, and a script can set only those granted with `script_child_env(policy)`. The
+builder also sets process behavior and read/output limits, including `default_timeout`,
+`max_timeout`, `max_output`, `max_file_read`, `kill_on_drop`, `allow_batch_files`
 and `process_scope`. See the [`SysConfig` API](src/packages/sys/config.rs) and
 [`Child` process guide](docs/sys-process.md) for their defaults and effects.
 

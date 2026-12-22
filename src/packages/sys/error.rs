@@ -48,7 +48,7 @@ pub enum SysError {
     },
     /// A child process did not finish within the configured timeout.
     Timeout(String),
-    /// A child process produced more output than the configured limit.
+    /// A child process produced more output, or a file is larger, than the configured limit.
     OutputLimit(String),
     /// A path, file name or environment value is not valid UTF-8.
     NotUtf8(String),
