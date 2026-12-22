@@ -69,6 +69,13 @@ When the host grants environment access, `env_var(name)` returns `()` for an uns
 non-UTF-8 value. `env_vars()` omits entries whose names or values are not valid UTF-8. The
 package does not change the host process environment.
 
+`unix_time()` returns the wall-clock time in seconds since the Unix epoch, the same unit as
+`metadata(path).modified`. `format_time(seconds, format)` formats such a value in UTC and
+`format_local_time(seconds, format)` in the host's time zone, with the
+[`strftime` specifiers of `chrono`](https://docs.rs/chrono/latest/chrono/format/strftime/), for
+example `format_time(metadata("data.bin").modified, "%Y-%m-%d %H:%M:%S")`. These functions need
+no grant.
+
 With `sys` enabled, `open_file(path)` opens a streaming handle in `w+` mode. The mode creates a
 missing file and reads and writes from its current byte cursor, while preserving the contents of
 an existing file. Pass a mode explicitly to select other behavior:
