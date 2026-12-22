@@ -22,8 +22,9 @@ New features
 ------------
 
 * New `no_ast` feature that excludes the `AST`, its interpreter, the tokenizer, parser and optimizer for a minimized build.  Under this feature flag, the Rhai Grain VM is the only venue to evaluate a script.
-* New `sys` feature with the `SysPackage` (`rhai::packages::sys`), giving scripts host-controlled access to environment variables and the filesystem. Access is denied by default and granted per directory root, per variable and per program through `SysConfig`; filesystem confinement is enforced by [`cap-std`](https://crates.io/crates/cap-std). Errors are raised as catchable `SysError` values. Child processes follow in a later release.
+* New `sys` feature with the `SysPackage` (`rhai::packages::sys`), giving scripts host-controlled access to environment variables and the filesystem. Access is denied by default and granted per directory root, per variable and per program through `SysConfig`; filesystem confinement is enforced by [`cap-std`](https://crates.io/crates/cap-std). Errors are raised as catchable `SysError` values. Scripts can also run and spawn child processes on Unix and Windows; Windows process support is still in progress and its native acceptance is incomplete. See [Child process access](docs/sys-process.md).
 * Add streaming file handles to the `sys` package with `open_file`, cursor-based reads and writes, and seeking. Reads are bounded by `SysConfig::max_file_read` and any stricter checked Engine limit. See [`examples/sys.rs`](examples/sys.rs).
+* New `net` feature with the `NetPackage` (`rhai::packages::net`), giving scripts host-controlled TCP access. Access is denied by default; `NetConfig` grants connecting and listening separately, each for an exact numeric address and port. Timeouts, bytes per read or write, and open handles are all bounded by the host. Errors are raised as catchable `NetError` values. See [`examples/net.rs`](examples/net.rs).
 
 Enhancements
 ------------
