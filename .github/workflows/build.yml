@@ -33,19 +33,19 @@ jobs:
       - uses: actions-rs/cargo@v1
         with:
           command: check
-          args: "--features decimal,metadata,serde,debugging,grain"
+          args: "--features decimal,metadata,serde,debugging,grain,sys,net"
 
-  # the optional `sys` and `net` packages need a newer Rust version than the core
-  sys_net_msrv:
-    name: Sys/Net MSRV
-    runs-on: ubuntu-latest
+  # `sys` needs a newer Rust version on Windows, because `cap-std` does
+  sys_windows_msrv:
+    name: Sys Windows MSRV
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - run: cp Cargo.sys-msrv.lock Cargo.lock
+      - run: cp Cargo.msrv.lock Cargo.lock
       - uses: actions-rs/toolchain@v1
         with:
           profile: minimal
-          toolchain: 1.77.2
+          toolchain: 1.74.0
           override: true
       - uses: actions-rs/cargo@v1
         with:

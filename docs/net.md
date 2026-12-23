@@ -2,7 +2,7 @@
 
 The optional `net` feature adds [`NetPackage`](../src/packages/net/mod.rs) for granting scripts
 specific TCP endpoints. It is separate from `sys`, and either feature can be enabled alone. It
-targets Rust 1.77.2 as its minimum version and requires `std`, so it cannot build on WASM or
+requires `std`, so it cannot build on WASM or
 `no_std` targets. It covers plain TCP only: there is no hostname lookup, TLS or UDP.
 
 ## Grants

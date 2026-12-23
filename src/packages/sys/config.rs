@@ -138,7 +138,6 @@ pub struct SysConfig {
     pub(crate) max_file_read: usize,
     pub(crate) max_open_files: usize,
     pub(crate) kill_on_drop: bool,
-    pub(crate) allow_batch_files: bool,
     pub(crate) process_scope: ProcessScope,
 }
 
@@ -156,7 +155,6 @@ impl Default for SysConfig {
             max_file_read: 8 * 1024 * 1024,
             max_open_files: 64,
             kill_on_drop: true,
-            allow_batch_files: false,
             process_scope: ProcessScope::DirectChild,
         }
     }
@@ -326,17 +324,6 @@ impl SysConfig {
     #[must_use]
     pub const fn kill_on_drop(mut self, kill: bool) -> Self {
         self.kill_on_drop = kill;
-        self
-    }
-
-    /// Allow running `.bat` and `.cmd` files on Windows. Default `false`.
-    ///
-    /// Batch files are interpreted by `cmd.exe`, which parses arguments itself. Rust's
-    /// standard library escapes them correctly since 1.77.2 (CVE-2024-24576), but refusing
-    /// them by default removes the whole class of problems.
-    #[must_use]
-    pub const fn allow_batch_files(mut self, allow: bool) -> Self {
-        self.allow_batch_files = allow;
         self
     }
 }

@@ -76,9 +76,9 @@ fuzz = ["arbitrary", "rust_decimal?/rust-fuzz", "serde", "grain"]
 ## Enable the [Rhai Grain](grain/index.html) bytecodes compiler and VM
 grain = []
 ## Enable the `sys` package: host-controlled access to the environment, filesystem and child processes
-## (requires `std`; incompatible with `no_std`, `no_object` and WASM targets; MSRV 1.77.2).
+## (requires `std`; incompatible with `no_std`, `no_object` and WASM targets; needs Rust 1.74 on Windows).
 sys = ["std", "dep:cap-std", "dep:libc", "dep:windows-sys"]
-## Enable the optional host-controlled TCP package (requires `std`; incompatible with `no_std` and WASM targets; MSRV 1.77.2).
+## Enable the optional host-controlled TCP package (requires `std`; incompatible with `no_std` and WASM targets).
 net = ["std"]
 ## Use [`compact_str`](https://crates.io/crates/compact_str) instead of the unmaintained [`smartstring`](https://crates.io/crates/smartstring) for identifiers and object map keys (changes the key type of `Map`).
 compact_str = ["dep:compact_str"]
@@ -216,13 +216,13 @@ codegen-units = 1
 #panic = 'abort'     # remove stack backtrace for no-std
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
-cap-std = { version = "4.0", optional = true }
+cap-std = { version = "3.4.6", optional = true }
 
 [target.'cfg(unix)'.dependencies]
-libc = { version = "0.2.189", optional = true }
+libc = { version = "0.2.163", optional = true }
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61.2", optional = true, features = ["Win32_Foundation", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_Diagnostics_ToolHelp", "Win32_System_JobObjects", "Win32_System_SystemInformation", "Win32_System_Threading"] }
+windows-sys = { version = "0.59", optional = true, features = ["Win32_Foundation", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_Diagnostics_ToolHelp", "Win32_System_JobObjects", "Win32_System_SystemInformation", "Win32_System_Threading"] }
 
 [target.'cfg(target_family = "wasm")'.dependencies]
 web-time = { version = "1.1.0" } # WASM implementation of std::time::Instant

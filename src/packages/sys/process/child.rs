@@ -80,16 +80,15 @@ fn launch(
     raw: bool,
 ) -> Res<(Supervisor, Option<Duration>)> {
     let executable = state.programs.find(&state.config.programs, program)?;
-    if cfg!(windows) && !state.config.allow_batch_files {
+    if cfg!(windows) {
+        // `cmd.exe` parses the arguments of batch files itself, and Rust before 1.77.2 does not
+        // protect them from that (CVE-2024-24576).
         // Windows ignores trailing dots and spaces in file names.
         let file = executable.to_string_lossy().to_ascii_lowercase();
         let file = file.trim_end_matches(['.', ' ']);
         let is_batch = file.ends_with(".bat") || file.ends_with(".cmd");
         if is_batch {
-            return Err(SysError::Denied(
-                "batch files are not allowed by host configuration".into(),
-            )
-            .into());
+            return Err(SysError::Denied("batch files are not allowed".into()).into());
         }
     }
     let Options {

@@ -45,7 +45,7 @@ pub(super) enum FsState {
 }
 
 /// An open file and its place among the files a package may keep open.
-struct OpenFile {
+pub struct OpenFile {
     file: std::fs::File,
     _slot: Slot,
 }
