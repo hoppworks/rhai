@@ -691,15 +691,19 @@ fn copying_keeps_the_permissions() {
     }
 }
 
-/// A sparse file uses no space, but copying it writes every byte.
+/// On Unix, a sparse file uses no space, but copying it writes every byte.
 #[test]
 fn copying_is_limited() {
     let t = TempDir::new();
     t.write("target", "old");
     let config = SysConfig::default().fs_root(t.path(), FsAccess::ReadWrite);
-    let e = engine(config.clone());
-    let script = r#"open_file("huge").set_file_len(1099511627776); copy_file("huge", "target")"#;
-    assert_eq!(err_kind(&e, script), "OutputLimit");
+    // Windows reserves the space at once.
+    if cfg!(unix) {
+        let e = engine(config.clone());
+        let script =
+            r#"open_file("huge").set_file_len(1099511627776); copy_file("huge", "target")"#;
+        assert_eq!(err_kind(&e, script), "OutputLimit");
+    }
     let e = engine(config.max_file_copy(3));
     e.run(r#"write_file("a", "abc"); copy_file("a", "b"); write_file("a", "abcd")"#)
         .unwrap();
