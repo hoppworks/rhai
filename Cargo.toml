@@ -1,5 +1,5 @@
 [workspace]
-members = [".", "codegen", "codegen/tests/custom_root", "packages/core", "packages/env", "packages/fs", "packages/net", "packages/process", "packages/system"]
+members = [".", "codegen", "codegen/tests/custom_root", "stdlib"]
 
 [package]
 name = "rhai"

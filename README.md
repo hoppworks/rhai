@@ -53,7 +53,7 @@ Standard features
 * Serialization/deserialization support via [serde](https://crates.io/crates/serde) (requires the `serde` feature).
 * Support for [minimal builds](https://rhai.rs/book/start/builds/minimal.html) by excluding unneeded language [features](https://rhai.rs/book/start/features.html).
 * A [debugging](https://rhai.rs/book/engine/debugging) interface.
-* Separate [packages for files, environment variables, programs and TCP connections](packages/README.md), limited to what the host allows.
+* The separate crate [`rhai-stdlib`](stdlib/README.md) gives scripts files, environment variables, programs and TCP connections, limited to what the host allows.
 
 
 Protected against attacks

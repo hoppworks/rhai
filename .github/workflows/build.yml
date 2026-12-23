@@ -37,11 +37,11 @@ jobs:
       - uses: actions-rs/cargo@v1
         with:
           command: check
-          args: "-p rhai-system"
+          args: "-p rhai-stdlib"
 
-  # `rhai-system` needs a newer Rust version on Windows, because `cap-std` does
-  system_windows_msrv:
-    name: System Windows MSRV
+  # `rhai-stdlib` needs a newer Rust version on Windows, because `cap-std` does
+  stdlib_windows_msrv:
+    name: Stdlib Windows MSRV
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -54,7 +54,7 @@ jobs:
       - uses: actions-rs/cargo@v1
         with:
           command: check
-          args: "-p rhai-system --lib --locked"
+          args: "-p rhai-stdlib --lib --locked"
 
   # typical build with various feature combinations
   build:
@@ -90,11 +90,11 @@ jobs:
           - "--features testing-environ,no_module,serde,metadata,internals,debugging,grain"
           - "--features testing-environ,no_time,serde,metadata,internals,debugging,grain"
           - "--features testing-environ,no_closure,serde,metadata,internals,debugging,grain"
-          - "-p rhai-system-core -p rhai-system-env -p rhai-system-fs -p rhai-system-net -p rhai-system-process -p rhai-system"
-          - "-p rhai-system-core -p rhai-system-env -p rhai-system-fs -p rhai-system-net -p rhai-system-process -p rhai-system --features rhai-system/sync,rhai-system/metadata,rhai-system-net/testing-environ"
-          - "-p rhai-system-core -p rhai-system-env -p rhai-system-fs -p rhai-system-net -p rhai-system-process -p rhai-system --features rhai-system/sync,rhai-system/metadata,rhai-system/no_index"
-          - "-p rhai-system-process"
-          - "-p rhai-system-net --features no_object"
+          - "-p rhai-stdlib"
+          - "-p rhai-stdlib --features sync,metadata"
+          - "-p rhai-stdlib --features sync,metadata,no_index"
+          - "-p rhai-stdlib --no-default-features --features process"
+          - "-p rhai-stdlib --no-default-features --features net,no_object"
           - "--features testing-environ,compact_str,serde,metadata,internals,debugging,grain"
           - "--features testing-environ,sync,no_time,no_function,no_float,no_position,no_optimize,no_module,no_closure,no_custom_syntax,metadata,serde,unchecked,debugging,grain"
           - "--features testing-environ,no_time,no_function,no_float,no_position,no_index,no_object,no_optimize,no_module,no_closure,no_custom_syntax,unchecked,grain"
@@ -107,8 +107,8 @@ jobs:
           # macOS runs on Intel because GitHub is short of Arm machines
           - {toolchain: stable, os: windows-latest, experimental: false, flags: ""}
           - {toolchain: stable, os: macos-26-intel, experimental: false, flags: ""}
-          - {toolchain: stable, os: windows-latest, experimental: false, flags: "-p rhai-system-core -p rhai-system-env -p rhai-system-fs -p rhai-system-net -p rhai-system-process -p rhai-system"}
-          - {toolchain: stable, os: macos-26-intel, experimental: false, flags: "-p rhai-system-core -p rhai-system-env -p rhai-system-fs -p rhai-system-net -p rhai-system-process -p rhai-system"}
+          - {toolchain: stable, os: windows-latest, experimental: false, flags: "-p rhai-stdlib"}
+          - {toolchain: stable, os: macos-26-intel, experimental: false, flags: "-p rhai-stdlib"}
           - {toolchain: beta, os: ubuntu-latest, experimental: false, flags: "--features unstable"}
           - {toolchain: nightly, os: ubuntu-latest, experimental: true, flags: "--features unstable"}
       fail-fast: false
