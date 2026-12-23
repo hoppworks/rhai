@@ -615,7 +615,7 @@ mod unix {
                 let SysError::Process { cause, report } = &error else {
                     panic!("{error}")
                 };
-                assert!(matches!(cause, rhai_stdlib::ProcessCause::Io { .. }));
+                assert!(matches!(**cause, SysError::Io { .. }));
                 assert_eq!(report.stdout(), "hi\n");
                 assert_eq!(report.exit_code(), None);
             }

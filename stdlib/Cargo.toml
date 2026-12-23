@@ -34,8 +34,6 @@ no_float = ["rhai/no_float"]
 no_object = ["rhai/no_object"]
 ## Match the feature of Rhai.
 unchecked = ["rhai/unchecked"]
-## For the tests of this crate only.
-testing-environ = []
 
 [dependencies]
 rhai = { path = "..", version = "1.27.0", default-features = false, features = ["std"] }

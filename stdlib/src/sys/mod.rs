@@ -8,14 +8,12 @@ mod env;
 mod error;
 #[cfg(feature = "fs")]
 mod fs;
-#[cfg(any(feature = "fs", feature = "process"))]
-mod limit;
 #[cfg(feature = "process")]
 mod process;
-#[cfg_attr(not(any(feature = "fs", feature = "process")), allow(dead_code))]
+#[cfg_attr(not(feature = "process"), allow(dead_code))]
 mod report;
 
-pub use config::{EnvPolicy, FsAccess, FsPolicy, FsRoot, ProcessScope, ProgramPolicy, SysConfig};
+pub use config::{EnvPolicy, FsAccess, ProcessScope, ProgramPolicy, SysConfig};
 #[cfg(feature = "env")]
 pub use env::EnvPackage;
 pub use error::SysError;
@@ -23,7 +21,7 @@ pub use error::SysError;
 pub use fs::FsPackage;
 #[cfg(feature = "process")]
 pub use process::{Child, ProcessPackage};
-pub use report::{ProcessCause, ProcessExit, ProcessReport};
+pub use report::ProcessReport;
 
 use rhai::packages::Package;
 use rhai::{Module, Shared};

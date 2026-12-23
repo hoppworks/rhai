@@ -33,6 +33,8 @@ compile_error!("only Unix and Windows are supported");
 ))]
 compile_error!("`fs`, `env` and `process` need object maps, so only `net` works with `no_object`");
 
+#[cfg(any(feature = "fs", feature = "process", feature = "net"))]
+mod limit;
 #[cfg(feature = "net")]
 mod net;
 #[cfg(any(feature = "fs", feature = "env", feature = "process", feature = "net"))]

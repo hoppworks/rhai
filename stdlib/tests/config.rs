@@ -1,6 +1,6 @@
 #![cfg(any(feature = "fs", feature = "env", feature = "process"))]
 
-use rhai_stdlib::{EnvPolicy, FsAccess, FsPolicy, ProgramPolicy, SysConfig};
+use rhai_stdlib::{EnvPolicy, FsAccess, ProgramPolicy, SysConfig};
 
 #[test]
 fn policies() {
@@ -15,7 +15,6 @@ fn policies() {
     assert!(!ProgramPolicy::None.allows("rm"));
     assert!(ProgramPolicy::AllowList(vec!["git".into()]).allows("git"));
     assert!(!ProgramPolicy::AllowList(vec!["git".into()]).allows("/usr/bin/git"));
-    assert_eq!(FsPolicy::default(), FsPolicy::Roots(Vec::new()));
     assert!(
         FsAccess::Read < FsAccess::ReadWrite && FsAccess::ReadWrite < FsAccess::ReadWriteDelete
     );

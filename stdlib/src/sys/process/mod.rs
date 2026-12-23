@@ -10,7 +10,7 @@ mod platform;
 mod platform;
 mod supervisor;
 
-use crate::sys::limit::Slots;
+use crate::limit::Slots;
 use crate::{SysConfig, SysError};
 pub use child::Child;
 use rhai::packages::Package;

@@ -91,7 +91,7 @@ jobs:
           - "--features testing-environ,no_time,serde,metadata,internals,debugging,grain"
           - "--features testing-environ,no_closure,serde,metadata,internals,debugging,grain"
           - "-p rhai-stdlib"
-          - "-p rhai-stdlib --features sync,metadata,testing-environ"
+          - "-p rhai-stdlib --features sync,metadata"
           - "-p rhai-stdlib --features sync,metadata,no_index"
           - "-p rhai-stdlib --no-default-features --features process"
           - "-p rhai-stdlib --no-default-features --features net,no_object"

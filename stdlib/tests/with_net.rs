@@ -1,39 +1,15 @@
 #![cfg(all(feature = "fs", feature = "net"))]
 
+mod support;
+
 use rhai::packages::Package;
 use rhai::{Engine, EvalAltResult};
 use rhai_stdlib::{FsAccess, SysConfig, SysError, SysPackage};
 use rhai_stdlib::{NetConfig, NetError, NetPackage};
 use std::io::{Read, Write};
 use std::net::TcpListener;
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
-
-struct TempDir(PathBuf);
-
-impl TempDir {
-    fn new() -> Self {
-        static NEXT: AtomicUsize = AtomicUsize::new(0);
-        let path = std::env::temp_dir().join(format!(
-            "rhai-combined-sys-net-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        std::fs::create_dir(&path).expect("create unique fixture root");
-        Self(path)
-    }
-
-    fn path(&self) -> &Path {
-        &self.0
-    }
-}
-
-impl Drop for TempDir {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
+use support::TempDir;
 
 struct PeerThread(Option<std::thread::JoinHandle<(Vec<u8>, Vec<u8>)>>);
 

@@ -1,19 +1,14 @@
 #![cfg(all(feature = "net", not(feature = "no_object")))]
 
+mod net_support;
+
+use net_support::engine;
 use rhai::packages::Package;
 use rhai::{Engine, Scope};
 use rhai_stdlib::{NetConfig, NetPackage};
 use std::io::Read;
 use std::net::{SocketAddr, TcpStream};
 use std::time::{Duration, Instant};
-
-fn build_engine(config: NetConfig) -> Engine {
-    let mut engine = Engine::new();
-    NetPackage::new(config)
-        .expect("NetPackage::new")
-        .register_into_engine(&mut engine);
-    engine
-}
 
 fn build_engine_with_package(package: &NetPackage) -> Engine {
     let mut engine = Engine::new();
@@ -48,7 +43,7 @@ fn retry_accept_until_deadline(
 #[test]
 fn authorized_listener_accepts_an_independent_peer() {
     let config = NetConfig::default().allow_listen("127.0.0.1:0".parse().unwrap());
-    let engine = build_engine(config);
+    let engine = engine(config);
     let mut scope = Scope::new();
     engine
         .run_with_scope(&mut scope, r#"let listener = listen("127.0.0.1", 0);"#)
@@ -87,12 +82,12 @@ fn ipv6_port_zero_listener_uses_its_own_grant_and_reports_real_peer_bytes() {
         NetConfig::default().allow_listen("127.0.0.1:0".parse().unwrap()),
         NetConfig::default().allow_listen("[::1]:1".parse().unwrap()),
     ] {
-        let denied = build_engine(config)
+        let denied = engine(config)
             .eval::<bool>(r#"let denied = false; try { listen("::1", 0); } catch (err) { denied = err.kind == "Denied" && err.op == "listen"; } denied"#)
             .unwrap();
         assert!(denied, "IPv6 port0 listen needs its own exact listen grant");
     }
-    let engine = build_engine(NetConfig::default().allow_listen("[::1]:0".parse().unwrap()));
+    let engine = engine(NetConfig::default().allow_listen("[::1]:0".parse().unwrap()));
     let mut scope = Scope::new();
     engine
         .run_with_scope(&mut scope, r#"let listener = listen("::1", 0);"#)
@@ -150,9 +145,8 @@ fn denied_and_invalid_listener_endpoints_never_bind() {
     } else {
         endpoint.port() + 1
     };
-    let engine = build_engine(
-        NetConfig::default().allow_listen(SocketAddr::new(endpoint.ip(), mismatched_port)),
-    );
+    let engine =
+        engine(NetConfig::default().allow_listen(SocketAddr::new(endpoint.ip(), mismatched_port)));
     let denied = engine
         .eval::<bool>(&format!(
             r#"let denied = false; try {{ listen("127.0.0.1", {}); }} catch (err) {{ denied = err.kind == "Denied" && err.op == "listen" && err.target == "127.0.0.1:{}" && err.io_kind == (); }} denied"#,
@@ -203,7 +197,7 @@ fn denied_and_invalid_listener_endpoints_never_bind() {
 fn bind_failure_releases_listener_quota() {
     let occupied = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let endpoint = occupied.local_addr().unwrap();
-    let engine = build_engine(NetConfig::default().allow_listen(endpoint).max_handles(1));
+    let engine = engine(NetConfig::default().allow_listen(endpoint).max_handles(1));
     let failures = engine
         .eval::<bool>(&format!(
             r#"let first = ""; try {{ listen("127.0.0.1", {}); }} catch (err) {{ first = err.kind; }} let second = ""; try {{ listen("127.0.0.1", {}); }} catch (err) {{ second = err.kind; }} first == "Io" && second == "Io""#,
@@ -220,7 +214,7 @@ fn no_client_accept_times_out_with_catchable_net_error() {
         .allow_listen("127.0.0.1:0".parse().unwrap())
         .accept_timeout(Duration::from_millis(40))
         .max_handles(2);
-    let engine = build_engine(config);
+    let engine = engine(config);
     let started = std::time::Instant::now();
     let timed_out = engine
         .eval::<bool>(
@@ -239,7 +233,7 @@ fn no_client_accept_times_out_with_catchable_net_error() {
 
 #[test]
 fn quota_retry_deadline_expires_under_a_real_saturated_handle_limit() {
-    let engine = build_engine(
+    let engine = engine(
         NetConfig::default()
             .allow_listen("127.0.0.1:0".parse().unwrap())
             .max_handles(1),
@@ -359,7 +353,7 @@ fn closing_a_clone_unblocks_an_accept_waiting_on_shared_quota() {
 
 #[test]
 fn listener_clones_share_close_and_final_drop_releases_the_bind() {
-    let engine = build_engine(NetConfig::default().allow_listen("127.0.0.1:0".parse().unwrap()));
+    let engine = engine(NetConfig::default().allow_listen("127.0.0.1:0".parse().unwrap()));
     let mut scope = Scope::new();
     engine
         .run_with_scope(

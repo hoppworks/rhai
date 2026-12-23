@@ -2,7 +2,6 @@
 //! carries it.
 
 use rhai::{Dynamic, Map, INT};
-use std::io;
 
 /// Final status of a process when one is available.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -10,6 +9,7 @@ pub enum ProcessExit {
     /// The process exited with this numeric status.
     Code(i32),
     /// On Unix, the process was terminated by this signal number.
+    #[cfg_attr(windows, allow(dead_code))]
     Signal(i32),
 }
 
@@ -96,68 +96,5 @@ impl ProcessReport {
         map.insert("stderr_complete".into(), self.stderr_complete.into());
         map.insert("cleanup_complete".into(), self.cleanup_complete.into());
         map
-    }
-}
-
-/// Primary failure cause for an operation that produced a process report.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ProcessCause {
-    /// An operating-system I/O error.
-    Io {
-        /// Operation that failed.
-        op: &'static str,
-        /// Program or resource involved.
-        target: String,
-        /// Operating-system error category.
-        kind: io::ErrorKind,
-        /// Human-readable operating-system error detail.
-        message: String,
-    },
-    /// A process exceeded its configured deadline.
-    Timeout(String),
-    /// A process exceeded its configured output limit.
-    OutputLimit(String),
-}
-
-impl ProcessCause {
-    pub(crate) const fn kind(&self) -> &'static str {
-        match self {
-            Self::Io { .. } => "Io",
-            Self::Timeout(..) => "Timeout",
-            Self::OutputLimit(..) => "OutputLimit",
-        }
-    }
-    pub(crate) fn io_kind(&self) -> Option<io::ErrorKind> {
-        if let Self::Io { kind, .. } = self {
-            Some(*kind)
-        } else {
-            None
-        }
-    }
-    pub(crate) fn op(&self) -> Option<&'static str> {
-        if let Self::Io { op, .. } = self {
-            Some(*op)
-        } else {
-            None
-        }
-    }
-    pub(crate) fn target(&self) -> Option<&str> {
-        if let Self::Io { target, .. } = self {
-            Some(target)
-        } else {
-            None
-        }
-    }
-    pub(crate) fn display(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Io {
-                op,
-                target,
-                kind,
-                message,
-            } => write!(f, "Io ({kind:?}): cannot {op} `{target}`: {message}"),
-            Self::Timeout(msg) => write!(f, "Timeout: {msg}"),
-            Self::OutputLimit(msg) => write!(f, "OutputLimit: {msg}"),
-        }
     }
 }

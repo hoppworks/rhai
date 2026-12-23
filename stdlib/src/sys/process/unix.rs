@@ -1,6 +1,6 @@
 //! Unix parts of process execution: program lookup, working directory and process groups.
 
-use crate::ProcessExit;
+use crate::sys::report::ProcessExit;
 use rustix::io::Errno;
 use rustix::process::{
     kill_process_group, test_kill_process_group, waitid, waitpid, Pid, Signal, WaitId,

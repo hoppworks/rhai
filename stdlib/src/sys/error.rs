@@ -1,6 +1,6 @@
 //! The error that scripts and the host get.
 
-use crate::{ProcessCause, ProcessReport};
+use crate::ProcessReport;
 use rhai::plugin::*;
 use rhai::{Dynamic, EvalAltResult, Module, Position};
 use std::error::Error;
@@ -53,7 +53,7 @@ pub enum SysError {
     /// A process operation failed; the report preserves the observed partial result.
     Process {
         /// Primary process failure.
-        cause: ProcessCause,
+        cause: Box<SysError>,
         /// Captured output and state of the process.
         report: Box<ProcessReport>,
     },
@@ -62,7 +62,7 @@ pub enum SysError {
 impl SysError {
     /// Name of the variant, e.g. `Denied`.
     #[must_use]
-    pub const fn kind(&self) -> &'static str {
+    pub fn kind(&self) -> &'static str {
         match self {
             Self::Denied(..) => "Denied",
             Self::InvalidInput(..) => "InvalidInput",
@@ -75,7 +75,7 @@ impl SysError {
 
     /// Build an [`SysError::Io`] from an [`io::Error`].
     #[must_use]
-    pub fn io(op: &'static str, target: impl Into<String>, source: &io::Error) -> Self {
+    pub(crate) fn io(op: &'static str, target: impl Into<String>, source: &io::Error) -> Self {
         Self::Io {
             op,
             target: target.into(),
@@ -129,33 +129,27 @@ mod sys_error_functions {
     pub fn io_kind(err: &mut SysError) -> Dynamic {
         match err {
             SysError::Io { kind, .. } => format!("{kind:?}").into(),
-            SysError::Process { cause, .. } => cause
-                .io_kind()
-                .map(|kind| format!("{kind:?}").into())
-                .unwrap_or(Dynamic::UNIT),
+            SysError::Process { cause, .. } => io_kind(cause),
             _ => Dynamic::UNIT,
         }
     }
-    /// For `Io` errors and process I/O errors, the operation that failed for process I/O errors, e.g. `read file`.
+    /// For `Io` errors and process errors caused by I/O, the operation that failed, e.g. `read file`.
     /// `()` when no operation is available.
     #[rhai_fn(get = "op", pure)]
     pub fn op(err: &mut SysError) -> Dynamic {
         match err {
             SysError::Io { op, .. } => (*op).into(),
-            SysError::Process { cause, .. } => cause.op().map(Into::into).unwrap_or(Dynamic::UNIT),
+            SysError::Process { cause, .. } => op(cause),
             _ => Dynamic::UNIT,
         }
     }
-    /// For `Io` errors, or process errors caused by I/O, the resource involved in process I/O failures, such as a path or program.
+    /// For `Io` errors and process errors caused by I/O, the resource involved, such as a path or program.
     /// `()` when no resource target is available.
     #[rhai_fn(get = "target", pure)]
     pub fn target(err: &mut SysError) -> Dynamic {
         match err {
             SysError::Io { target, .. } => target.clone().into(),
-            SysError::Process { cause, .. } => cause
-                .target()
-                .map(|s| s.to_owned().into())
-                .unwrap_or(Dynamic::UNIT),
+            SysError::Process { cause, .. } => target(cause),
             _ => Dynamic::UNIT,
         }
     }
@@ -192,7 +186,7 @@ impl fmt::Display for SysError {
             } => write!(f, "Io ({kind:?}): cannot {op} `{target}`: {message}"),
             Self::Timeout(msg) => write!(f, "Timeout: {msg}"),
             Self::OutputLimit(msg) => write!(f, "OutputLimit: {msg}"),
-            Self::Process { cause, .. } => cause.display(f),
+            Self::Process { cause, .. } => cause.fmt(f),
         }
     }
 }

@@ -18,19 +18,30 @@ pub struct NetError {
 }
 
 impl NetError {
-    pub(crate) fn invalid(
+    fn new(
+        kind: &'static str,
+        io_kind: Option<io::ErrorKind>,
         op: &'static str,
         target: impl Into<String>,
         message: impl Into<String>,
     ) -> Self {
         Self {
-            kind: "InvalidInput",
+            kind,
             message: message.into(),
-            io_kind: Some(io::ErrorKind::InvalidInput),
+            io_kind,
             op,
             target: target.into(),
             partial_bytes: 0,
         }
+    }
+
+    pub(crate) fn invalid(
+        op: &'static str,
+        target: impl Into<String>,
+        message: impl Into<String>,
+    ) -> Self {
+        let io_kind = Some(io::ErrorKind::InvalidInput);
+        Self::new("InvalidInput", io_kind, op, target, message)
     }
 
     pub(crate) fn resource_limit(
@@ -38,14 +49,7 @@ impl NetError {
         target: impl Into<String>,
         message: impl Into<String>,
     ) -> Self {
-        Self {
-            kind: "ResourceLimit",
-            message: message.into(),
-            io_kind: None,
-            op,
-            target: target.into(),
-            partial_bytes: 0,
-        }
+        Self::new("ResourceLimit", None, op, target, message)
     }
 
     pub(crate) fn denied(
@@ -53,33 +57,15 @@ impl NetError {
         target: impl Into<String>,
         message: impl Into<String>,
     ) -> Self {
-        Self {
-            kind: "Denied",
-            message: message.into(),
-            io_kind: None,
-            op,
-            target: target.into(),
-            partial_bytes: 0,
-        }
+        Self::new("Denied", None, op, target, message)
     }
 
     pub(crate) fn io(op: &'static str, target: impl Into<String>, source: &io::Error) -> Self {
-        let kind = if matches!(
-            source.kind(),
-            io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock
-        ) {
-            "Timeout"
-        } else {
-            "Io"
+        let kind = match source.kind() {
+            io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock => "Timeout",
+            _ => "Io",
         };
-        Self {
-            kind,
-            message: source.to_string(),
-            io_kind: Some(source.kind()),
-            op,
-            target: target.into(),
-            partial_bytes: 0,
-        }
+        Self::new(kind, Some(source.kind()), op, target, source.to_string())
     }
 
     pub(crate) fn with_partial_bytes(mut self, partial_bytes: usize) -> Self {

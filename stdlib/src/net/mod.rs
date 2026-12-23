@@ -13,11 +13,11 @@ pub use stream::NetStream;
 pub(crate) const MAX_READ_BYTES: usize = 1024 * 1024;
 pub(crate) const MAX_WRITE_BYTES: usize = 1024 * 1024;
 
+use crate::limit::{Slot, Slots};
 use crate::register::reg;
 use rhai::packages::Package;
 use rhai::{Dynamic, Module, Shared};
 use std::net::{IpAddr, SocketAddr, TcpStream};
-use std::sync::atomic::AtomicUsize;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -45,91 +45,58 @@ fn script_timeout(
 /// Host policy for outgoing TCP connections.
 pub(crate) struct NetState {
     config: NetConfig,
-    open_handles: Arc<AtomicUsize>,
+    open_handles: Slots,
 }
 
-/// Gives scripts access to TCP endpoints.
+impl NetState {
+    /// Take a place among the open streams and listeners.
+    fn reserve(&self, op: &'static str, target: String) -> Result<Slot, NetError> {
+        self.open_handles
+            .reserve(self.config.max_handles)
+            .ok_or_else(|| NetError::resource_limit(op, target, "host TCP handle limit is reached"))
+    }
+}
+
+/// Gives scripts access to the TCP endpoints that the host grants.
 ///
-/// The package starts with no grants. Hosts grant exact numeric socket endpoints with
-/// [`NetConfig`] before registering a [`NetPackage`] with an engine. Connect and
-/// listen grants are separate and match exact numeric socket endpoints.
-/// With `no_object`, use the registered free-function forms (for example,
-/// `write_all_string(stream, "hello")`, `peer_addr(stream)`, and
-/// `accept(listener, 1)`) because dot syntax is unavailable.
+/// [`docs/net.md`](https://github.com/hoppworks/rhai/blob/main/stdlib/docs/net.md) describes the
+/// script functions and their limits.
 ///
-/// # Bounds and shared handles
+/// ```
+/// use rhai::packages::Package;
+/// use rhai_stdlib::{NetConfig, NetPackage};
 ///
-/// All host deadlines must be finite, positive and representable. Script timeout
-/// arguments are positive numbers of seconds and can only shorten the host
-/// ceiling. Each read or write is bounded by the host byte cap (at most 1 MiB);
-/// checked Engine string/blob limits can lower it further. Host caps remain active
-/// under `unchecked`. Blob operations are omitted under `no_index`.
+/// let config = NetConfig::default().allow_connect("127.0.0.1:7000".parse()?);
 ///
-/// Stream clones share the socket, receive cursor and closed/half-closed state.
-/// `shutdown_write` sends an outgoing EOF while allowing incoming reads;
-/// `shutdown_read` closes the receive direction. `close` closes both directions
-/// for every clone. A text read decodes its received bytes lossily; a UTF-8 sequence
-/// split across TCP reads is not preserved by separate text calls. Use blob reads
-/// and an incremental decoder when exact bytes or split UTF-8 matter.
-///
-/// `write_string`/`write_blob` return the count accepted by one socket write.
-/// `write_all_string`/`write_all_blob` continue within one deadline; errors expose
-/// `partial_bytes` for this call. A successful write confirms socket acceptance,
-/// so an application protocol still needs a peer acknowledgement when required.
-///
-/// Run the bounded loopback example with
-/// `cargo run --example net`. The same example supports
-/// `--features no_object`; it grants only its own numeric loopback endpoint,
-/// half-closes after sending, and checks the independent peer bytes and reply.
+/// let mut engine = rhai::Engine::new();
+/// NetPackage::new(config)?.register_into_engine(&mut engine);
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 #[derive(Clone)]
 pub struct NetPackage(Shared<Module>);
 
 impl NetPackage {
-    /// Build a package using the supplied host grants and connect deadline.
+    /// Create the package with what `config` grants.
+    ///
+    /// Fails when a limit is outside its range.
     pub fn new(config: NetConfig) -> Result<Self, NetError> {
-        if config.connect_timeout.is_zero()
-            || std::time::Instant::now()
-                .checked_add(config.connect_timeout)
-                .is_none()
-        {
-            return Err(NetError::invalid(
+        for (op, name, timeout) in [
+            (
                 "configure connect timeout",
-                format!("{:?}", config.connect_timeout),
-                "connect timeout must be finite, positive, and representable",
-            ));
-        }
-        if config.accept_timeout.is_zero()
-            || std::time::Instant::now()
-                .checked_add(config.accept_timeout)
-                .is_none()
-        {
-            return Err(NetError::invalid(
-                "configure accept timeout",
-                format!("{:?}", config.accept_timeout),
-                "accept timeout must be finite, positive, and representable",
-            ));
-        }
-        if config.read_timeout.is_zero()
-            || std::time::Instant::now()
-                .checked_add(config.read_timeout)
-                .is_none()
-        {
-            return Err(NetError::invalid(
-                "configure read timeout",
-                format!("{:?}", config.read_timeout),
-                "read timeout must be finite, positive, and representable",
-            ));
-        }
-        if config.write_timeout.is_zero()
-            || std::time::Instant::now()
-                .checked_add(config.write_timeout)
-                .is_none()
-        {
-            return Err(NetError::invalid(
-                "configure write timeout",
-                format!("{:?}", config.write_timeout),
-                "write timeout must be finite, positive, and representable",
-            ));
+                "connect",
+                config.connect_timeout,
+            ),
+            ("configure accept timeout", "accept", config.accept_timeout),
+            ("configure read timeout", "read", config.read_timeout),
+            ("configure write timeout", "write", config.write_timeout),
+        ] {
+            if timeout.is_zero() || std::time::Instant::now().checked_add(timeout).is_none() {
+                return Err(NetError::invalid(
+                    op,
+                    format!("{timeout:?}"),
+                    format!("{name} timeout must be finite, positive, and representable"),
+                ));
+            }
         }
         if config.max_read_bytes == 0 || config.max_read_bytes > MAX_READ_BYTES {
             return Err(NetError::invalid(
@@ -153,9 +120,9 @@ impl NetPackage {
             ));
         }
 
-        let state = Shared::new(NetState {
+        let state = Arc::new(NetState {
             config,
-            open_handles: Arc::new(AtomicUsize::new(0)),
+            open_handles: Slots::default(),
         });
         let mut module = Module::new();
         NetError::register(&mut module);
@@ -208,36 +175,48 @@ impl Package for NetPackage {
     }
 }
 
-fn connect(
-    state: &Shared<NetState>,
+/// Turn a script's address and port into an endpoint, if the host grants it.
+fn granted_endpoint(
+    op: &'static str,
     address: &str,
     port: rhai::INT,
-) -> Result<NetStream, Box<rhai::EvalAltResult>> {
+    lowest_port: rhai::INT,
+    grants: &[SocketAddr],
+) -> Result<SocketAddr, NetError> {
     let target = format!("{address}:{port}");
     let ip: IpAddr = address.parse().map_err(|_| {
         NetError::invalid(
-            "connect",
+            op,
             target.clone(),
             "address must be a numeric IPv4 or IPv6 address",
         )
     })?;
-    if !(1..=u16::MAX as rhai::INT).contains(&port) {
-        return Err(
-            NetError::invalid("connect", target, "port must be between 1 and 65535").into(),
-        );
+    if !(lowest_port..=u16::MAX as rhai::INT).contains(&port) {
+        return Err(NetError::invalid(
+            op,
+            target,
+            format!("port must be between {lowest_port} and 65535"),
+        ));
     }
     let endpoint = SocketAddr::new(ip, port as u16);
-    let target = endpoint.to_string();
-    if !state.config.connect.contains(&endpoint) {
+    if !grants.contains(&endpoint) {
         return Err(NetError::denied(
-            "connect",
-            target,
+            op,
+            endpoint.to_string(),
             "host policy does not grant this endpoint",
-        )
-        .into());
+        ));
     }
+    Ok(endpoint)
+}
 
-    let reservation = reserve_handle(state, "connect", target.clone())?;
+fn connect(
+    state: &Arc<NetState>,
+    address: &str,
+    port: rhai::INT,
+) -> Result<NetStream, Box<rhai::EvalAltResult>> {
+    let endpoint = granted_endpoint("connect", address, port, 1, &state.config.connect)?;
+    let target = endpoint.to_string();
+    let slot = state.reserve("connect", target.clone())?;
     let socket = match TcpStream::connect_timeout(&endpoint, state.config.connect_timeout) {
         Ok(socket) => socket,
         Err(error) => return Err(NetError::io("connect", target, &error).into()),
@@ -249,15 +228,7 @@ fn connect(
     {
         return Err(NetError::io("connect", target, &error).into());
     }
-    reservation.commit();
-    Ok(NetStream::new(
-        socket,
-        state.open_handles.clone(),
-        state.config.read_timeout,
-        state.config.max_read_bytes,
-        state.config.write_timeout,
-        state.config.max_write_bytes,
-    ))
+    Ok(NetStream::new(socket, slot, state.clone()))
 }
 
 /// Pauses between attempts on a non-blocking socket. They start short, so that a quick peer is
@@ -272,55 +243,4 @@ impl Backoff {
         std::thread::sleep(remaining.min(self.0));
         self.0 = (self.0 * 2).min(Duration::from_millis(2));
     }
-}
-
-pub(crate) struct HandleReservation {
-    open_handles: Arc<AtomicUsize>,
-    committed: bool,
-}
-
-impl HandleReservation {
-    pub(crate) fn commit(mut self) {
-        self.committed = true;
-    }
-}
-
-impl Drop for HandleReservation {
-    fn drop(&mut self) {
-        if !self.committed {
-            self.open_handles
-                .fetch_sub(1, std::sync::atomic::Ordering::AcqRel);
-        }
-    }
-}
-
-pub(crate) fn reserve_handle(
-    state: &NetState,
-    op: &'static str,
-    target: impl Into<String>,
-) -> Result<HandleReservation, Box<rhai::EvalAltResult>> {
-    reserve_shared_handle(&state.open_handles, state.config.max_handles, op, target)
-}
-
-pub(crate) fn reserve_shared_handle(
-    open_handles: &Arc<AtomicUsize>,
-    max_handles: usize,
-    op: &'static str,
-    target: impl Into<String>,
-) -> Result<HandleReservation, Box<rhai::EvalAltResult>> {
-    let target = target.into();
-    let previous = open_handles.fetch_update(
-        std::sync::atomic::Ordering::AcqRel,
-        std::sync::atomic::Ordering::Acquire,
-        |open| (open < max_handles).then_some(open + 1),
-    );
-    if previous.is_err() {
-        return Err(
-            NetError::resource_limit(op, target, "host TCP handle limit is reached").into(),
-        );
-    }
-    Ok(HandleReservation {
-        open_handles: open_handles.clone(),
-        committed: false,
-    })
 }

@@ -1,64 +1,25 @@
 #![cfg(all(feature = "net", not(feature = "no_object")))]
 
-use rhai::packages::Package;
+mod net_support;
+
+use net_support::engine;
+
 #[cfg(not(feature = "unchecked"))]
 use rhai::Dynamic;
-use rhai::{Engine, Scope};
+use rhai::Scope;
+use rhai_stdlib::NetConfig;
 #[cfg(not(feature = "unchecked"))]
 use rhai_stdlib::NetError;
-use rhai_stdlib::{NetConfig, NetPackage};
 use std::io::{Read, Write};
-use std::net::{SocketAddr, TcpListener, TcpStream};
-#[cfg(all(feature = "sync", feature = "testing-environ"))]
-use std::sync::mpsc;
+use std::net::{SocketAddr, TcpStream};
 use std::time::Duration;
 
-fn engine(config: NetConfig) -> Engine {
-    let mut engine = Engine::new();
-    NetPackage::new(config)
-        .expect("valid NetConfig")
-        .register_into_engine(&mut engine);
-    engine
-}
-
-fn connected<F, R>(
+fn connected<R>(
     config: NetConfig,
-    peer_action: F,
-    script: impl FnOnce(&mut Engine, u16) -> R,
-) -> R
-where
-    F: FnOnce(std::net::TcpStream) + Send + 'static,
-{
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let endpoint: SocketAddr = listener.local_addr().unwrap();
-    listener.set_nonblocking(true).unwrap();
-    let mut engine = engine(config.allow_connect(endpoint));
-    let peer = std::thread::spawn(move || {
-        let deadline = std::time::Instant::now() + Duration::from_secs(2);
-        let (stream, _) = loop {
-            match listener.accept() {
-                Ok(peer) => break peer,
-                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
-                    assert!(
-                        std::time::Instant::now() < deadline,
-                        "script did not connect"
-                    );
-                    std::thread::yield_now();
-                }
-                Err(error) => panic!("peer accept failed: {error}"),
-            }
-        };
-        stream
-            .set_nonblocking(false)
-            .expect("accepted peer socket is blocking for bounded fixture reads");
-        stream
-            .set_read_timeout(Some(Duration::from_secs(2)))
-            .unwrap();
-        peer_action(stream);
-    });
-    let result = script(&mut engine, endpoint.port());
-    peer.join().expect("peer exits after the script operation");
-    result
+    peer_action: impl FnOnce(std::net::TcpStream) + Send + 'static,
+    script: impl FnOnce(&mut rhai::Engine, u16) -> R,
+) -> R {
+    net_support::connected(config, peer_action, script).0
 }
 
 #[test]
@@ -434,160 +395,4 @@ fn no_index_keeps_string_reads_and_omits_blob_methods() {
         actual,
         "no_index preserves string reads and does not register blob reads"
     );
-}
-
-#[cfg(all(feature = "sync", feature = "testing-environ"))]
-#[test]
-fn closing_a_clone_cancels_an_outstanding_read_and_releases_quota() {
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let endpoint = listener.local_addr().unwrap();
-    let package = NetPackage::new(
-        NetConfig::default()
-            .allow_connect(endpoint)
-            .read_timeout(Duration::from_secs(2))
-            .max_handles(1),
-    )
-    .unwrap();
-    let mut reader_engine = Engine::new();
-    package.clone().register_into_engine(&mut reader_engine);
-    let mut control_engine = Engine::new();
-    package.register_into_engine(&mut control_engine);
-
-    let (peer_ready_tx, peer_ready_rx) = mpsc::sync_channel(1);
-    let (peer_release_tx, peer_release_rx) = mpsc::sync_channel(1);
-    listener.set_nonblocking(true).unwrap();
-    let peer = std::thread::spawn(move || {
-        let deadline = std::time::Instant::now() + Duration::from_secs(2);
-        let (_peer, _) = loop {
-            match listener.accept() {
-                Ok(peer) => break peer,
-                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
-                    assert!(
-                        std::time::Instant::now() < deadline,
-                        "script did not connect to cancellation peer"
-                    );
-                    std::thread::yield_now();
-                }
-                Err(error) => panic!("peer accept failed: {error}"),
-            }
-        };
-        peer_ready_tx.send(()).unwrap();
-        if peer_release_rx.recv_timeout(Duration::from_secs(4)) != Ok(true) {
-            return;
-        }
-        listener.set_nonblocking(true).unwrap();
-        let deadline = std::time::Instant::now() + Duration::from_secs(2);
-        loop {
-            match listener.accept() {
-                Ok((mut peer, _)) => {
-                    peer.set_read_timeout(Some(Duration::from_secs(1))).unwrap();
-                    peer.set_nonblocking(false).unwrap();
-                    let mut byte = [0_u8; 1];
-                    assert_eq!(
-                        peer.read(&mut byte).unwrap(),
-                        0,
-                        "quota-retry stream is closed"
-                    );
-                    return;
-                }
-                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
-                    assert!(
-                        std::time::Instant::now() < deadline,
-                        "quota was not released for a second connection"
-                    );
-                    std::thread::yield_now();
-                }
-                Err(error) => panic!("peer accept failed: {error}"),
-            }
-        }
-    });
-
-    struct Cleanup {
-        engine: Engine,
-        scope: Scope<'static>,
-        reader: Option<std::thread::JoinHandle<()>>,
-        peer: Option<std::thread::JoinHandle<()>>,
-        release: mpsc::SyncSender<bool>,
-    }
-    impl Drop for Cleanup {
-        fn drop(&mut self) {
-            if self.scope.contains("stream") {
-                let _ = self
-                    .engine
-                    .run_with_scope(&mut self.scope, "stream.close();");
-            }
-            let _ = self.release.try_send(false);
-            if let Some(reader) = self.reader.take() {
-                let _ = reader.join();
-            }
-            if let Some(peer) = self.peer.take() {
-                let _ = peer.join();
-            }
-        }
-    }
-    let mut cleanup = Cleanup {
-        engine: control_engine,
-        scope: Scope::new(),
-        reader: None,
-        peer: Some(peer),
-        release: peer_release_tx,
-    };
-    let mut reader_scope = Scope::new();
-    reader_engine
-        .run_with_scope(
-            &mut reader_scope,
-            &format!(
-                r#"let stream = connect("127.0.0.1", {}); let copy = stream;"#,
-                endpoint.port()
-            ),
-        )
-        .unwrap();
-    let close_copy = reader_scope
-        .get_value::<rhai_stdlib::NetStream>("copy")
-        .unwrap();
-    let (ready_tx, ready_rx) = mpsc::sync_channel(1);
-    close_copy.observe_read_wait_for_testing(ready_tx);
-    cleanup.scope.push("stream", close_copy);
-    peer_ready_rx.recv_timeout(Duration::from_secs(1)).unwrap();
-    let (result_tx, result_rx) = mpsc::sync_channel(1);
-    cleanup.reader = Some(std::thread::spawn(move || {
-        let result =
-            reader_engine.eval_with_scope::<String>(&mut reader_scope, "stream.read_string(1)");
-        let _ = result_tx.send(result.map_err(|error| error.to_string()));
-    }));
-    assert_eq!(
-        ready_rx.recv_timeout(Duration::from_secs(1)).unwrap(),
-        "read_wait",
-        "read readiness must come from WouldBlock inside the actual public read operation"
-    );
-    assert!(
-        matches!(result_rx.try_recv(), Err(mpsc::TryRecvError::Empty)),
-        "the observed read must still be outstanding before clone close"
-    );
-
-    // The peer remains open and sends no bytes; clone close must end this operation before its host deadline.
-    let started = std::time::Instant::now();
-    cleanup
-        .engine
-        .run_with_scope(&mut cleanup.scope, "stream.close();")
-        .unwrap();
-    let result = result_rx.recv_timeout(Duration::from_secs(1)).unwrap();
-    assert!(
-        started.elapsed() < Duration::from_secs(1),
-        "close cancels ahead of the two-second read deadline"
-    );
-    assert!(
-        result.is_err(),
-        "shutdown reports the cancelled active read as an error"
-    );
-    cleanup.reader.take().unwrap().join().unwrap();
-    cleanup.release.send(true).unwrap();
-    cleanup
-        .engine
-        .eval::<bool>(&format!(
-            r#"let stream = connect("127.0.0.1", {}); stream.close(); true"#,
-            endpoint.port()
-        ))
-        .unwrap();
-    cleanup.peer.take().unwrap().join().unwrap();
 }

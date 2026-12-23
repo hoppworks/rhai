@@ -1,19 +1,14 @@
 #![cfg(all(feature = "net", not(feature = "no_object")))]
 
+mod net_support;
+
+use net_support::engine;
 use rhai::packages::Package;
 use rhai::{Engine, Scope};
 use rhai_stdlib::{NetConfig, NetError, NetPackage};
 use std::io::Read;
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::time::{Duration, Instant};
-
-fn build_engine(config: NetConfig) -> Engine {
-    let mut engine = Engine::new();
-    NetPackage::new(config)
-        .expect("NetPackage::new")
-        .register_into_engine(&mut engine);
-    engine
-}
 
 fn port(listener: &TcpListener) -> u16 {
     listener.local_addr().unwrap().port()
@@ -47,7 +42,7 @@ fn authorized_connect_is_observed_and_clone_close_is_shared() {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let endpoint: SocketAddr = listener.local_addr().unwrap();
     let config = NetConfig::default().allow_connect(endpoint);
-    let engine = build_engine(config);
+    let engine = engine(config);
     let script = format!(
         r#"let first = connect("127.0.0.1", {}); let second = first; first.close(); if !second.closed {{ throw "clone did not share close"; }} second.close();"#,
         port(&listener)
@@ -82,7 +77,7 @@ fn ipv6_connect_requires_the_exact_numeric_endpoint_and_delivers_peer_bytes() {
         NetConfig::default().allow_connect(SocketAddr::new(endpoint.ip(), other_port)),
         NetConfig::default().allow_listen(endpoint),
     ] {
-        let denied = build_engine(config)
+        let denied = engine(config)
             .eval::<bool>(&format!(r#"let denied = false; try {{ connect("::1", {}); }} catch (err) {{ denied = err.kind == "Denied" && err.op == "connect"; }} denied"#, endpoint.port()))
             .unwrap();
         assert!(
@@ -96,7 +91,7 @@ fn ipv6_connect_requires_the_exact_numeric_endpoint_and_delivers_peer_bytes() {
         "denied grants must not create a peer connection"
     );
 
-    let engine = build_engine(NetConfig::default().allow_connect(endpoint));
+    let engine = engine(NetConfig::default().allow_connect(endpoint));
     engine
         .run(&format!(r#"let stream = connect("::1", {}); stream.write_all_string("ipv6-peer"); stream.close();"#, endpoint.port()))
         .unwrap();
@@ -121,7 +116,7 @@ fn ipv6_connect_requires_the_exact_numeric_endpoint_and_delivers_peer_bytes() {
 #[test]
 fn denied_and_invalid_endpoints_do_not_reach_peer_and_errors_are_catchable() {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let engine = build_engine(NetConfig::default());
+    let engine = engine(NetConfig::default());
     let port = port(&listener);
 
     let denied = engine
@@ -135,7 +130,7 @@ fn denied_and_invalid_endpoints_do_not_reach_peer_and_errors_are_catchable() {
     );
 
     let other_port = if port == u16::MAX { port - 1 } else { port + 1 };
-    let mismatched = build_engine(
+    let mismatched = net_support::engine(
         NetConfig::default()
             .allow_connect(SocketAddr::new("127.0.0.1".parse().unwrap(), other_port)),
     );
@@ -306,7 +301,7 @@ fn open_handle_limit_is_shared_across_package_engines_and_released_on_close() {
 // A host that does not inspect the error still sees the reason.
 #[test]
 fn uncaught_error_shows_the_reason() {
-    let message = build_engine(NetConfig::default())
+    let message = engine(NetConfig::default())
         .run(r#"connect("127.0.0.1", 9)"#)
         .unwrap_err()
         .to_string();

@@ -1,48 +1,28 @@
 //! Shared logical TCP handle lifecycle and bounded TCP stream I/O.
 
+use super::NetState;
+use crate::limit::Slot;
 use rhai::plugin::*;
 use rhai::{EvalAltResult, Module};
 use std::io::{self, Read, Write};
 use std::net::{Shutdown, TcpStream};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
-/// A script-visible TCP stream handle. Cloned values share one close state.
+/// A TCP stream in a script. Clones share one socket, so closing one closes them all.
 ///
-/// `read_blob` and `read_string` return one available prefix, which may be shorter than
-/// requested; for a positive length, a zero-length result means EOF. Their `read_to_end_*` counterparts continue
-/// until EOF or their explicit byte cap. Every read has the host deadline and may request
-/// a shorter timeout. Text is decoded lossily per call, so a UTF-8 character split across
-/// calls can become replacement characters. Raw receive storage is capped at 1 MiB; lossy
-/// text can expand to at most three bytes per received byte.
-///
-/// `write_string` and `write_blob` attempt one non-blocking socket write and return the
-/// actual accepted byte count. Their `write_all_*` counterparts continue until every
-/// input byte is accepted. Each call has the finite host write deadline and may request
-/// a shorter positive timeout; write input is capped by the host limit (at most 1 MiB)
-/// and, in checked builds, the engine string/blob limit. A write error reports the
-/// accepted prefix in `NetError::partial_bytes`. Clones share directional half-close:
-/// `shutdown_read` and `shutdown_write` are idempotent and leave the other direction
-/// available; `close` shuts down both directions for all clones.
-/// Concurrent writes through distinct clones are independently bounded and are not
-/// serialized; write-all calls may interleave at socket-write boundaries.
+/// Concurrent writes through clones are not serialized and may interleave.
 #[derive(Clone)]
 pub struct NetStream(Arc<SharedStreamState>);
 
 struct SharedStreamState {
-    socket: Mutex<Option<Arc<TcpStream>>>,
-    open_handles: Arc<AtomicUsize>,
-    read_timeout: Duration,
-    max_read_bytes: usize,
-    write_timeout: Duration,
-    max_write_bytes: usize,
+    socket: Mutex<Option<(Arc<TcpStream>, Slot)>>,
+    state: Arc<NetState>,
     read_shutdown: AtomicBool,
     write_shutdown: AtomicBool,
     shutdown_lock: Mutex<()>,
     target: String,
-    #[cfg(feature = "testing-environ")]
-    read_entry_notifier: Mutex<Option<std::sync::mpsc::SyncSender<&'static str>>>,
     #[cfg(test)]
     read_wait_notifier: Mutex<Option<std::sync::mpsc::SyncSender<()>>>,
     #[cfg(test)]
@@ -50,31 +30,18 @@ struct SharedStreamState {
 }
 
 impl NetStream {
-    pub(super) fn new(
-        stream: TcpStream,
-        open_handles: Arc<AtomicUsize>,
-        read_timeout: Duration,
-        max_read_bytes: usize,
-        write_timeout: Duration,
-        max_write_bytes: usize,
-    ) -> Self {
+    pub(super) fn new(stream: TcpStream, slot: Slot, state: Arc<NetState>) -> Self {
         let target = stream
             .peer_addr()
             .map(|address| address.to_string())
             .unwrap_or_else(|_| "TCP stream".to_string());
         Self(Arc::new(SharedStreamState {
-            socket: Mutex::new(Some(Arc::new(stream))),
-            open_handles,
-            read_timeout,
-            max_read_bytes,
-            write_timeout,
-            max_write_bytes,
+            socket: Mutex::new(Some((Arc::new(stream), slot))),
+            state,
             read_shutdown: AtomicBool::new(false),
             write_shutdown: AtomicBool::new(false),
             shutdown_lock: Mutex::new(()),
             target,
-            #[cfg(feature = "testing-environ")]
-            read_entry_notifier: Mutex::new(None),
             #[cfg(test)]
             read_wait_notifier: Mutex::new(None),
             #[cfg(test)]
@@ -82,22 +49,16 @@ impl NetStream {
         }))
     }
 
-    /// Observe the next real socket read that returns `WouldBlock`.
-    ///
-    /// This host-only test hook does not register a script function or alter the
-    /// socket/deadline. A one-shot nonblocking send reports an entered public
-    /// read operation; a caller must separately establish that it is unfinished.
-    #[cfg(feature = "testing-environ")]
-    #[doc(hidden)]
-    pub fn observe_read_wait_for_testing(
+    fn io_error(
         &self,
-        notifier: std::sync::mpsc::SyncSender<&'static str>,
-    ) {
-        *self
-            .0
-            .read_entry_notifier
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(notifier);
+        op: &'static str,
+        kind: io::ErrorKind,
+        message: &str,
+        partial_bytes: usize,
+    ) -> Box<EvalAltResult> {
+        super::NetError::io(op, self.0.target.clone(), &io::Error::new(kind, message))
+            .with_partial_bytes(partial_bytes)
+            .into()
     }
 
     fn socket(&self, op: &'static str) -> Result<Arc<TcpStream>, Box<EvalAltResult>> {
@@ -106,15 +67,8 @@ impl NetStream {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .as_ref()
-            .cloned()
-            .ok_or_else(|| {
-                super::NetError::io(
-                    op,
-                    self.0.target.clone(),
-                    &io::Error::new(io::ErrorKind::NotConnected, "stream is closed"),
-                )
-                .into()
-            })
+            .map(|(socket, _)| socket.clone())
+            .ok_or_else(|| self.io_error(op, io::ErrorKind::NotConnected, "stream is closed", 0))
     }
 
     fn close(&mut self) {
@@ -126,8 +80,8 @@ impl NetStream {
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
             state.take()
         };
-        if let Some(socket) = socket {
-            self.0.open_handles.fetch_sub(1, Ordering::AcqRel);
+        if let Some((socket, slot)) = socket {
+            drop(slot);
             let _ = socket.shutdown(Shutdown::Both);
         }
     }
@@ -163,17 +117,19 @@ impl NetStream {
         op: &'static str,
     ) -> Result<rhai::INT, Box<EvalAltResult>> {
         if self.0.write_shutdown.load(Ordering::Acquire) {
-            return Err(super::NetError::io(
+            return Err(self.io_error(
                 op,
-                self.0.target.clone(),
-                &io::Error::new(
-                    io::ErrorKind::BrokenPipe,
-                    "stream write direction is shut down",
-                ),
-            )
-            .into());
+                io::ErrorKind::BrokenPipe,
+                "stream write direction is shut down",
+                0,
+            ));
         }
-        let host_limit = self.0.max_write_bytes.min(super::MAX_WRITE_BYTES);
+        let host_limit = self
+            .0
+            .state
+            .config
+            .max_write_bytes
+            .min(super::MAX_WRITE_BYTES);
         let limit = if engine_limit == 0 {
             host_limit
         } else {
@@ -188,10 +144,13 @@ impl NetStream {
             .into());
         }
         let timeout = match timeout {
-            Some(timeout) => {
-                super::script_timeout(timeout, self.0.write_timeout, op, &self.0.target)?
-            }
-            None => self.0.write_timeout,
+            Some(timeout) => super::script_timeout(
+                timeout,
+                self.0.state.config.write_timeout,
+                op,
+                &self.0.target,
+            )?,
+            None => self.0.state.config.write_timeout,
         };
         let deadline = Instant::now().checked_add(timeout).ok_or_else(|| {
             super::NetError::invalid(
@@ -208,41 +167,37 @@ impl NetStream {
         let mut backoff = super::Backoff::new();
         loop {
             if self.is_closed() {
-                return Err(super::NetError::io(
+                return Err(self.io_error(
                     op,
-                    self.0.target.clone(),
-                    &io::Error::new(
-                        io::ErrorKind::NotConnected,
-                        "stream was closed during write",
-                    ),
-                )
-                .with_partial_bytes(transferred)
-                .into());
+                    io::ErrorKind::NotConnected,
+                    "stream was closed during write",
+                    transferred,
+                ));
             }
             if self.0.write_shutdown.load(Ordering::Acquire) {
-                return Err(super::NetError::io(
+                return Err(self.io_error(
                     op,
-                    self.0.target.clone(),
-                    &io::Error::new(
-                        io::ErrorKind::BrokenPipe,
-                        "stream write direction is shut down",
-                    ),
-                )
-                .with_partial_bytes(transferred)
-                .into());
+                    io::ErrorKind::BrokenPipe,
+                    "stream write direction is shut down",
+                    transferred,
+                ));
             }
             if Instant::now() >= deadline {
-                return Err(self.write_timeout_error(op, transferred));
+                return Err(self.io_error(
+                    op,
+                    io::ErrorKind::TimedOut,
+                    "write deadline expired",
+                    transferred,
+                ));
             }
             match socket.as_ref().write(&bytes[transferred..]) {
                 Ok(0) => {
-                    return Err(super::NetError::io(
+                    return Err(self.io_error(
                         op,
-                        self.0.target.clone(),
-                        &io::Error::new(io::ErrorKind::WriteZero, "socket accepted no write bytes"),
-                    )
-                    .with_partial_bytes(transferred)
-                    .into());
+                        io::ErrorKind::WriteZero,
+                        "socket accepted no write bytes",
+                        transferred,
+                    ));
                 }
                 Ok(count) => {
                     transferred += count;
@@ -264,7 +219,12 @@ impl NetStream {
                     }
                     let remaining = deadline.saturating_duration_since(Instant::now());
                     if remaining.is_zero() {
-                        return Err(self.write_timeout_error(op, transferred));
+                        return Err(self.io_error(
+                            op,
+                            io::ErrorKind::TimedOut,
+                            "write deadline expired",
+                            transferred,
+                        ));
                     }
                     backoff.pause(remaining);
                 }
@@ -276,16 +236,6 @@ impl NetStream {
                 }
             }
         }
-    }
-
-    fn write_timeout_error(&self, op: &'static str, partial_bytes: usize) -> Box<EvalAltResult> {
-        super::NetError::io(
-            op,
-            self.0.target.clone(),
-            &io::Error::new(io::ErrorKind::TimedOut, "write deadline expired"),
-        )
-        .with_partial_bytes(partial_bytes)
-        .into()
     }
 
     fn write_string(
@@ -383,7 +333,8 @@ impl NetStream {
                 "read_string"
             },
         )?;
-        if engine_limit > 0 && lossy_utf8_len(&bytes) > engine_limit {
+        let text = String::from_utf8_lossy(&bytes).into_owned();
+        if engine_limit > 0 && text.len() > engine_limit {
             return Err(super::NetError::resource_limit(
                 if to_end {
                     "read_to_end_string"
@@ -396,7 +347,7 @@ impl NetStream {
             .with_partial_bytes(bytes.len())
             .into());
         }
-        Ok(String::from_utf8_lossy(&bytes).into_owned())
+        Ok(text)
     }
 
     fn read_bytes(
@@ -419,10 +370,13 @@ impl NetStream {
             return Ok(Vec::new());
         }
         let timeout = match timeout {
-            Some(timeout) => {
-                super::script_timeout(timeout, self.0.read_timeout, op, &self.0.target)?
-            }
-            None => self.0.read_timeout,
+            Some(timeout) => super::script_timeout(
+                timeout,
+                self.0.state.config.read_timeout,
+                op,
+                &self.0.target,
+            )?,
+            None => self.0.state.config.read_timeout,
         };
         let deadline = Instant::now().checked_add(timeout).ok_or_else(|| {
             super::NetError::invalid(
@@ -432,7 +386,12 @@ impl NetStream {
             )
         })?;
 
-        let mut limit = self.0.max_read_bytes.min(super::MAX_READ_BYTES);
+        let mut limit = self
+            .0
+            .state
+            .config
+            .max_read_bytes
+            .min(super::MAX_READ_BYTES);
         if engine_limit > 0 {
             limit = limit.min(engine_limit);
         }
@@ -457,16 +416,12 @@ impl NetStream {
             match socket_ref.read(&mut bytes[captured..limit]) {
                 Ok(0) => {
                     if self.is_closed() {
-                        return Err(super::NetError::io(
+                        return Err(self.io_error(
                             op,
-                            self.0.target.clone(),
-                            &io::Error::new(
-                                io::ErrorKind::NotConnected,
-                                "stream was closed during read",
-                            ),
-                        )
-                        .with_partial_bytes(captured)
-                        .into());
+                            io::ErrorKind::NotConnected,
+                            "stream was closed during read",
+                            captured,
+                        ));
                     }
                     bytes.truncate(captured);
                     return Ok(bytes);
@@ -480,16 +435,6 @@ impl NetStream {
                     }
                 }
                 Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
-                    #[cfg(feature = "testing-environ")]
-                    if let Some(notifier) = self
-                        .0
-                        .read_entry_notifier
-                        .lock()
-                        .unwrap_or_else(|poisoned| poisoned.into_inner())
-                        .take()
-                    {
-                        let _ = notifier.try_send("read_wait");
-                    }
                     #[cfg(test)]
                     if captured > 0 {
                         if let Some(notifier) = self
@@ -519,35 +464,13 @@ impl NetStream {
     }
 
     fn timeout_error(&self, op: &'static str, partial_bytes: usize) -> Box<EvalAltResult> {
-        super::NetError::io(
+        self.io_error(
             op,
-            self.0.target.clone(),
-            &io::Error::new(io::ErrorKind::TimedOut, "read deadline expired"),
+            io::ErrorKind::TimedOut,
+            "read deadline expired",
+            partial_bytes,
         )
-        .with_partial_bytes(partial_bytes)
-        .into()
     }
-}
-
-fn lossy_utf8_len(mut bytes: &[u8]) -> usize {
-    let mut decoded_len = 0_usize;
-    while !bytes.is_empty() {
-        match std::str::from_utf8(bytes) {
-            Ok(text) => {
-                decoded_len = decoded_len.saturating_add(text.len());
-                break;
-            }
-            Err(error) => {
-                decoded_len = decoded_len.saturating_add(error.valid_up_to());
-                let consumed = error
-                    .error_len()
-                    .unwrap_or_else(|| bytes.len() - error.valid_up_to());
-                decoded_len = decoded_len.saturating_add('\u{fffd}'.len_utf8());
-                bytes = &bytes[error.valid_up_to() + consumed..];
-            }
-        }
-    }
-    decoded_len
 }
 
 pub(super) fn register(module: &mut Module) {
@@ -555,7 +478,6 @@ pub(super) fn register(module: &mut Module) {
 }
 
 #[export_module]
-#[cfg_attr(feature = "unchecked", allow(unused_variables))]
 mod net_stream_functions {
     /// Closes the socket for every clone of this stream.
     #[rhai_fn(name = "close")]
@@ -595,10 +517,7 @@ mod net_stream_functions {
         stream: &mut super::NetStream,
         value: &str,
     ) -> Result<rhai::INT, Box<rhai::EvalAltResult>> {
-        #[cfg(not(feature = "unchecked"))]
-        let limit = ctx.engine().max_string_size();
-        #[cfg(feature = "unchecked")]
-        let limit = 0;
+        let limit = crate::register::max_string(&ctx);
         stream.write_string(value, None, limit, false)
     }
 
@@ -611,10 +530,7 @@ mod net_stream_functions {
         value: &str,
         timeout: rhai::Dynamic,
     ) -> Result<rhai::INT, Box<rhai::EvalAltResult>> {
-        #[cfg(not(feature = "unchecked"))]
-        let limit = ctx.engine().max_string_size();
-        #[cfg(feature = "unchecked")]
-        let limit = 0;
+        let limit = crate::register::max_string(&ctx);
         stream.write_string(value, Some(timeout), limit, false)
     }
 
@@ -626,10 +542,7 @@ mod net_stream_functions {
         stream: &mut super::NetStream,
         value: &str,
     ) -> Result<rhai::INT, Box<rhai::EvalAltResult>> {
-        #[cfg(not(feature = "unchecked"))]
-        let limit = ctx.engine().max_string_size();
-        #[cfg(feature = "unchecked")]
-        let limit = 0;
+        let limit = crate::register::max_string(&ctx);
         stream.write_string(value, None, limit, true)
     }
 
@@ -642,10 +555,7 @@ mod net_stream_functions {
         value: &str,
         timeout: rhai::Dynamic,
     ) -> Result<rhai::INT, Box<rhai::EvalAltResult>> {
-        #[cfg(not(feature = "unchecked"))]
-        let limit = ctx.engine().max_string_size();
-        #[cfg(feature = "unchecked")]
-        let limit = 0;
+        let limit = crate::register::max_string(&ctx);
         stream.write_string(value, Some(timeout), limit, true)
     }
 
@@ -658,10 +568,7 @@ mod net_stream_functions {
         stream: &mut super::NetStream,
         value: rhai::Blob,
     ) -> Result<rhai::INT, Box<rhai::EvalAltResult>> {
-        #[cfg(not(feature = "unchecked"))]
-        let limit = ctx.engine().max_array_size();
-        #[cfg(feature = "unchecked")]
-        let limit = 0;
+        let limit = crate::register::max_array(&ctx);
         stream.write_blob(&value, None, limit, false)
     }
 
@@ -675,10 +582,7 @@ mod net_stream_functions {
         value: rhai::Blob,
         timeout: rhai::Dynamic,
     ) -> Result<rhai::INT, Box<rhai::EvalAltResult>> {
-        #[cfg(not(feature = "unchecked"))]
-        let limit = ctx.engine().max_array_size();
-        #[cfg(feature = "unchecked")]
-        let limit = 0;
+        let limit = crate::register::max_array(&ctx);
         stream.write_blob(&value, Some(timeout), limit, false)
     }
 
@@ -691,10 +595,7 @@ mod net_stream_functions {
         stream: &mut super::NetStream,
         value: rhai::Blob,
     ) -> Result<rhai::INT, Box<rhai::EvalAltResult>> {
-        #[cfg(not(feature = "unchecked"))]
-        let limit = ctx.engine().max_array_size();
-        #[cfg(feature = "unchecked")]
-        let limit = 0;
+        let limit = crate::register::max_array(&ctx);
         stream.write_blob(&value, None, limit, true)
     }
 
@@ -708,10 +609,7 @@ mod net_stream_functions {
         value: rhai::Blob,
         timeout: rhai::Dynamic,
     ) -> Result<rhai::INT, Box<rhai::EvalAltResult>> {
-        #[cfg(not(feature = "unchecked"))]
-        let limit = ctx.engine().max_array_size();
-        #[cfg(feature = "unchecked")]
-        let limit = 0;
+        let limit = crate::register::max_array(&ctx);
         stream.write_blob(&value, Some(timeout), limit, true)
     }
 
@@ -724,10 +622,7 @@ mod net_stream_functions {
         stream: &mut super::NetStream,
         len: rhai::INT,
     ) -> Result<rhai::Blob, Box<rhai::EvalAltResult>> {
-        #[cfg(not(any(feature = "no_index", feature = "unchecked")))]
-        let limit = ctx.engine().max_array_size();
-        #[cfg(any(feature = "no_index", feature = "unchecked"))]
-        let limit = 0;
+        let limit = crate::register::max_array(&ctx);
         stream.read_blob(len, None, limit, false)
     }
 
@@ -741,10 +636,7 @@ mod net_stream_functions {
         len: rhai::INT,
         timeout: rhai::Dynamic,
     ) -> Result<rhai::Blob, Box<rhai::EvalAltResult>> {
-        #[cfg(not(any(feature = "no_index", feature = "unchecked")))]
-        let limit = ctx.engine().max_array_size();
-        #[cfg(any(feature = "no_index", feature = "unchecked"))]
-        let limit = 0;
+        let limit = crate::register::max_array(&ctx);
         stream.read_blob(len, Some(timeout), limit, false)
     }
 
@@ -757,10 +649,7 @@ mod net_stream_functions {
         stream: &mut super::NetStream,
         max_bytes: rhai::INT,
     ) -> Result<rhai::Blob, Box<rhai::EvalAltResult>> {
-        #[cfg(not(feature = "unchecked"))]
-        let limit = ctx.engine().max_array_size();
-        #[cfg(feature = "unchecked")]
-        let limit = 0;
+        let limit = crate::register::max_array(&ctx);
         stream.read_blob(max_bytes, None, limit, true)
     }
 
@@ -774,10 +663,7 @@ mod net_stream_functions {
         max_bytes: rhai::INT,
         timeout: rhai::Dynamic,
     ) -> Result<rhai::Blob, Box<rhai::EvalAltResult>> {
-        #[cfg(not(feature = "unchecked"))]
-        let limit = ctx.engine().max_array_size();
-        #[cfg(feature = "unchecked")]
-        let limit = 0;
+        let limit = crate::register::max_array(&ctx);
         stream.read_blob(max_bytes, Some(timeout), limit, true)
     }
 
@@ -789,10 +675,7 @@ mod net_stream_functions {
         stream: &mut super::NetStream,
         len: rhai::INT,
     ) -> Result<String, Box<rhai::EvalAltResult>> {
-        #[cfg(not(feature = "unchecked"))]
-        let limit = ctx.engine().max_string_size();
-        #[cfg(feature = "unchecked")]
-        let limit = 0;
+        let limit = crate::register::max_string(&ctx);
         stream.read_string(len, None, limit, false)
     }
 
@@ -805,10 +688,7 @@ mod net_stream_functions {
         len: rhai::INT,
         timeout: rhai::Dynamic,
     ) -> Result<String, Box<rhai::EvalAltResult>> {
-        #[cfg(not(feature = "unchecked"))]
-        let limit = ctx.engine().max_string_size();
-        #[cfg(feature = "unchecked")]
-        let limit = 0;
+        let limit = crate::register::max_string(&ctx);
         stream.read_string(len, Some(timeout), limit, false)
     }
 
@@ -820,10 +700,7 @@ mod net_stream_functions {
         stream: &mut super::NetStream,
         max_bytes: rhai::INT,
     ) -> Result<String, Box<rhai::EvalAltResult>> {
-        #[cfg(not(feature = "unchecked"))]
-        let limit = ctx.engine().max_string_size();
-        #[cfg(feature = "unchecked")]
-        let limit = 0;
+        let limit = crate::register::max_string(&ctx);
         stream.read_string(max_bytes, None, limit, true)
     }
 
@@ -836,23 +713,8 @@ mod net_stream_functions {
         max_bytes: rhai::INT,
         timeout: rhai::Dynamic,
     ) -> Result<String, Box<rhai::EvalAltResult>> {
-        #[cfg(not(feature = "unchecked"))]
-        let limit = ctx.engine().max_string_size();
-        #[cfg(feature = "unchecked")]
-        let limit = 0;
+        let limit = crate::register::max_string(&ctx);
         stream.read_string(max_bytes, Some(timeout), limit, true)
-    }
-}
-
-impl Drop for SharedStreamState {
-    fn drop(&mut self) {
-        let socket = match self.socket.get_mut() {
-            Ok(socket) => socket,
-            Err(poisoned) => poisoned.into_inner(),
-        };
-        if socket.take().is_some() {
-            self.open_handles.fetch_sub(1, Ordering::AcqRel);
-        }
     }
 }
 
@@ -863,6 +725,7 @@ mod tests {
     use std::io::Write;
     use std::net::TcpListener;
     use std::sync::mpsc;
+    use std::time::Duration;
 
     struct ThreadJoinGuard<T>(Option<std::thread::JoinHandle<T>>);
 
@@ -923,15 +786,14 @@ mod tests {
 
         let socket = TcpStream::connect(endpoint).unwrap();
         socket.set_nonblocking(true).unwrap();
-        let handles = Arc::new(AtomicUsize::new(1));
-        let stream = NetStream::new(
-            socket,
-            handles.clone(),
-            Duration::from_secs(2),
-            8,
-            Duration::from_secs(2),
-            8,
-        );
+        let state = Arc::new(NetState {
+            config: NetConfig::default()
+                .read_timeout(Duration::from_secs(2))
+                .write_timeout(Duration::from_secs(2)),
+            open_handles: Default::default(),
+        });
+        let slot = state.open_handles.reserve(1).unwrap();
+        let stream = NetStream::new(socket, slot, state.clone());
         let (waiting_tx, waiting_rx) = mpsc::sync_channel(1);
         *stream
             .0
@@ -983,9 +845,8 @@ mod tests {
             1,
             "close preserves bytes captured before cancellation"
         );
-        assert_eq!(
-            handles.load(Ordering::Acquire),
-            0,
+        assert!(
+            state.open_handles.reserve(1).is_some(),
             "shared quota decrements once"
         );
         release_tx.send(()).unwrap();
@@ -1037,15 +898,14 @@ mod tests {
 
         let socket = TcpStream::connect(endpoint).unwrap();
         socket.set_nonblocking(true).unwrap();
-        let handles = Arc::new(AtomicUsize::new(1));
-        let stream = NetStream::new(
-            socket,
-            handles.clone(),
-            Duration::from_secs(2),
-            1024 * 1024,
-            Duration::from_secs(2),
-            1024 * 1024,
-        );
+        let state = Arc::new(NetState {
+            config: NetConfig::default()
+                .read_timeout(Duration::from_secs(2))
+                .write_timeout(Duration::from_secs(2)),
+            open_handles: Default::default(),
+        });
+        let slot = state.open_handles.reserve(1).unwrap();
+        let stream = NetStream::new(socket, slot, state.clone());
         let (waiting_tx, waiting_rx) = mpsc::sync_channel(1);
         *stream
             .0
@@ -1109,9 +969,8 @@ mod tests {
             error.partial_bytes() < 64 * 1024,
             "final call respects its input cap"
         );
-        assert_eq!(
-            handles.load(Ordering::Acquire),
-            0,
+        assert!(
+            state.open_handles.reserve(1).is_some(),
             "shared quota decrements once"
         );
         peer_release_tx.send(()).unwrap();

@@ -1,6 +1,6 @@
 //! Windows parts of process execution: program lookup and Job objects.
 
-use crate::ProcessExit;
+use crate::sys::report::ProcessExit;
 use std::ffi::OsString;
 use std::io;
 use std::mem::{size_of, zeroed};

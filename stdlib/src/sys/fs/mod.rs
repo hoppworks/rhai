@@ -13,9 +13,12 @@
 
 mod nested;
 
-use crate::register::{method, reg};
-use crate::sys::limit::{Slot, Slots};
-use crate::{FsAccess, FsPolicy, SysConfig, SysError};
+use crate::limit::{Slot, Slots};
+#[cfg(not(feature = "no_index"))]
+use crate::register::max_array;
+use crate::register::{max_string, method, reg};
+use crate::sys::config::FsPolicy;
+use crate::{FsAccess, SysConfig, SysError};
 use cap_std::ambient_authority;
 use cap_std::fs::{Dir, OpenOptions};
 use rhai::packages::Package;
@@ -707,10 +710,7 @@ fn register_file_handle(module: &mut Module, limit: usize) {
 
     #[allow(unused_variables)]
     let read_string = move |ctx: &NativeCallContext, file: &FileHandle, length: INT| {
-        #[cfg(not(feature = "unchecked"))]
-        let engine_limit = ctx.engine().max_string_size();
-        #[cfg(feature = "unchecked")]
-        let engine_limit = 0;
+        let engine_limit = max_string(ctx);
         String::from_utf8(read_open_file(file, length, limit, engine_limit)?).map_err(|e| {
             let e = io::Error::new(io::ErrorKind::InvalidData, e);
             SysError::io("read file as string", "file handle", &e).into()
@@ -738,10 +738,7 @@ fn register_file_handle(module: &mut Module, limit: usize) {
     {
         #[allow(unused_variables)]
         let read_blob = move |ctx: &NativeCallContext, file: &FileHandle, length: INT| {
-            #[cfg(not(feature = "unchecked"))]
-            let engine_limit = ctx.engine().max_array_size();
-            #[cfg(feature = "unchecked")]
-            let engine_limit = 0;
+            let engine_limit = max_array(ctx);
             read_open_file(file, length, limit, engine_limit)
         };
         method(

@@ -4,7 +4,7 @@ use super::options::{capped, max_timeout, parse_options, parse_seconds, Options}
 use super::supervisor::{Canceller, Outcome, Supervisor};
 use super::{platform, State};
 use crate::register::reg;
-use crate::{ProcessCause, ProcessReport, ProcessScope, SysError};
+use crate::{ProcessReport, ProcessScope, SysError};
 #[cfg(not(feature = "no_index"))]
 use rhai::{Array, ImmutableString};
 use rhai::{Dynamic, EvalAltResult, FuncRegistration, Map, Module, NativeCallContext, Shared, INT};
@@ -115,16 +115,11 @@ fn launch(
 /// The engine's own limit for the captured output, where 0 means none.
 #[allow(unused_variables)]
 fn engine_limit(ctx: &NativeCallContext, raw: bool) -> usize {
-    #[cfg(feature = "unchecked")]
-    return 0;
-    #[cfg(not(feature = "unchecked"))]
-    {
-        #[cfg(not(feature = "no_index"))]
-        if raw {
-            return ctx.engine().max_array_size();
-        }
-        ctx.engine().max_string_size()
+    #[cfg(not(feature = "no_index"))]
+    if raw {
+        return crate::register::max_array(ctx);
     }
+    crate::register::max_string(ctx)
 }
 
 fn run(
@@ -194,9 +189,10 @@ fn result_map(outcome: Outcome, raw: bool, text_limit: usize) -> Res<Map> {
 
 fn too_long(report: ProcessReport, limit: usize) -> SysError {
     SysError::Process {
-        cause: ProcessCause::OutputLimit(format!(
+        cause: SysError::OutputLimit(format!(
             "decoded process output exceeded the engine string limit of {limit} bytes"
-        )),
+        ))
+        .into(),
         report: report.into(),
     }
 }

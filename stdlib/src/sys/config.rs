@@ -114,8 +114,7 @@ impl Default for FsPolicy {
 /// What scripts may do with files, environment variables and programs.
 ///
 /// One configuration serves every package: each of them reads the settings it needs and ignores
-/// the others. The default denies everything. Grant capabilities with the builder methods, which
-/// have the names of the fields.
+/// the others. The default denies everything. Grant capabilities with the builder methods.
 ///
 /// # Example
 ///
@@ -130,30 +129,18 @@ impl Default for FsPolicy {
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct SysConfig {
-    /// Set by [`fs_root`][Self::fs_root] and [`fs_unrestricted`][Self::fs_unrestricted].
-    pub fs: FsPolicy,
-    /// Set by [`env`][Self::env()].
-    pub env: EnvPolicy,
-    /// Set by [`child_env`][Self::child_env()].
-    pub child_env: EnvPolicy,
-    /// Set by [`script_child_env`][Self::script_child_env()].
-    pub script_child_env: EnvPolicy,
-    /// Set by [`programs`][Self::programs()].
-    pub programs: ProgramPolicy,
-    /// Set by [`default_timeout`][Self::default_timeout()].
-    pub default_timeout: Option<f64>,
-    /// Set by [`max_timeout`][Self::max_timeout()].
-    pub max_timeout: Option<f64>,
-    /// Set by [`max_output`][Self::max_output()].
-    pub max_output: usize,
-    /// Set by [`max_file_read`][Self::max_file_read()].
-    pub max_file_read: usize,
-    /// Set by [`max_open_files`][Self::max_open_files()].
-    pub max_open_files: usize,
-    /// Set by [`kill_on_drop`][Self::kill_on_drop()].
-    pub kill_on_drop: bool,
-    /// Set by [`process_scope`][Self::process_scope()].
-    pub process_scope: ProcessScope,
+    pub(crate) fs: FsPolicy,
+    pub(crate) env: EnvPolicy,
+    pub(crate) child_env: EnvPolicy,
+    pub(crate) script_child_env: EnvPolicy,
+    pub(crate) programs: ProgramPolicy,
+    pub(crate) default_timeout: Option<f64>,
+    pub(crate) max_timeout: Option<f64>,
+    pub(crate) max_output: usize,
+    pub(crate) max_file_read: usize,
+    pub(crate) max_open_files: usize,
+    pub(crate) kill_on_drop: bool,
+    pub(crate) process_scope: ProcessScope,
 }
 
 impl Default for SysConfig {
@@ -183,11 +170,6 @@ impl SysConfig {
         self
     }
 
-    /// Get the configured process lifetime scope.
-    #[must_use]
-    pub const fn process_scope_value(&self) -> ProcessScope {
-        self.process_scope
-    }
     /// A configuration that allows everything: the whole filesystem with
     /// [`FsAccess::ReadWriteDelete`], every environment variable and every program, without
     /// a time limit.
@@ -293,7 +275,7 @@ impl SysConfig {
     /// Reject time limits that cannot be applied as given.
     ///
     /// The packages that use them call this when they are created.
-    pub fn validate(&self) -> Result<(), SysError> {
+    pub(crate) fn validate(&self) -> Result<(), SysError> {
         for (name, seconds) in [
             ("default_timeout", self.default_timeout),
             ("max_timeout", self.max_timeout),

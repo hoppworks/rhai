@@ -29,12 +29,12 @@ fn test_function_metadata() {
         (
             "get$op",
             "SysError",
-            "operation that failed for process I/O errors",
+            "process errors caused by I/O, the operation that failed",
         ),
         (
             "get$target",
             "SysError",
-            "resource involved in process I/O failures",
+            "process errors caused by I/O, the resource involved",
         ),
         ("get$process", "SysError", "as the map that `run` returns"),
         (

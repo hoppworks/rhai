@@ -3,7 +3,7 @@
 
 use super::platform::Scope;
 
-use crate::{ProcessCause, ProcessReport};
+use crate::{ProcessReport, SysError};
 use std::io::{self, Read, Write};
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -26,7 +26,7 @@ const DRAIN_GRACE: Duration = Duration::from_millis(200);
 const CLEANUP_GRACE: Duration = Duration::from_secs(1);
 
 /// The result of a child process: a report, or the reason why there is no regular result.
-pub(crate) type Outcome = Result<ProcessReport, (ProcessCause, Box<ProcessReport>)>;
+pub(crate) type Outcome = Result<ProcessReport, (Box<SysError>, Box<ProcessReport>)>;
 
 enum Event {
     Output(Stream, Vec<u8>),
@@ -74,7 +74,7 @@ pub(crate) struct Supervisor {
     stderr: Capture,
     /// `Some(None)` when the child is gone but its exit status is unknown.
     exit: Option<Option<ExitStatus>>,
-    cause: Option<ProcessCause>,
+    cause: Option<SysError>,
     cleanup_complete: bool,
 }
 
@@ -227,12 +227,7 @@ impl Supervisor {
     fn fail(&mut self, op: &'static str, error: &io::Error) {
         // The first cause wins; later failures are consequences.
         if self.cause.is_none() {
-            self.cause = Some(ProcessCause::Io {
-                op,
-                target: self.program.clone(),
-                kind: error.kind(),
-                message: error.to_string(),
-            });
+            self.cause = Some(SysError::io(op, self.program.clone(), error));
         }
     }
 
@@ -251,7 +246,7 @@ impl Supervisor {
         let keep = bytes.len().min(self.limit - capture.bytes.len());
         capture.bytes.extend_from_slice(&bytes[..keep]);
         if keep < bytes.len() && self.cause.is_none() {
-            self.cause = Some(ProcessCause::OutputLimit(format!(
+            self.cause = Some(SysError::OutputLimit(format!(
                 "{} of `{}` exceeded {} bytes",
                 match stream {
                     Stream::Stdout => "stdout",
@@ -284,7 +279,7 @@ impl Supervisor {
             cleanup_complete: self.cleanup_complete,
         };
         match self.cause.take() {
-            Some(cause) => Err((cause, report.into())),
+            Some(cause) => Err((cause.into(), report.into())),
             None => Ok(report),
         }
     }
