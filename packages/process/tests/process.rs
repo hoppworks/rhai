@@ -90,8 +90,10 @@ fn child() {
 
 /// Show in a file that this process is alive, for at most half a minute.
 fn beat(file: &Path) {
-    for n in 0..3000 {
-        std::fs::write(file, n.to_string()).unwrap();
+    // Replacing the file instead of adding to it can block for long while the disk is busy.
+    let mut file = std::fs::File::create(file).unwrap();
+    for _ in 0..3000 {
+        file.write_all(b".").unwrap();
         std::thread::sleep(Duration::from_millis(10));
     }
 }
@@ -104,10 +106,20 @@ fn wait_for(mut condition: impl FnMut() -> bool) {
     }
 }
 
+fn beats(file: &Path) -> u64 {
+    std::fs::metadata(file).unwrap().len()
+}
+
 fn is_beating(file: &Path) -> bool {
-    let before = std::fs::read(file).unwrap();
+    let before = beats(file);
     std::thread::sleep(Duration::from_millis(500));
-    before != std::fs::read(file).unwrap()
+    before != beats(file)
+}
+
+/// Fail if the process does not show that it is alive. A busy machine may delay it.
+fn assert_beating(file: &Path) {
+    let before = beats(file);
+    wait_for(|| beats(file) != before);
 }
 
 /// Everything a script needs to run `child`: `exec("mode", ...)` becomes a call with the
@@ -420,7 +432,7 @@ fn dropped_child_is_stopped_only_if_the_host_wants_it() {
             if kill {
                 wait_for(|| !is_beating(&f.file("beat")));
             } else {
-                assert!(is_beating(&f.file("beat")));
+                assert_beating(&f.file("beat"));
             }
         }
     }
@@ -452,7 +464,7 @@ fn direct_child_leaves_descendants_alone_but_does_not_wait_for_them_forever() {
     let result =
         f.map(r#"run(program, args + ["parent", "closed", beat, "leave"], #{timeout: 3})"#);
     assert!(result["success"].as_bool().unwrap());
-    assert!(is_beating(&f.file("beat")));
+    assert_beating(&f.file("beat"));
 
     // This descendant still holds the output pipes when the program has long ended.
     let f = Fixture::scoped(ProcessScope::DirectChild);
@@ -567,7 +579,7 @@ mod unix {
             f.map(r#"run(program, args + ["parent", "escaped", beat, "leave"], #{timeout: 3})"#);
         assert!(started.elapsed() < Duration::from_secs(10));
         assert!(result["timed_out"].as_bool().unwrap());
-        assert!(is_beating(&f.file("beat")));
+        assert_beating(&f.file("beat"));
     }
 
     /// A host that ignores `SIGCHLD` never gets exit statuses. That must not look like success.
