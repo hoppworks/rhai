@@ -253,32 +253,6 @@ jobs:
         command: test
         args: --manifest-path=codegen/tests/custom_root/Cargo.toml ${{matrix.flags}}
 
-  # a crate of its own, outside the main workspace
-  http_client:
-    name: HTTP Client
-    runs-on: ${{matrix.os}}
-    strategy:
-      matrix:
-        include:
-          - {toolchain: stable, os: ubuntu-latest, flags: ""}
-          - {toolchain: stable, os: windows-latest, flags: ""}
-          - {toolchain: stable, os: macos-latest, flags: ""}
-          - {toolchain: 1.85.0, os: ubuntu-latest, flags: "--features sync"}
-      fail-fast: false
-    steps:
-    - name: Checkout
-      uses: actions/checkout@v4
-    - name: Setup Toolchain
-      uses: actions-rs/toolchain@v1
-      with:
-        toolchain: ${{matrix.toolchain}}
-        override: true
-    - name: Test
-      uses: actions-rs/cargo@v1
-      with:
-        command: test
-        args: --manifest-path=http-client/Cargo.toml ${{matrix.flags}}
-
   # Security audit: check dependencies for known CVEs
   audit:
     name: Security Audit

@@ -77,7 +77,7 @@ fuzz = ["arbitrary", "rust_decimal?/rust-fuzz", "serde", "grain"]
 grain = []
 ## Enable the `sys` package: host-controlled access to the environment, filesystem and child processes
 ## (requires `std`; incompatible with `no_std`, `no_object` and WASM targets; MSRV 1.77.2).
-sys = ["std", "dep:cap-std", "dep:chrono", "dep:libc", "dep:windows-sys"]
+sys = ["std", "dep:cap-std", "dep:libc", "dep:windows-sys"]
 ## Enable the optional host-controlled TCP package (requires `std`; incompatible with `no_std` and WASM targets; MSRV 1.77.2).
 net = ["std"]
 ## Use [`compact_str`](https://crates.io/crates/compact_str) instead of the unmaintained [`smartstring`](https://crates.io/crates/smartstring) for identifiers and object map keys (changes the key type of `Map`).
@@ -217,7 +217,6 @@ codegen-units = 1
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 cap-std = { version = "4.0", optional = true }
-chrono = { version = "0.4.35", default-features = false, features = ["clock"], optional = true }
 
 [target.'cfg(unix)'.dependencies]
 libc = { version = "0.2.189", optional = true }

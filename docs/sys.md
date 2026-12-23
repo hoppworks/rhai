@@ -25,7 +25,7 @@ engine.run(r#"write_file("hello.txt", "hi from " + env_var("HOME"))"#)?;
 [`examples/sys.rs`](../examples/sys.rs) is a complete program. Running programs has
 [its own page](sys-process.md).
 
-Names such as `run` and `exists` are short. To keep them out of the global namespace, register the
+Names such as `run` and `rename` are short. To keep them out of the global namespace, register the
 package as a static module. Scripts then call `sys::run(...)`, while methods such as `child.wait()`
 stay as they are:
 
@@ -52,120 +52,92 @@ cannot move or remove a granted directory or one that contains it. A hard link i
 | `ReadWrite` | Also creating, changing and removing files and empty directories. |
 | `ReadWriteDelete` | Also `remove_dir_all`. |
 
+A path is a string or a path value made by `path("...")`.
+
 | Function | Effect |
 | -------- | ------ |
 | `read_file(path)`, `read_file_blob(path)` | Read a whole file. Larger than `max_file_read` (8 MiB by default) raises `OutputLimit`. `read_file` replaces invalid UTF-8 with U+FFFD. |
 | `write_file(path, data)` | Create or replace a file from a string or BLOB. |
 | `append_file(path, data)` | Add to the end of a file, creating it if needed. |
-| `exists(path)`, `is_file(path)`, `is_dir(path)` | Check a path. |
 | `metadata(path)` | Map with `size`, `is_file`, `is_dir`, `is_symlink`, `modified` and `readonly`. |
-| `read_dir(path)` | Sorted array of the names in a directory. |
-| `create_dir(path)`, `create_dir_all(path)` | Create a directory, the second with its parents. |
+| `open_dir(path)` | Sorted array of the paths in a directory. |
+| `create_dir(path)` | Create a directory and its missing parents. |
 | `remove_file(path)`, `remove_dir(path)`, `remove_dir_all(path)` | Remove a file, an empty directory or a directory with its contents. |
 | `rename(from, to)` | Rename or move inside one granted directory. |
 | `copy_file(from, to)` | Copy a file. |
 
+Named pipes are refused, because opening one can block forever. In a granted directory, devices and
+sockets are refused as well.
+
+## Path values
+
+| Operation | Result |
+| --------- | ------ |
+| `path(text)` | A path value. |
+| `cwd()` | The directory that relative paths start from: the first granted one, or without confinement the current directory of the host process. |
+| `p + "name"`, `p + q`, `p += q`, `p.push(q)`, `p.append(q)` | Join. An absolute second path replaces the first. |
+| `p.exists`, `p.is_file`, `p.is_dir`, `p.is_symlink` | Look at the filesystem. A path outside the grants raises `Denied`. |
+| `p.is_absolute`, `p.is_relative` | Look at the path only. |
+| `p.canonicalize()` | The absolute path without `..` and symbolic links. |
+| `p.to_string()` | The path as a string, empty if it is not valid UTF-8. |
+
 ## File handles
 
-`open_file(path)` opens a streaming handle in `w+` mode. The mode creates a
-missing file and reads and writes from its current byte cursor, while preserving the contents of
-an existing file. Pass a mode explicitly to select other behavior:
+`open_file(path, mode)` opens a file to read and write it piece by piece. The mode is `w+` if it is
+left out.
 
-| Mode | Access and open behavior |
-| ---- | ------------------------ |
-| `r` | Read an existing file. |
-| `r+` | Read and write an existing file without truncating it. |
-| `w` | Write, creating or truncating the file. |
-| `wx` | Write a new file; fail if it already exists. |
-| `w+` | Read and write, creating the file without truncating an existing file. |
-| `a` | Append, creating the file if needed. |
-| `ax` | Append to a new file; fail if it already exists. |
-| `a+` | Read and append, creating the file if needed. |
-| `ax+` | Read and append to a new file; fail if it already exists. |
+| Mode | Access | File |
+| ---- | ------ | ---- |
+| `r` | Read | Must exist. |
+| `r+` | Read and write | Must exist. |
+| `w` | Write | Created if needed. |
+| `w+` | Read and write | Created if needed. |
+| `a` | Append | Created if needed. |
+| `a+` | Read and append | Created if needed. |
+| `wx`, `ax`, `ax+` | As without `x` | Must not exist. |
 
-Opening a mode that reads requires read access, and any mode that can create or modify a file
-requires write access. The package checks those grants before opening the file, so a denied write
-does not truncate or create it. `FileHandle` provides `read_string`, `read_blob`, `write`,
-`seek`, and `position`. Reads and writes advance the shared byte cursor. Cloning a handle shares
-the same cursor and file lifetime; there is no script-visible `close` method, and the host file
-is released when the last handle clone is dropped.
+No mode empties an existing file. Use `truncate_file` or `write_file` for that.
 
-For `read_string` and `read_blob`, a positive length requests up to that many bytes, stopping at
-EOF and returning the bytes actually read. An omitted or zero length reads toward EOF, subject to
-the configured cap. Negative lengths produce an error. String reads require strict UTF-8; if the
-bytes read are invalid or end partway through a character, the read reports an error after
-consuming those bytes. The default `max_file_read` host cap is 8 MiB and can be changed with
-`SysConfig::max_file_read`. In checked builds, a nonzero Engine string or array limit may lower
-the effective cap. The `unchecked` feature skips those Engine limits, while the host cap still
-applies. Setting `max_file_read` to zero returns no bytes and leaves the cursor in place.
-`read_blob` is unavailable with `no_index`; string operations remain available.
+| Operation | Result |
+| --------- | ------ |
+| `f.read_string()`, `f.read_blob()` | Read to the end of the file. |
+| `f.read_string(len)`, `f.read_blob(len)` | Read up to `len` bytes. |
+| `f.write(data)` | Write a string or BLOB and return the number of bytes written. |
+| `f.seek(pos)`, `f.position()` | Move to a byte position, or return the current one. |
+| `f.bytes()` | The size of the file. |
+| `f.set_file_len(len)`, `f.truncate_file()` | Change the size of the file, or empty it. |
+| `blob.read_from_file(f)`, `blob.write_to_file(f)` | Fill the BLOB from the file, or write it. |
 
-These streaming handles are separate from whole-file functions such as `read_file`,
-`read_file_blob` and `write_file`. Whole-file reads raise an `OutputLimit` error for a file larger
-than `max_file_read`. `read_file` replaces invalid UTF-8 with U+FFFD, while
-`FileHandle.read_string` reports invalid UTF-8.
+One read returns at most `max_file_read` bytes, and no more than the engine's string or array limit.
+`read_string` raises an error if the bytes are not valid UTF-8, also when `len` cuts a character in
+two. Copies of a handle share one file, which is closed with the last of them. At most
+`max_open_files` handles (64 by default) can be open at once per package.
 
-## Temporary files and recursive listing
-
-`temp_file()` and `temp_dir()` create an entry with a random name and return a handle. Its `path`
-is absolute and works with every other function. The entry is removed when the last copy of the
-handle is dropped, so keep the handle in a variable; `keep()` cancels the removal and `remove()`
-performs it at once. If the host process is killed, the entry stays behind. Entries are created in
-the first root, or in the directory passed as argument. `temp_file` needs `ReadWrite` access and
-`temp_dir` needs `ReadWriteDelete`, because its cleanup deletes recursively.
-
-`walk_dir(path)` returns everything below a directory as sorted relative paths, and
-`walk_dir(path, max_depth)` stops at a depth. Symbolic links are listed but not followed. A tree
-with more than `SysConfig::max_walk_entries` entries (100,000 by default) raises `OutputLimit`.
-`walk_dir` is unavailable with `no_index`.
-
-## Paths
-
-Paths are strings. These functions follow the rules of the host platform, never touch the
-filesystem and need no grant:
-
-| Function | Result |
-| -------- | ------ |
-| `join_path(base, path)` | Both joined with the host's separator. An absolute `path` replaces `base`. |
-| `parent_path(path)` | The path without its last component. |
-| `file_name(path)` | The last component. |
-| `file_stem(path)` | The file name without its last extension. |
-| `extension(path)` | The last extension, without the dot. |
-| `with_extension(path, extension)` | The path with its last extension replaced, added or, for `""`, removed. |
-| `is_absolute(path)` | Whether the path is independent of the current directory. |
-
-`parent_path`, `file_name`, `file_stem` and `extension` return `()` when the path has no such part.
-
-## Environment and time
+## Environment
 
 `env_var(name)` returns `()` for a variable that is not set, not allowed by `SysConfig::env` or not
-valid UTF-8. `env_vars()` returns a map of all others. `cwd()` returns the current directory of the
-host process. Scripts cannot change the host's environment.
-
-`unix_time()` returns the wall-clock time in seconds since the Unix epoch, the same unit as
-`metadata(path).modified`. `format_time(seconds, format)` formats such a value in UTC and
-`format_local_time(seconds, format)` in the host's time zone, with the
-[`strftime` specifiers of `chrono`](https://docs.rs/chrono/latest/chrono/format/strftime/), for
-example `format_time(metadata("data.bin").modified, "%Y-%m-%d %H:%M:%S")`. These functions need
-no grant.
+valid UTF-8. `env_vars()` returns a map of all others. Scripts cannot change the host's environment.
 
 ## Errors
 
 Script-visible failures are catchable `ErrorRuntime` values carrying `SysError`. Scripts can read
 `kind` and `message`; I/O failures also provide `io_kind`, `op` and `target`, while process failures
-may include a `process` report. Rust callers can recover the value from the runtime error payload.
+may include `process`, the map that `run` returns. Rust callers can recover the value from the runtime error payload.
 `SysError` is `Clone`, `Eq` and `Error`, and is marked `#[non_exhaustive]`: external Rust matches
 must account for future variants. Its `Io` variant stores the `ErrorKind` and message rather than
 the original `std::io::Error`.
 
 ## Relation to `rhai-fs`
 
-The optional [`rhai-fs` package](https://github.com/rhaiscript/rhai-fs) and `sys` overlap in several
-filesystem names. `sys` keeps the same names and argument order for `cwd()`, `exists(path)`,
-`create_dir(path)`, `remove_dir(path)` and `remove_file(path)`, but those operations are confined
-by the host's `SysConfig` grants. The streaming `FileHandle` API is a compatible subset with a
-different handle contract: it shares its byte cursor across clones, has no script-visible `close`,
-and applies the host `max_file_read` cap together with checked Engine limits. `read_blob` is not
-registered with `no_index`. Whole-file `read_file` replaces invalid UTF-8, whereas streaming
-`FileHandle.read_string` requires valid UTF-8. These differences are intentional; `sys` is not an
-unrestricted substitute for `rhai-fs`.
+Every function that scripts use from [`rhai-fs`](https://github.com/rhaiscript/rhai-fs) 0.1.5 exists here
+under the same name. These differences are intentional:
+
+- The host decides which directories are used, and relative paths and `cwd()` start at the first one.
+- Failures raise a `SysError` instead of a string. This includes a negative read length and
+  `p.exists` or a similar property for a path outside the grants.
+- `read_blob(len)` returns only the bytes that were read, without padding.
+- Reads, open files and named pipes are limited as described above.
+- `remove_file` also takes a string, so there is no `remove_file_str`.
+- `open_dir` is sorted and reports entries that cannot be read.
+
+`sys` adds whole-file reading and writing, `metadata`, `rename`, `copy_file` and `remove_dir_all`.

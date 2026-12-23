@@ -12,9 +12,9 @@ fn test_no_handle_leak() {
     let t = TempDir::new();
     let e = engine(SysConfig::default().fs_root(t.path(), FsAccess::ReadWriteDelete));
     let count = || std::fs::read_dir("/proc/self/fd").unwrap().count();
-    e.run(r#"for i in 0..10 { write_file("f" + i, "x"); read_file("f" + i); metadata("f" + i); read_dir("."); }"#).unwrap();
+    e.run(r#"for i in 0..10 { write_file("f" + i, "x"); read_file("f" + i); metadata("f" + i); open_dir("."); }"#).unwrap();
     let before = count();
-    e.run(r#"for i in 0..200 { write_file("f" + i, "x"); read_file("f" + i); metadata("f" + i); read_dir("."); remove_file("f" + i); }"#)
+    e.run(r#"for i in 0..200 { write_file("f" + i, "x"); read_file("f" + i); metadata("f" + i); open_dir("."); remove_file("f" + i); }"#)
         .unwrap();
     let after = count();
     assert!(after <= before + 2, "fd count grew from {before} to {after}");

@@ -2,7 +2,7 @@
 //! limits. Everything specific to an operating system is in the `platform` module.
 
 use super::platform::Scope;
-use super::{ProcessCause, ProcessDiagnostic, ProcessReport};
+use super::{ProcessCause, ProcessReport};
 use std::io::{self, Read, Write};
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -74,7 +74,7 @@ pub(super) struct Supervisor {
     /// `Some(None)` when the child is gone but its exit status is unknown.
     exit: Option<Option<ExitStatus>>,
     cause: Option<ProcessCause>,
-    diagnostics: Vec<ProcessDiagnostic>,
+    cleanup_complete: bool,
 }
 
 impl Supervisor {
@@ -112,7 +112,7 @@ impl Supervisor {
             stderr: Capture::default(),
             exit: None,
             cause: None,
-            diagnostics: Vec::new(),
+            cleanup_complete: true,
         };
         if let Some(pipe) = this.child.stdout.take() {
             read_stream(pipe, Stream::Stdout, sender.clone())?;
@@ -169,11 +169,7 @@ impl Supervisor {
                     Ok(status) => self.exit = Some(status),
                     // For example, a host that ignores `SIGCHLD` never sees an exit status.
                     Err(e) => {
-                        self.diagnostics.push(ProcessDiagnostic::new(
-                            "reap child",
-                            Some(e.kind()),
-                            "the child's exit status was lost",
-                        ));
+                        self.cleanup_complete = false;
                         if !timed_out {
                             self.fail("wait for process", &e);
                         }
@@ -194,12 +190,8 @@ impl Supervisor {
                 if timed_out || self.cause.is_some() || self.cancelled() {
                     stopped_at = Some(now);
                     if self.exit.is_none() {
-                        if let Err(e) = self.scope.kill(&mut self.child) {
-                            self.diagnostics.push(ProcessDiagnostic::new(
-                                "terminate child",
-                                Some(e.kind()),
-                                e.to_string(),
-                            ));
+                        if self.scope.kill(&mut self.child).is_err() {
+                            self.cleanup_complete = false;
                         }
                     }
                 }
@@ -220,11 +212,7 @@ impl Supervisor {
                 break;
             }
             if since(gone_at) >= CLEANUP_GRACE {
-                self.diagnostics.push(ProcessDiagnostic::new(
-                    "close process scope",
-                    None,
-                    "processes of the managed scope were stopped but have not disappeared yet",
-                ));
+                self.cleanup_complete = false;
                 break;
             }
         }
@@ -276,11 +264,7 @@ impl Supervisor {
 
     /// Give up on a child that cannot be stopped. A thread collects its exit status later.
     fn abandon(&mut self) {
-        self.diagnostics.push(ProcessDiagnostic::new(
-            "reap child",
-            None,
-            "the child is still running after it was told to stop",
-        ));
+        self.cleanup_complete = false;
         self.fail(
             "terminate child",
             &io::Error::new(io::ErrorKind::TimedOut, "the child does not stop"),
@@ -289,15 +273,15 @@ impl Supervisor {
 
     fn outcome(mut self, timed_out: bool) -> Outcome {
         let exit = self.exit.flatten().map(super::platform::exit_of);
-        let report = ProcessReport::new(
-            std::mem::take(&mut self.stdout.bytes),
-            std::mem::take(&mut self.stderr.bytes),
-            self.stdout.complete,
-            self.stderr.complete,
+        let report = ProcessReport {
+            stdout: std::mem::take(&mut self.stdout.bytes),
+            stderr: std::mem::take(&mut self.stderr.bytes),
+            stdout_complete: self.stdout.complete,
+            stderr_complete: self.stderr.complete,
             exit,
             timed_out,
-            std::mem::take(&mut self.diagnostics),
-        );
+            cleanup_complete: self.cleanup_complete,
+        };
         match self.cause.take() {
             Some(cause) => Err((cause, report)),
             None => Ok(report),

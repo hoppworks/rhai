@@ -10,7 +10,6 @@ use crate::{
     Dynamic, EvalAltResult, FuncRegistration, Map, Module, NativeCallContext, Shared, INT,
 };
 use std::process::Command;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -19,33 +18,6 @@ type Res<T> = Result<T, Box<EvalAltResult>>;
 
 /// How many children started with `start` one package may have running.
 const MAX_CHILDREN: usize = 64;
-
-/// Counts the running children of one package.
-#[derive(Clone, Default)]
-pub(in super::super) struct Children(Arc<AtomicUsize>);
-
-struct ChildSlot(Children);
-
-impl Children {
-    fn reserve(&self) -> Result<ChildSlot, SysError> {
-        self.0
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |n| {
-                (n < MAX_CHILDREN).then_some(n + 1)
-            })
-            .map(|_| ChildSlot(self.clone()))
-            .map_err(|_| {
-                SysError::Denied(format!(
-                    "{MAX_CHILDREN} child processes are already running"
-                ))
-            })
-    }
-}
-
-impl Drop for ChildSlot {
-    fn drop(&mut self) {
-        (self.0).0.fetch_sub(1, Ordering::AcqRel);
-    }
-}
 
 /// A handle to a child process started by a script. Clones share the same process.
 #[derive(Clone)]
@@ -185,7 +157,11 @@ fn start(
         )
         .into());
     }
-    let slot = state.children.reserve()?;
+    let slot = state.children.reserve(MAX_CHILDREN).ok_or_else(|| {
+        SysError::Denied(format!(
+            "{MAX_CHILDREN} child processes are already running"
+        ))
+    })?;
     let (supervisor, _) = launch(ctx, state, program, args, options, false)?;
     let child = Child(Arc::new(Lease {
         id: supervisor.id(),
@@ -210,40 +186,12 @@ fn start(
 
 /// Build the map a script gets. `text_limit` is the engine's string limit, which text can
 /// exceed only here: replacing invalid UTF-8 makes it longer.
-#[allow(unused_variables)]
 fn result_map(outcome: Outcome, raw: bool, text_limit: usize) -> Res<Map> {
     let report = outcome.map_err(|(cause, report)| SysError::Process { cause, report })?;
-    let mut map = Map::new();
-    let number = |n: Option<i32>| n.map_or(Dynamic::UNIT, |n| Dynamic::from_int(n as INT));
-    map.insert("success".into(), (report.exit_code() == Some(0)).into());
-    map.insert("code".into(), number(report.exit_code()));
-    map.insert("signal".into(), number(report.exit_signal()));
-    map.insert("timed_out".into(), report.timed_out().into());
-    map.insert("stdout_complete".into(), report.stdout_complete().into());
-    map.insert("stderr_complete".into(), report.stderr_complete().into());
-    map.insert(
-        "cleanup_complete".into(),
-        report.cleanup_diagnostics().is_empty().into(),
-    );
-    #[cfg(not(feature = "no_index"))]
-    if raw {
-        map.insert(
-            "stdout".into(),
-            Dynamic::from_blob(report.stdout_bytes().to_vec()),
-        );
-        map.insert(
-            "stderr".into(),
-            Dynamic::from_blob(report.stderr_bytes().to_vec()),
-        );
-        return Ok(map);
-    }
-    let (stdout, stderr) = (report.stdout(), report.stderr());
-    if text_limit > 0 && stdout.len().max(stderr.len()) > text_limit {
+    if !raw && text_limit > 0 && report.stdout().len().max(report.stderr().len()) > text_limit {
         return Err(too_long(report, text_limit).into());
     }
-    map.insert("stdout".into(), stdout.into());
-    map.insert("stderr".into(), stderr.into());
-    Ok(map)
+    Ok(report.to_map(raw))
 }
 
 fn too_long(report: ProcessReport, limit: usize) -> SysError {

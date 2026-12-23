@@ -50,13 +50,11 @@ pub enum SysError {
     Timeout(String),
     /// A child process produced more output, or a file is larger, than the configured limit.
     OutputLimit(String),
-    /// A path, file name or environment value is not valid UTF-8.
-    NotUtf8(String),
     /// A process operation failed; the report preserves the observed partial result.
     Process {
         /// Primary process failure.
         cause: ProcessCause,
-        /// Captured process output and cleanup snapshot.
+        /// Captured output and state of the process.
         report: ProcessReport,
     },
 }
@@ -71,7 +69,6 @@ impl SysError {
             Self::Io { .. } => "Io",
             Self::Timeout(..) => "Timeout",
             Self::OutputLimit(..) => "OutputLimit",
-            Self::NotUtf8(..) => "NotUtf8",
             Self::Process { cause, .. } => cause.kind(),
         }
     }
@@ -95,7 +92,7 @@ impl SysError {
 
 #[export_module]
 mod sys_error_functions {
-    /// Name of the error variant and primary process failure category, such as `Denied`, `InvalidInput`, `Io`, `Timeout`, `OutputLimit` or `NotUtf8`.
+    /// Name of the error variant and primary process failure category, such as `Denied`, `InvalidInput`, `Io`, `Timeout` or `OutputLimit`.
     ///
     /// # Example
     ///
@@ -171,11 +168,11 @@ mod sys_error_functions {
     pub fn to_debug(err: &mut SysError) -> ImmutableString {
         format!("{err:?}").into()
     }
-    /// Process snapshot with captured output, completion and cleanup diagnostics for process errors; `()` for other errors.
+    /// What is known about a program that was already running, as the map that `run` returns; `()` for other errors.
     #[rhai_fn(get = "process", pure)]
     pub fn process(err: &mut SysError) -> Dynamic {
         match err {
-            SysError::Process { report, .. } => Dynamic::from(report.clone()),
+            SysError::Process { report, .. } => report.to_map(false).into(),
             _ => Dynamic::UNIT,
         }
     }
@@ -194,7 +191,6 @@ impl fmt::Display for SysError {
             } => write!(f, "Io ({kind:?}): cannot {op} `{target}`: {message}"),
             Self::Timeout(msg) => write!(f, "Timeout: {msg}"),
             Self::OutputLimit(msg) => write!(f, "OutputLimit: {msg}"),
-            Self::NotUtf8(msg) => write!(f, "NotUtf8: {msg}"),
             Self::Process { cause, .. } => cause.display(f),
         }
     }

@@ -53,17 +53,6 @@ fn test_env_allow_list_value() {
     assert_eq!(vars.len(), 1);
 }
 
-// `cwd` matches the host process.
-#[test]
-fn test_cwd_matches_process() {
-    if !run_env_fixture("test_cwd_matches_process", &[]) {
-        return;
-    }
-    let e = engine(SysConfig::default());
-    let expected = std::env::current_dir().unwrap();
-    assert_eq!(e.eval::<String>("cwd()").unwrap(), expected.to_str().unwrap());
-}
-
 // A listed but unset variable is `()` and absent from `env_vars`.
 #[test]
 fn test_env_allow_list_unset_variable() {

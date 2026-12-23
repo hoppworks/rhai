@@ -1,7 +1,7 @@
 //! Child processes of the `sys` package. This file holds the report of a process; starting and
 //! supervising it is in the submodules.
 
-use crate::{Dynamic, ImmutableString, Module, INT};
+use crate::{Dynamic, Map, INT};
 use std::io;
 
 mod child;
@@ -14,8 +14,8 @@ mod platform;
 mod platform;
 mod supervisor;
 
+pub(super) use child::register;
 pub use child::Child;
-pub(super) use child::{register, Children};
 pub(super) use options::Programs;
 
 /// Final status of a process when one is available.
@@ -27,41 +27,6 @@ pub enum ProcessExit {
     Signal(i32),
 }
 
-/// A secondary failure encountered while cleaning up a process.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ProcessDiagnostic {
-    operation: String,
-    io_kind: Option<io::ErrorKind>,
-    message: String,
-}
-
-impl ProcessDiagnostic {
-    /// Create a cleanup diagnostic suitable for a process report.
-    pub fn new(
-        operation: impl Into<String>,
-        io_kind: Option<io::ErrorKind>,
-        message: impl Into<String>,
-    ) -> Self {
-        Self {
-            operation: operation.into(),
-            io_kind,
-            message: message.into(),
-        }
-    }
-    /// Cleanup operation that failed.
-    pub fn operation(&self) -> &str {
-        &self.operation
-    }
-    /// Underlying I/O error kind, when the failure came from I/O.
-    pub fn io_kind(&self) -> Option<io::ErrorKind> {
-        self.io_kind
-    }
-    /// Human-readable failure detail.
-    pub fn message(&self) -> &str {
-        &self.message
-    }
-}
-
 /// Owned snapshot of captured process output and completion state.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProcessReport {
@@ -71,30 +36,10 @@ pub struct ProcessReport {
     stderr_complete: bool,
     exit: Option<ProcessExit>,
     timed_out: bool,
-    cleanup_diagnostics: Vec<ProcessDiagnostic>,
+    cleanup_complete: bool,
 }
 
 impl ProcessReport {
-    /// Construct an owned process snapshot.
-    pub fn new(
-        stdout: Vec<u8>,
-        stderr: Vec<u8>,
-        stdout_complete: bool,
-        stderr_complete: bool,
-        exit: Option<ProcessExit>,
-        timed_out: bool,
-        cleanup_diagnostics: Vec<ProcessDiagnostic>,
-    ) -> Self {
-        Self {
-            stdout,
-            stderr,
-            stdout_complete,
-            stderr_complete,
-            exit,
-            timed_out,
-            cleanup_diagnostics,
-        }
-    }
     /// Captured stdout bytes.
     pub fn stdout_bytes(&self) -> &[u8] {
         &self.stdout
@@ -137,13 +82,33 @@ impl ProcessReport {
     pub const fn timed_out(&self) -> bool {
         self.timed_out
     }
-    /// Ordered cleanup diagnostics.
-    pub fn cleanup_diagnostics(&self) -> &[ProcessDiagnostic] {
-        &self.cleanup_diagnostics
+    /// `false` if stopped processes had not disappeared in time.
+    pub const fn cleanup_complete(&self) -> bool {
+        self.cleanup_complete
     }
-    /// One cleanup diagnostic by index, or `None` when out of range.
-    pub fn cleanup_diagnostic(&self, index: usize) -> Option<&ProcessDiagnostic> {
-        self.cleanup_diagnostics.get(index)
+
+    /// The map that scripts get.
+    pub(super) fn to_map(&self, raw: bool) -> Map {
+        let number = |n: Option<i32>| n.map_or(Dynamic::UNIT, |n| Dynamic::from_int(n as INT));
+        let output = |bytes: &[u8]| -> Dynamic {
+            #[cfg(not(feature = "no_index"))]
+            if raw {
+                return Dynamic::from_blob(bytes.to_vec());
+            }
+            let _ = raw;
+            String::from_utf8_lossy(bytes).into_owned().into()
+        };
+        let mut map = Map::new();
+        map.insert("success".into(), (self.exit_code() == Some(0)).into());
+        map.insert("code".into(), number(self.exit_code()));
+        map.insert("signal".into(), number(self.exit_signal()));
+        map.insert("timed_out".into(), self.timed_out.into());
+        map.insert("stdout".into(), output(&self.stdout));
+        map.insert("stderr".into(), output(&self.stderr));
+        map.insert("stdout_complete".into(), self.stdout_complete.into());
+        map.insert("stderr_complete".into(), self.stderr_complete.into());
+        map.insert("cleanup_complete".into(), self.cleanup_complete.into());
+        map
     }
 }
 
@@ -206,126 +171,6 @@ impl ProcessCause {
             } => write!(f, "Io ({kind:?}): cannot {op} `{target}`: {message}"),
             Self::Timeout(msg) => write!(f, "Timeout: {msg}"),
             Self::OutputLimit(msg) => write!(f, "OutputLimit: {msg}"),
-        }
-    }
-}
-
-impl ProcessReport {
-    pub(super) fn register(module: &mut Module) {
-        module.set_custom_type::<Self>("ProcessReport");
-        module.set_custom_type::<ProcessDiagnostic>("ProcessDiagnostic");
-        macro_rules! getter {
-            ($name:literal, $doc:expr, $func:expr) => {{
-                let r = crate::FuncRegistration::new(crate::engine::make_getter($name))
-                    .in_global_namespace()
-                    .with_purity(true)
-                    .with_volatility(false);
-                #[cfg(feature = "metadata")]
-                let r = r.with_comments($doc);
-                r.set_into_module(module, $func);
-            }};
-        }
-        getter!(
-            "stdout",
-            &["Captured stdout decoded lossily as UTF-8."],
-            |r: &mut Self| -> ImmutableString { r.stdout().into() }
-        );
-        getter!(
-            "stderr",
-            &["Captured stderr decoded lossily as UTF-8."],
-            |r: &mut Self| -> ImmutableString { r.stderr().into() }
-        );
-        getter!(
-            "stdout_complete",
-            &["Whether stdout capture reached EOF."],
-            |r: &mut Self| r.stdout_complete
-        );
-        getter!(
-            "stderr_complete",
-            &["Whether stderr capture reached EOF."],
-            |r: &mut Self| r.stderr_complete
-        );
-        getter!(
-            "exit_code",
-            &["Normal exit code, or `()`."],
-            |r: &mut Self| -> Dynamic {
-                r.exit_code()
-                    .map(|n| Dynamic::from_int(n as INT))
-                    .unwrap_or(Dynamic::UNIT)
-            }
-        );
-        getter!(
-            "exit_signal",
-            &["Unix signal number, or `()`."],
-            |r: &mut Self| -> Dynamic {
-                r.exit_signal()
-                    .map(|n| Dynamic::from_int(n as INT))
-                    .unwrap_or(Dynamic::UNIT)
-            }
-        );
-        getter!(
-            "timed_out",
-            &["Whether the process deadline expired."],
-            |r: &mut Self| r.timed_out
-        );
-        let method = crate::FuncRegistration::new("cleanup_diagnostic")
-            .in_global_namespace()
-            .with_purity(true)
-            .with_volatility(false);
-        #[cfg(feature = "metadata")]
-        let method = method.with_comments(&[
-            "Get one cleanup diagnostic by index; returns `()` when out of range.",
-        ]);
-        method.set_into_module(module, |r: &mut Self, index: INT| -> Dynamic {
-            usize::try_from(index)
-                .ok()
-                .and_then(|i| r.cleanup_diagnostic(i))
-                .cloned()
-                .map(Dynamic::from)
-                .unwrap_or(Dynamic::UNIT)
-        });
-        getter!(
-            "operation",
-            &["Cleanup operation that failed."],
-            |d: &mut ProcessDiagnostic| -> ImmutableString { d.operation.clone().into() }
-        );
-        getter!(
-            "message",
-            &["Human-readable cleanup failure detail."],
-            |d: &mut ProcessDiagnostic| -> ImmutableString { d.message.clone().into() }
-        );
-        getter!(
-            "io_kind",
-            &["Underlying I/O error kind, or `()`."],
-            |d: &mut ProcessDiagnostic| -> Dynamic {
-                d.io_kind
-                    .map(|kind| format!("{kind:?}").into())
-                    .unwrap_or(Dynamic::UNIT)
-            }
-        );
-        #[cfg(not(feature = "no_index"))]
-        {
-            getter!(
-                "stdout_bytes",
-                &["Copy of captured stdout bytes."],
-                |r: &mut Self| -> crate::Blob { r.stdout.clone() }
-            );
-            getter!(
-                "stderr_bytes",
-                &["Copy of captured stderr bytes."],
-                |r: &mut Self| -> crate::Blob { r.stderr.clone() }
-            );
-            getter!(
-                "cleanup_diagnostics",
-                &["Copy of the ordered cleanup diagnostics."],
-                |r: &mut Self| -> crate::Array {
-                    r.cleanup_diagnostics
-                        .iter()
-                        .cloned()
-                        .map(Dynamic::from)
-                        .collect()
-                }
-            );
         }
     }
 }

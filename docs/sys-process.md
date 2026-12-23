@@ -104,7 +104,6 @@ A program that fails is a normal result. These are errors, raised as `SysError`:
 | `OutputLimit` | The program wrote too much and was stopped. |
 | `Timeout` | `child.wait()` took longer than `max_timeout`. |
 
-If a program was already running, `err.process` holds what is known: `stdout`, `stderr`,
-`exit_code`, `exit_signal` and `cleanup_diagnostics`.
+If a program was already running, `err.process` is the result map with what is known so far.
 
 A program that ends or closes its input without reading all of `stdin` is not an error.

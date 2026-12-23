@@ -47,13 +47,11 @@ fn every_operation_respects_the_inner_directory() {
             format!(r#"rename("{dir}/s.txt", "stolen.txt")"#),
             format!(r#"rename("{dir}", "moved")"#),
             format!(r#"create_dir("{dir}/new")"#),
-            format!(r#"create_dir_all("{dir}/new/dir")"#),
+            format!(r#"create_dir("{dir}/new/dir")"#),
             format!(r#"remove_file("{dir}/s.txt")"#),
             format!(r#"remove_dir("{dir}/sub")"#),
             format!(r#"remove_dir_all("{dir}/sub")"#),
             format!(r#"remove_dir_all("{dir}")"#),
-            format!(r#"temp_file("{dir}")"#),
-            format!(r#"temp_dir("{dir}")"#),
         ] {
             assert_denied(&t, &e, &script);
         }
@@ -76,15 +74,13 @@ fn the_rest_of_the_outer_directory_stays_usable() {
         r#"
             write_file("a/free.txt", "changed");
             copy_file("a/secret/s.txt", "copy.txt");
-            create_dir_all("c/d");
+            create_dir("c/d");
             write_file("c/d/../e.txt", "e");
             rename("c", "a/c");
             rename("a/c/e.txt", "e.txt");
             remove_dir_all("a/c");
             remove_file("b/other.txt");
             remove_dir("b");
-            let tmp = temp_dir("a");
-            write_file(tmp.path + "/t", "t");
         "#,
     )
     .unwrap();
@@ -144,7 +140,7 @@ fn symbolic_links_do_not_lead_around_the_inner_grant() {
         r#"remove_dir_all("chain/sub")"#,
         r#"rename("dir/s.txt", "stolen")"#,
         r#"rename("parent/secret", "stolen")"#,
-        r#"create_dir_all("chain/x/y")"#,
+        r#"create_dir("chain/x/y")"#,
     ] {
         assert_denied(&t, &e, script);
     }
