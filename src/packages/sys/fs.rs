@@ -9,6 +9,7 @@
 //! `cap-std` treats an absolute link target as an escape attempt even when it points back
 //! into the root, and the operation fails with [`SysError::Denied`].
 
+mod nested;
 mod temp;
 #[cfg(not(feature = "no_index"))]
 mod walk;
@@ -36,6 +37,8 @@ pub(super) struct OpenRoot {
     aliases: Vec<PathBuf>,
     dir: Dir,
     access: FsAccess,
+    /// Identities of this directory and of every directory above it.
+    lineage: Vec<nested::DirId>,
 }
 
 /// Filesystem policy with roots opened.
@@ -68,12 +71,15 @@ impl FsState {
                     let aliases = root_aliases(&given, &canonical);
                     let dir = Dir::open_ambient_dir(&given, ambient_authority())
                         .map_err(|e| SysError::io("open root", target(), &e))?;
+                    let lineage = nested::lineage(&dir, &canonical)
+                        .map_err(|e| SysError::io("open root", target(), &e))?;
                     opened.push(OpenRoot {
                         given,
                         canonical,
                         aliases,
                         dir,
                         access: root.access,
+                        lineage,
                     });
                 }
                 Ok(Self::Roots(opened))
@@ -105,6 +111,17 @@ impl Need {
             Self::Delete => "delete",
         }
     }
+}
+
+/// What an operation does with the last component of its path.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Target {
+    /// Uses what is there, following a symbolic link.
+    Content,
+    /// Creates an entry and does not follow a symbolic link.
+    NewEntry,
+    /// Moves, replaces or removes the entry, with everything below it.
+    Entry,
 }
 
 /// A script path resolved either to a host path or to a path inside a configured root.
@@ -229,6 +246,15 @@ fn check_relative(path: &str, rel: &Path) -> Result<(), SysError> {
 
 impl FsState {
     fn resolve(&self, path: &str, need: Need) -> Result<Resolved<'_>, SysError> {
+        self.resolve_target(path, need, Target::Content)
+    }
+
+    fn resolve_target(
+        &self,
+        path: &str,
+        need: Need,
+        target: Target,
+    ) -> Result<Resolved<'_>, SysError> {
         let p = Path::new(if path.is_empty() { "." } else { path });
 
         match self {
@@ -287,14 +313,38 @@ impl FsState {
                 check_relative(path, &rel)?;
 
                 let root = &roots[ix];
-                if !need.satisfied_by(root.access) {
-                    return Err(SysError::Denied(format!(
+                let check = |root: &OpenRoot| {
+                    if need.satisfied_by(root.access) {
+                        return Ok(());
+                    }
+                    Err(SysError::Denied(format!(
                         "root `{}` is {:?}, `{path}` needs {}",
                         root.given.display(),
                         root.access,
                         need.describe()
-                    )));
-                }
+                    )))
+                };
+                check(root)?;
+
+                // Every root can be read, so reading cannot exceed the access to another root.
+                let rel = if need == Need::Read || roots.len() == 1 {
+                    rel
+                } else {
+                    let real = nested::follow(roots, ix, &rel, target == Target::Content)
+                        .map_err(|e| map_io("resolve", path, &e))?;
+                    if let Some(inner) = real.inner {
+                        check(&roots[inner])?;
+                    }
+                    // Moving or removing a granted directory would detach it from its grant.
+                    if let (Target::Entry, Some(id)) = (target, real.id) {
+                        if roots.iter().any(|root| root.lineage.contains(&id)) {
+                            return Err(SysError::Denied(format!(
+                                "`{path}` is or contains a directory with a grant of its own"
+                            )));
+                        }
+                    }
+                    real.path
+                };
 
                 let rel = if rel.as_os_str().is_empty() {
                     PathBuf::from(".")
@@ -481,7 +531,12 @@ fn open_file(fs: &FsState, path: &str, mode: &str) -> Res<FileHandle> {
         // empty-access OpenOptions error.
         Need::Read
     };
-    let resolved = fs.resolve(path, need)?;
+    let target = if mode.create_new {
+        Target::NewEntry
+    } else {
+        Target::Content
+    };
+    let resolved = fs.resolve_target(path, need, target)?;
     let file = match &resolved.host_path {
         Some(host_path) => {
             let mut options = std::fs::OpenOptions::new();
@@ -986,7 +1041,9 @@ pub(super) fn register(module: &mut Module, state: &Shared<SysState>) {
         "create_dir",
         &["/// Create a directory. The parent must exist."],
         |path: &str| -> Res<()> {
-            let r = state.fs.resolve(path, Need::Write)?;
+            let r = state
+                .fs
+                .resolve_target(path, Need::Write, Target::NewEntry)?;
             match &r.host_path {
                 Some(path) => std::fs::create_dir(path),
                 None => r.dir().create_dir(&r.rel),
@@ -1024,7 +1081,7 @@ pub(super) fn register(module: &mut Module, state: &Shared<SysState>) {
         "remove_file",
         &["/// Remove a file."],
         |path: &str| -> Res<()> {
-            let r = state.fs.resolve(path, Need::Write)?;
+            let r = state.fs.resolve_target(path, Need::Write, Target::Entry)?;
             match &r.host_path {
                 Some(path) => std::fs::remove_file(path),
                 None => r.dir().remove_file(&r.rel),
@@ -1039,7 +1096,7 @@ pub(super) fn register(module: &mut Module, state: &Shared<SysState>) {
         "remove_dir",
         &["/// Remove an empty directory."],
         |path: &str| -> Res<()> {
-            let r = state.fs.resolve(path, Need::Write)?;
+            let r = state.fs.resolve_target(path, Need::Write, Target::Entry)?;
             match &r.host_path {
                 Some(path) => std::fs::remove_dir(path),
                 None => r.dir().remove_dir(&r.rel),
@@ -1062,7 +1119,7 @@ pub(super) fn register(module: &mut Module, state: &Shared<SysState>) {
             "/// ```",
         ],
         |path: &str| -> Res<()> {
-            let r = state.fs.resolve(path, Need::Delete)?;
+            let r = state.fs.resolve_target(path, Need::Delete, Target::Entry)?;
             match &r.host_path {
                 Some(path) => std::fs::remove_dir_all(path),
                 None => r.dir().remove_dir_all(&r.rel),
@@ -1085,8 +1142,8 @@ pub(super) fn register(module: &mut Module, state: &Shared<SysState>) {
             "/// ```",
         ],
         |from: &str, to: &str| -> Res<()> {
-            let a = state.fs.resolve(from, Need::Write)?;
-            let b = state.fs.resolve(to, Need::Write)?;
+            let a = state.fs.resolve_target(from, Need::Write, Target::Entry)?;
+            let b = state.fs.resolve_target(to, Need::Write, Target::Entry)?;
             if a.root != b.root {
                 return Err(SysError::Denied(format!(
                     "cannot rename `{from}` to `{to}`: different roots"

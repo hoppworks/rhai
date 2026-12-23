@@ -206,3 +206,10 @@ fn open_handle_limit_is_shared_across_package_engines_and_released_on_close() {
         Err(error) => panic!("peer accept failed: {error}"),
     }
 }
+
+// A host that does not inspect the payload still sees the reason.
+#[test]
+fn uncaught_error_shows_the_reason() {
+    let message = build_engine(NetConfig::default()).run(r#"connect("127.0.0.1", 9)"#).unwrap_err().to_string();
+    assert!(message.starts_with("Runtime error: Denied: "), "{message}");
+}
