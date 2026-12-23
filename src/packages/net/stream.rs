@@ -8,8 +8,6 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-const MAX_POLL_INTERVAL: Duration = Duration::from_millis(2);
-
 /// A script-visible TCP stream handle. Cloned values share one close state.
 ///
 /// `read_blob` and `read_string` return one available prefix, which may be shorter than
@@ -207,6 +205,7 @@ impl NetStream {
             return Ok(0);
         }
         let mut transferred = 0;
+        let mut backoff = super::Backoff::new();
         loop {
             if self.is_closed() {
                 return Err(super::NetError::io(
@@ -247,6 +246,7 @@ impl NetStream {
                 }
                 Ok(count) => {
                     transferred += count;
+                    backoff = super::Backoff::new();
                     if !write_all || transferred == bytes.len() {
                         return Ok(transferred as crate::INT);
                     }
@@ -266,7 +266,7 @@ impl NetStream {
                     if remaining.is_zero() {
                         return Err(self.write_timeout_error(op, transferred));
                     }
-                    std::thread::sleep(remaining.min(MAX_POLL_INTERVAL));
+                    backoff.pause(remaining);
                 }
                 Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
                 Err(error) => {
@@ -448,6 +448,7 @@ impl NetStream {
         })?;
         bytes.resize(limit, 0);
         let mut captured = 0;
+        let mut backoff = super::Backoff::new();
         loop {
             if Instant::now() >= deadline {
                 return Err(self.timeout_error(op, captured));
@@ -472,6 +473,7 @@ impl NetStream {
                 }
                 Ok(count) => {
                     captured += count;
+                    backoff = super::Backoff::new();
                     if !to_end || captured == limit {
                         bytes.truncate(captured);
                         return Ok(bytes);
@@ -504,7 +506,7 @@ impl NetStream {
                     if remaining.is_zero() {
                         return Err(self.timeout_error(op, captured));
                     }
-                    std::thread::sleep(remaining.min(MAX_POLL_INTERVAL));
+                    backoff.pause(remaining);
                 }
                 Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
                 Err(error) => {
