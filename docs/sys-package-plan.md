@@ -435,6 +435,10 @@ excludes, except for this plan.
 | This plan | Keep out of the contribution. |
 | Work logs of the old fork `main` (`.scratch/`, `docs/development/` and similar, about 19,000 files) | Removed from the fork's branches on 2026-12-22. |
 
+A prepared first part without `net` is commit `183a2d15` in
+[pull request 12](https://github.com/hoppworks/rhai/pull/12): upstream `1efc7139` plus one commit.
+It has no branch of its own; `git fetch origin pull/12/head` gets it back.
+
 ## 9. Open question for the owner
 
 D13: does the library stay inside the `rhai` crate until the maintainers decide?
