@@ -2,22 +2,25 @@
 
 use rhai::FuncRegistration;
 
-/// Start a registration for a volatile, non-mutating function with doc-comments.
+/// Start a registration for a volatile function. `params` lists the parameters, such as
+/// `name: &str`, and then the type of the result, unless there is none.
 #[allow(unused_variables)]
 #[must_use]
-pub fn reg(name: &str, comments: &[&str]) -> FuncRegistration {
+pub fn reg(name: &str, comments: &[&str], params: &[&str]) -> FuncRegistration {
     let r = FuncRegistration::new(name).with_volatility(true);
     #[cfg(feature = "metadata")]
-    let r = r.with_comments(comments);
+    let r = r.with_comments(comments).with_params_info(params);
     r
 }
 
-/// Start a registration for a method of a type from a package. Methods work without a
-/// namespace even if the package is registered as a static module such as `sys`.
-#[cfg(feature = "fs")]
+/// Start a registration for a method that does not change its object, only what the object stands
+/// for. Methods work without a namespace even if the package is registered as a static module.
+#[cfg(any(feature = "fs", feature = "process", feature = "net"))]
 #[must_use]
-pub fn method(name: &str, comments: &[&str]) -> FuncRegistration {
-    reg(name, comments).in_global_namespace()
+pub fn method(name: &str, comments: &[&str], params: &[&str]) -> FuncRegistration {
+    reg(name, comments, params)
+        .in_global_namespace()
+        .with_purity(true)
 }
 
 /// The engine's limit for strings, where 0 means none.

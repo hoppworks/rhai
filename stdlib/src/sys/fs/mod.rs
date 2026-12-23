@@ -18,16 +18,14 @@ use crate::limit::{Slot, Slots};
 use crate::register::max_array;
 use crate::register::{max_string, method, reg};
 use crate::sys::config::FsPolicy;
-use crate::{FsAccess, SysConfig, SysError};
+use crate::{FsAccess, RhaiResultOf, SysConfig, SysError};
 use cap_std::ambient_authority;
 use cap_std::fs::{Dir, OpenOptions};
 use rhai::packages::Package;
 use rhai::plugin::*;
-use rhai::{Dynamic, EvalAltResult, Locked, Map, Module, NativeCallContext, Shared, INT};
+use rhai::{Dynamic, Locked, Map, Module, NativeCallContext, Shared, INT};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Component, Path, PathBuf};
-
-type Res<T> = Result<T, Box<EvalAltResult>>;
 
 /// Gives scripts access to files.
 ///
@@ -89,7 +87,7 @@ pub(crate) struct OpenRoot {
     dir: Dir,
     access: FsAccess,
     /// Identities of this directory and of every directory above it.
-    lineage: Vec<nested::DirId>,
+    lineage: Vec<nested::FileId>,
 }
 
 /// Filesystem policy with roots opened.
@@ -540,7 +538,7 @@ impl FileMode {
     }
 }
 
-fn open_file(state: &State, path: Dynamic, mode: &str) -> Res<FileHandle> {
+fn open_file(state: &State, path: Dynamic, mode: &str) -> RhaiResultOf<FileHandle> {
     let path = to_path(path)?;
     let mode = FileMode::parse(mode);
     let need = if mode.write || mode.append {
@@ -558,7 +556,7 @@ fn open_file(state: &State, path: Dynamic, mode: &str) -> Res<FileHandle> {
     let slot = state
         .open_files
         .reserve(max)
-        .ok_or_else(|| SysError::Denied(format!("{max} files are already open")))?;
+        .ok_or_else(|| SysError::ResourceLimit(format!("{max} files are already open")))?;
     let file = resolved
         .open(&mode)
         .map_err(|e| map_io("open file", &path, &e))?;
@@ -566,7 +564,7 @@ fn open_file(state: &State, path: Dynamic, mode: &str) -> Res<FileHandle> {
 }
 
 /// Read a whole file, refusing one that is larger than the host allows.
-fn read_whole_file(state: &State, path: Dynamic) -> Res<Vec<u8>> {
+fn read_whole_file(state: &State, path: Dynamic) -> RhaiResultOf<Vec<u8>> {
     let path = to_path(path)?;
     let limit = state.max_file_read;
     let mut bytes = Vec::new();
@@ -592,7 +590,7 @@ fn read_whole_file(state: &State, path: Dynamic) -> Res<Vec<u8>> {
     Ok(bytes)
 }
 
-fn write_whole_file(state: &State, path: Dynamic, data: &[u8], append: bool) -> Res<()> {
+fn write_whole_file(state: &State, path: Dynamic, data: &[u8], append: bool) -> RhaiResultOf<()> {
     let path = to_path(path)?;
     let mode = FileMode {
         write: !append,
@@ -609,7 +607,7 @@ fn write_whole_file(state: &State, path: Dynamic, data: &[u8], append: bool) -> 
         .map_err(|e| map_io("write file", &path, &e).into())
 }
 
-fn metadata(state: &State, path: Dynamic) -> Res<Map> {
+fn metadata(state: &State, path: Dynamic) -> RhaiResultOf<Map> {
     let path = to_path(path)?;
     let r = state.fs.resolve(&path, Need::Read)?;
     macro_rules! collect {
@@ -659,12 +657,39 @@ fn metadata(state: &State, path: Dynamic) -> Res<Map> {
     Ok(map)
 }
 
+fn copy_file(state: &State, from: Dynamic, to: Dynamic) -> RhaiResultOf<()> {
+    let (from, to) = (to_path(from)?, to_path(to)?);
+    let source = state.fs.resolve(&from, Need::Read)?;
+    let target = state.fs.resolve(&to, Need::Write)?;
+    // `Dir::copy` never returns if a file is copied to itself or gets shorter meanwhile.
+    let copy = || {
+        let invalid = |message| Err(io::Error::new(io::ErrorKind::InvalidInput, message));
+        let mut source = source.open(&FileMode::parse("r"))?;
+        let metadata = source.metadata()?;
+        if !metadata.is_file() {
+            return invalid("the source is not a regular file");
+        }
+        // The target must not be emptied before it is known to be another file.
+        let mut target = target.open(&FileMode::parse("w"))?;
+        if nested::id_of_file(&source)? == nested::id_of_file(&target)? {
+            return invalid("the source and the destination are the same file");
+        }
+        if target.metadata()?.is_file() {
+            target.set_len(0)?;
+            // Before the content, so that nobody else can read what they could not read before.
+            target.set_permissions(metadata.permissions())?;
+        }
+        io::copy(&mut source, &mut target).map(|_| ())
+    };
+    copy().map_err(|e| map_io("copy", &from, &e).into())
+}
+
 /// Run an operation on an open file.
 fn with_file<T>(
     handle: &FileHandle,
     op: &'static str,
     f: impl FnOnce(&mut std::fs::File) -> io::Result<T>,
-) -> Res<T> {
+) -> RhaiResultOf<T> {
     #[cfg(not(feature = "sync"))]
     let guard = handle.try_borrow_mut();
     #[cfg(feature = "sync")]
@@ -685,7 +710,7 @@ fn read_open_file(
     length: INT,
     host_limit: usize,
     engine_limit: usize,
-) -> Res<Vec<u8>> {
+) -> RhaiResultOf<Vec<u8>> {
     with_file(handle, "read file", |file| {
         if length < 0 {
             return Err(io::Error::new(
@@ -719,17 +744,19 @@ fn register_file_handle(module: &mut Module, limit: usize) {
     method(
         "read_string",
         &["/// Read from the current position to the end, or as much as the limits allow, as a string."],
+        &["file: FileHandle", "RhaiResultOf<String>"],
     )
-    .set_into_module(module, move |ctx: NativeCallContext, file: FileHandle| -> Res<String> {
+    .set_into_module(module, move |ctx: NativeCallContext, file: FileHandle| -> RhaiResultOf<String> {
         read_string(&ctx, &file, 0)
     });
     method(
         "read_string",
         &["/// Read up to `len` bytes from the current position as a string. Zero reads to the end."],
+        &["file: FileHandle", "len: INT", "RhaiResultOf<String>"],
     )
     .set_into_module(
         module,
-        move |ctx: NativeCallContext, file: FileHandle, len: INT| -> Res<String> {
+        move |ctx: NativeCallContext, file: FileHandle, len: INT| -> RhaiResultOf<String> {
             read_string(&ctx, &file, len)
         },
     );
@@ -744,20 +771,22 @@ fn register_file_handle(module: &mut Module, limit: usize) {
         method(
             "read_blob",
             &["/// Read from the current position to the end, or as much as the limits allow, as a BLOB."],
+            &["file: FileHandle", "RhaiResultOf<Blob>"],
         )
         .set_into_module(
             module,
-            move |ctx: NativeCallContext, file: FileHandle| -> Res<rhai::Blob> {
+            move |ctx: NativeCallContext, file: FileHandle| -> RhaiResultOf<rhai::Blob> {
                 read_blob(&ctx, &file, 0)
             },
         );
         method(
             "read_blob",
             &["/// Read up to `len` bytes from the current position as a BLOB. Zero reads to the end."],
+            &["file: FileHandle", "len: INT", "RhaiResultOf<Blob>"],
         )
         .set_into_module(
             module,
-            move |ctx: NativeCallContext, file: FileHandle, len: INT| -> Res<rhai::Blob> {
+            move |ctx: NativeCallContext, file: FileHandle, len: INT| -> RhaiResultOf<rhai::Blob> {
                 read_blob(&ctx, &file, len)
             },
         );
@@ -770,34 +799,34 @@ fn register_file_handle(module: &mut Module, limit: usize) {
 mod file_functions {
     /// Write the string at the current position and return the number of bytes written.
     #[rhai_fn(global, pure, return_raw)]
-    pub fn write(file: &mut FileHandle, data: &str) -> Res<INT> {
+    pub fn write(file: &mut FileHandle, data: &str) -> RhaiResultOf<INT> {
         with_file(file, "write file", |f| f.write(data.as_bytes())).map(|n| to_int(n as u64))
     }
     /// Move to a position in bytes from the start and return it. A negative one means the start.
     #[rhai_fn(global, pure, return_raw)]
-    pub fn seek(file: &mut FileHandle, pos: INT) -> Res<INT> {
+    pub fn seek(file: &mut FileHandle, pos: INT) -> RhaiResultOf<INT> {
         let start = SeekFrom::Start(u64::try_from(pos).unwrap_or(0));
         with_file(file, "seek file", |f| f.seek(start)).map(to_int)
     }
     /// Return the current position in bytes from the start.
     #[rhai_fn(global, pure, return_raw)]
-    pub fn position(file: &mut FileHandle) -> Res<INT> {
+    pub fn position(file: &mut FileHandle) -> RhaiResultOf<INT> {
         with_file(file, "get file position", |f| f.stream_position()).map(to_int)
     }
     /// Return the size of the file in bytes.
     #[rhai_fn(global, pure, return_raw)]
-    pub fn bytes(file: &mut FileHandle) -> Res<INT> {
+    pub fn bytes(file: &mut FileHandle) -> RhaiResultOf<INT> {
         with_file(file, "get file size", |f| f.metadata()).map(|m| to_int(m.len()))
     }
     /// Cut the file off at `len` bytes, or fill it with zeros up to there.
     #[rhai_fn(global, pure, return_raw)]
-    pub fn set_file_len(file: &mut FileHandle, len: INT) -> Res<INT> {
+    pub fn set_file_len(file: &mut FileHandle, len: INT) -> RhaiResultOf<INT> {
         let size = u64::try_from(len).unwrap_or(0);
         with_file(file, "set file size", |f| f.set_len(size)).map(|()| len)
     }
     /// Remove the content of the file.
     #[rhai_fn(global, pure, return_raw)]
-    pub fn truncate_file(file: &mut FileHandle) -> Res<INT> {
+    pub fn truncate_file(file: &mut FileHandle) -> RhaiResultOf<INT> {
         set_file_len(file, 0)
     }
 }
@@ -809,17 +838,17 @@ mod file_blob_functions {
 
     /// Write the BLOB at the current position and return the number of bytes written.
     #[rhai_fn(global, pure, return_raw, name = "write")]
-    pub fn write_blob(file: &mut FileHandle, data: Blob) -> Res<INT> {
+    pub fn write_blob(file: &mut FileHandle, data: Blob) -> RhaiResultOf<INT> {
         with_file(file, "write file", |f| f.write(&data)).map(|n| to_int(n as u64))
     }
     /// Write the BLOB at the current position and return the number of bytes written.
     #[rhai_fn(global, pure, return_raw)]
-    pub fn write_to_file(blob: &mut Blob, file: FileHandle) -> Res<INT> {
+    pub fn write_to_file(blob: &mut Blob, file: FileHandle) -> RhaiResultOf<INT> {
         with_file(&file, "write file", |f| f.write(blob)).map(|n| to_int(n as u64))
     }
     /// Read into the BLOB, as much as it has room for, and return the number of bytes read.
     #[rhai_fn(global, return_raw)]
-    pub fn read_from_file(blob: &mut Blob, file: FileHandle) -> Res<INT> {
+    pub fn read_from_file(blob: &mut Blob, file: FileHandle) -> RhaiResultOf<INT> {
         with_file(&file, "read file", |f| f.read(blob)).map(|n| to_int(n as u64))
     }
 }
@@ -866,9 +895,10 @@ mod path_functions {
 
 /// Register a function that needs the package's state.
 macro_rules! function {
-    ($module:ident, $state:ident, $registration:expr, |$($arg:ident : $ty:ty),*| -> $ret:ty $body:block) => {{
+    ($module:ident, $state:ident, $register:ident($name:expr, $doc:expr $(,)?), |$($arg:ident : $ty:ty),*| -> $ret:ty $body:block) => {{
         let st = $state.clone();
-        $registration.set_into_module($module, move |$($arg: $ty),*| -> $ret {
+        let params = &[$(concat!(stringify!($arg), ": ", stringify!($ty)),)* stringify!($ret)];
+        $register($name, $doc, params).set_into_module($module, move |$($arg: $ty),*| -> $ret {
             let $state = &*st;
             $body
         });
@@ -882,7 +912,7 @@ macro_rules! path_operation {
             $module,
             $state,
             reg($name, $doc),
-            |path: Dynamic| -> Res<()> {
+            |path: Dynamic| -> RhaiResultOf<()> {
                 let path = to_path(path)?;
                 let r = $state
                     .fs
@@ -897,23 +927,27 @@ macro_rules! path_operation {
 /// look at, but a path that the host does not allow is an error.
 macro_rules! path_property {
     ($module:ident, $state:ident, $name:literal, $call:ident, $check:expr, $doc:expr) => {
-        let getter = method(&format!("get${}", $name), $doc).with_purity(true);
-        function!($module, $state, getter, |path: &mut PathBuf| -> Res<bool> {
-            let r = $state.fs.resolve(path, Need::Read)?;
-            let found = match &r.host_path {
-                Some(path) => std::fs::$call(path)
-                    .map(|m| $check(m.file_type().is_symlink(), m.is_file(), m.is_dir())),
-                None => r
-                    .dir()
-                    .$call(&r.rel)
-                    .map(|m| $check(m.file_type().is_symlink(), m.is_file(), m.is_dir())),
-            };
-            match found.map_err(|e| map_io("read metadata of", path, &e)) {
-                Ok(found) => Ok(found),
-                Err(e @ SysError::Denied(..)) => Err(e.into()),
-                Err(_) => Ok(false),
-            }
-        });
+        let st = $state.clone();
+        let params = &["path: &mut PathBuf", "RhaiResultOf<bool>"];
+        method(concat!("get$", $name), $doc, params).set_into_module(
+            $module,
+            move |path: &mut PathBuf| -> RhaiResultOf<bool> {
+                let r = st.fs.resolve(path, Need::Read)?;
+                let found = match &r.host_path {
+                    Some(path) => std::fs::$call(path)
+                        .map(|m| $check(m.file_type().is_symlink(), m.is_file(), m.is_dir())),
+                    None => r
+                        .dir()
+                        .$call(&r.rel)
+                        .map(|m| $check(m.file_type().is_symlink(), m.is_file(), m.is_dir())),
+                };
+                match found.map_err(|e| map_io("read metadata of", path, &e)) {
+                    Ok(found) => Ok(found),
+                    Err(e @ SysError::Denied(..)) => Err(e.into()),
+                    Err(_) => Ok(false),
+                }
+            },
+        );
     };
 }
 
@@ -970,7 +1004,7 @@ pub(crate) fn register(module: &mut Module, config: &SysConfig) -> Result<(), Sy
             "/// Return the directory that relative paths start from: the first granted directory, or in",
             "/// unrestricted mode the current directory of the host process.",
         ]),
-        | | -> Res<PathBuf> {
+        | | -> RhaiResultOf<PathBuf> {
             match &state.fs {
                 FsState::Unrestricted(..) => std::env::current_dir()
                     .map_err(|e| SysError::io("get current directory", ".", &e).into()),
@@ -984,8 +1018,8 @@ pub(crate) fn register(module: &mut Module, config: &SysConfig) -> Result<(), Sy
     function!(module, state,
         method("canonicalize", &[
             "/// Return the absolute path without `.`, `..` and symbolic links. The path must exist.",
-        ]).with_purity(true),
-        |path: &mut PathBuf| -> Res<PathBuf> {
+        ]),
+        |path: &mut PathBuf| -> RhaiResultOf<PathBuf> {
             let r = state.fs.resolve(path, Need::Read)?;
             let real = on_path!(r, canonicalize).map_err(|e| map_io("resolve", path, &e))?;
             Ok(match &state.fs {
@@ -996,10 +1030,10 @@ pub(crate) fn register(module: &mut Module, config: &SysConfig) -> Result<(), Sy
 
     function!(module, state,
         reg("open_file", &["/// Open a file for reading and writing, creating it if needed. Same as mode `w+`."]),
-        |path: Dynamic| -> Res<FileHandle> { open_file(state, path, "w+") });
+        |path: Dynamic| -> RhaiResultOf<FileHandle> { open_file(state, path, "w+") });
     function!(module, state,
         reg("open_file", &["/// Open a file with one of the modes `r`, `r+`, `w`, `wx`, `w+`, `a`, `ax`, `a+` or `ax+`."]),
-        |path: Dynamic, mode: &str| -> Res<FileHandle> { open_file(state, path, mode) });
+        |path: Dynamic, mode: &str| -> RhaiResultOf<FileHandle> { open_file(state, path, mode) });
 
     function!(
         module,
@@ -1016,7 +1050,7 @@ pub(crate) fn register(module: &mut Module, config: &SysConfig) -> Result<(), Sy
                 "/// ```",
             ]
         ),
-        |path: Dynamic| -> Res<String> {
+        |path: Dynamic| -> RhaiResultOf<String> {
             Ok(String::from_utf8_lossy(&read_whole_file(state, path)?).into_owned())
         }
     );
@@ -1035,7 +1069,7 @@ pub(crate) fn register(module: &mut Module, config: &SysConfig) -> Result<(), Sy
                 "/// ```",
             ]
         ),
-        |path: Dynamic, data: &str| -> Res<()> {
+        |path: Dynamic, data: &str| -> RhaiResultOf<()> {
             write_whole_file(state, path, data.as_bytes(), false)
         }
     );
@@ -1046,7 +1080,7 @@ pub(crate) fn register(module: &mut Module, config: &SysConfig) -> Result<(), Sy
             "append_file",
             &["/// Append a string to a file, creating it if needed."]
         ),
-        |path: Dynamic, data: &str| -> Res<()> {
+        |path: Dynamic, data: &str| -> RhaiResultOf<()> {
             write_whole_file(state, path, data.as_bytes(), true)
         }
     );
@@ -1057,7 +1091,7 @@ pub(crate) fn register(module: &mut Module, config: &SysConfig) -> Result<(), Sy
             module,
             state,
             reg("read_file_blob", &["/// Read a whole file as a BLOB."]),
-            |path: Dynamic| -> Res<rhai::Blob> { read_whole_file(state, path) }
+            |path: Dynamic| -> RhaiResultOf<rhai::Blob> { read_whole_file(state, path) }
         );
         function!(
             module,
@@ -1066,7 +1100,7 @@ pub(crate) fn register(module: &mut Module, config: &SysConfig) -> Result<(), Sy
                 "write_file",
                 &["/// Write a BLOB to a file, creating it or replacing its content."]
             ),
-            |path: Dynamic, data: rhai::Blob| -> Res<()> {
+            |path: Dynamic, data: rhai::Blob| -> RhaiResultOf<()> {
                 write_whole_file(state, path, &data, false)
             }
         );
@@ -1077,7 +1111,7 @@ pub(crate) fn register(module: &mut Module, config: &SysConfig) -> Result<(), Sy
                 "append_file",
                 &["/// Append a BLOB to a file, creating it if needed."]
             ),
-            |path: Dynamic, data: rhai::Blob| -> Res<()> {
+            |path: Dynamic, data: rhai::Blob| -> RhaiResultOf<()> {
                 write_whole_file(state, path, &data, true)
             }
         );
@@ -1099,7 +1133,7 @@ pub(crate) fn register(module: &mut Module, config: &SysConfig) -> Result<(), Sy
                     "/// ```",
                 ]
             ),
-            |path: Dynamic| -> Res<rhai::Array> {
+            |path: Dynamic| -> RhaiResultOf<rhai::Array> {
                 let path = to_path(path)?;
                 let r = state.fs.resolve(&path, Need::Read)?;
                 macro_rules! names {
@@ -1128,7 +1162,7 @@ pub(crate) fn register(module: &mut Module, config: &SysConfig) -> Result<(), Sy
             "/// Return an object map describing the path: `size`, `is_file`, `is_dir`, `is_symlink`,",
             "/// `readonly` and `modified` (seconds since the Unix epoch, or `()` when unavailable).",
         ]),
-        |path: Dynamic| -> Res<Map> { metadata(state, path) });
+        |path: Dynamic| -> RhaiResultOf<Map> { metadata(state, path) });
 
     path_operation!(
         module,
@@ -1178,7 +1212,7 @@ pub(crate) fn register(module: &mut Module, config: &SysConfig) -> Result<(), Sy
             "rename",
             &["/// Rename or move a file or directory. Both paths must lie inside the same root."]
         ),
-        |from: Dynamic, to: Dynamic| -> Res<()> {
+        |from: Dynamic, to: Dynamic| -> RhaiResultOf<()> {
             let (from, to) = (to_path(from)?, to_path(to)?);
             let a = state.fs.resolve_target(&from, Need::Write, Target::Entry)?;
             let b = state.fs.resolve_target(&to, Need::Write, Target::Entry)?;
@@ -1204,19 +1238,7 @@ pub(crate) fn register(module: &mut Module, config: &SysConfig) -> Result<(), Sy
             "copy_file",
             &["/// Copy a file. The destination is created or replaced."]
         ),
-        |from: Dynamic, to: Dynamic| -> Res<()> {
-            let (from, to) = (to_path(from)?, to_path(to)?);
-            let a = state.fs.resolve(&from, Need::Read)?;
-            let b = state.fs.resolve(&to, Need::Write)?;
-            a.check_openable()
-                .and_then(|()| b.check_openable())
-                .and_then(|()| match (&a.host_path, &b.host_path) {
-                    (Some(from), Some(to)) => std::fs::copy(from, to),
-                    _ => a.dir().copy(&a.rel, b.dir(), &b.rel),
-                })
-                .map(|_| ())
-                .map_err(|e| map_io("copy", &from, &e).into())
-        }
+        |from: Dynamic, to: Dynamic| -> RhaiResultOf<()> { copy_file(state, from, to) }
     );
     Ok(())
 }

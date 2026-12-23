@@ -112,7 +112,7 @@ fn open_files_are_limited() {
             &e,
             r#"let a = open_file("f", "r"); let b = open_file("f", "r"); open_file("f", "r")"#
         ),
-        "Denied"
+        "ResourceLimit"
     );
     // Copies share one file, a dropped or failed one frees its place, and whole-file reads take none.
     e.run(

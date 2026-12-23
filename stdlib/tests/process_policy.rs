@@ -135,8 +135,8 @@ fn script_cannot_exceed_the_time_ceiling() {
 
     let engine = engine(
         allow(&["sleep"])
-            .default_timeout(Some(0.2))
-            .max_timeout(Some(0.4)),
+            .default_timeout(Some(Duration::from_millis(200)))
+            .max_timeout(Some(Duration::from_millis(400))),
     );
     for (script, at_least) in [
         (r#"run("sleep", ["20"]).timed_out"#, 0.2),
@@ -163,17 +163,25 @@ fn script_cannot_exceed_the_time_ceiling() {
 }
 
 #[test]
-fn invalid_time_limits_are_rejected_by_the_package() {
-    for config in [
-        SysConfig::default().default_timeout(Some(f64::NAN)),
-        SysConfig::default().max_timeout(Some(-1.0)),
-        SysConfig::default().max_timeout(Some(f64::INFINITY)),
-        SysConfig::default()
-            .default_timeout(Some(2.0))
-            .max_timeout(Some(1.0)),
+fn time_limits_that_contradict_each_other_are_rejected() {
+    use std::time::Duration;
+
+    let config = SysConfig::default()
+        .default_timeout(Some(Duration::from_secs(2)))
+        .max_timeout(Some(Duration::from_secs(1)));
+    let error = ProcessPackage::new(&config).err().expect("invalid limit");
+    assert!(matches!(error, SysError::InvalidInput(_)), "{error}");
+}
+
+#[cfg(all(unix, not(feature = "no_index")))]
+#[test]
+fn a_time_limit_beyond_the_clock_means_no_limit() {
+    let engine = engine(allow(&["true"]).max_timeout(Some(std::time::Duration::MAX)));
+    for script in [
+        r#"run("true", [], #{timeout: ()}).success"#,
+        r#"start("true").wait().success"#,
     ] {
-        let error = ProcessPackage::new(&config).err().expect("invalid limit");
-        assert!(matches!(error, SysError::InvalidInput(_)), "{error}");
+        assert!(engine.eval::<bool>(script).unwrap(), "{script}");
     }
 }
 

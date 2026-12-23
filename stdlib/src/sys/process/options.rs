@@ -1,15 +1,13 @@
 //! Process options shared by every platform: what a script may ask for, and what the host's
 //! configuration turns that into.
 
-use crate::{EnvPolicy, ProgramPolicy, SysConfig, SysError};
+use crate::{EnvPolicy, ProgramPolicy, RhaiResultOf, SysConfig, SysError};
 #[cfg(not(feature = "no_index"))]
 use rhai::{Array, Blob};
-use rhai::{Dynamic, EvalAltResult, ImmutableString, Map, INT};
+use rhai::{Dynamic, ImmutableString, Map, INT};
 use std::ffi::{OsStr, OsString};
 use std::path::PathBuf;
 use std::time::Duration;
-
-type Res<T> = Result<T, Box<EvalAltResult>>;
 
 /// The programs of a [`ProgramPolicy`], located once with the host's own search path.
 ///
@@ -56,11 +54,6 @@ pub(crate) struct Options {
     pub(crate) limit: usize,
 }
 
-/// The host's ceiling for one blocking call.
-pub(crate) fn max_timeout(config: &SysConfig) -> Option<Duration> {
-    config.max_timeout.map(Duration::from_secs_f64)
-}
-
 /// Limit a requested time to the ceiling. No request means the ceiling itself.
 pub(crate) fn capped(requested: Option<Duration>, ceiling: Option<Duration>) -> Option<Duration> {
     match (requested, ceiling) {
@@ -103,7 +96,10 @@ fn check_variable_name(name: &str) -> Result<(), SysError> {
     Ok(())
 }
 
-fn parse_environment(config: &SysConfig, options: &mut Map) -> Res<Vec<(OsString, OsString)>> {
+fn parse_environment(
+    config: &SysConfig,
+    options: &mut Map,
+) -> RhaiResultOf<Vec<(OsString, OsString)>> {
     let clear = match options.remove("env_clear") {
         None => false,
         Some(value) => value
@@ -200,7 +196,7 @@ pub(crate) fn parse_options(
     config: &SysConfig,
     mut options: Map,
     engine_limit: usize,
-) -> Res<Options> {
+) -> RhaiResultOf<Options> {
     const KNOWN: &[&str] = &[
         #[cfg(all(unix, feature = "fs"))]
         "cwd",
@@ -233,11 +229,11 @@ pub(crate) fn parse_options(
         Some(value) => Some(parse_stdin(value)?),
     };
     let requested = match options.remove("timeout") {
-        None => config.default_timeout.map(Duration::from_secs_f64),
+        None => config.default_timeout,
         Some(value) if value.is_unit() => None,
         Some(value) => Some(parse_seconds(value, "process option `timeout`")?),
     };
-    let timeout = capped(requested, max_timeout(config));
+    let timeout = capped(requested, config.max_timeout);
     let requested = match options.remove("max_output") {
         None => config.max_output,
         Some(value) => value

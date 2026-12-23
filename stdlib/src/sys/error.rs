@@ -48,6 +48,8 @@ pub enum SysError {
     },
     /// A child process did not finish within the configured timeout.
     Timeout(String),
+    /// Too many files are open or too many children are running.
+    ResourceLimit(String),
     /// A child process produced more output, or a file is larger, than the configured limit.
     OutputLimit(String),
     /// A process operation failed; the report preserves the observed partial result.
@@ -68,6 +70,7 @@ impl SysError {
             Self::InvalidInput(..) => "InvalidInput",
             Self::Io { .. } => "Io",
             Self::Timeout(..) => "Timeout",
+            Self::ResourceLimit(..) => "ResourceLimit",
             Self::OutputLimit(..) => "OutputLimit",
             Self::Process { cause, .. } => cause.kind(),
         }
@@ -93,7 +96,7 @@ impl SysError {
 
 #[export_module]
 mod sys_error_functions {
-    /// Name of the error variant and primary process failure category, such as `Denied`, `InvalidInput`, `Io`, `Timeout` or `OutputLimit`.
+    /// The category: `Denied`, `InvalidInput`, `Io`, `Timeout`, `ResourceLimit` or `OutputLimit`.
     ///
     /// # Example
     ///
@@ -185,6 +188,7 @@ impl fmt::Display for SysError {
                 message,
             } => write!(f, "Io ({kind:?}): cannot {op} `{target}`: {message}"),
             Self::Timeout(msg) => write!(f, "Timeout: {msg}"),
+            Self::ResourceLimit(msg) => write!(f, "ResourceLimit: {msg}"),
             Self::OutputLimit(msg) => write!(f, "OutputLimit: {msg}"),
             Self::Process { cause, .. } => cause.fmt(f),
         }

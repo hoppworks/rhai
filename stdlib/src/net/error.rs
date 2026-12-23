@@ -1,12 +1,16 @@
-//! Catchable errors for script-visible network operations.
+//! The error that scripts and the host get.
 
 use rhai::plugin::*;
-use rhai::{Dynamic, EvalAltResult, Module, Position};
+use rhai::{Dynamic, EvalAltResult, Module, Position, INT};
 use std::error::Error;
 use std::fmt;
 use std::io;
 
-/// Error raised by functions in [`super::NetPackage`].
+/// Error raised by the functions for TCP connections.
+///
+/// Scripts catch it with `try`/`catch` and read its properties. Hosts get the
+/// [`EvalAltResult::ErrorRuntime`] with [`EvalAltResult::unwrap_inner`] and recover the value with
+/// `Dynamic::try_cast::<NetError>()` on its payload.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NetError {
     kind: &'static str,
@@ -20,7 +24,6 @@ pub struct NetError {
 impl NetError {
     fn new(
         kind: &'static str,
-        io_kind: Option<io::ErrorKind>,
         op: &'static str,
         target: impl Into<String>,
         message: impl Into<String>,
@@ -28,7 +31,7 @@ impl NetError {
         Self {
             kind,
             message: message.into(),
-            io_kind,
+            io_kind: None,
             op,
             target: target.into(),
             partial_bytes: 0,
@@ -40,8 +43,7 @@ impl NetError {
         target: impl Into<String>,
         message: impl Into<String>,
     ) -> Self {
-        let io_kind = Some(io::ErrorKind::InvalidInput);
-        Self::new("InvalidInput", io_kind, op, target, message)
+        Self::new("InvalidInput", op, target, message)
     }
 
     pub(crate) fn resource_limit(
@@ -49,7 +51,7 @@ impl NetError {
         target: impl Into<String>,
         message: impl Into<String>,
     ) -> Self {
-        Self::new("ResourceLimit", None, op, target, message)
+        Self::new("ResourceLimit", op, target, message)
     }
 
     pub(crate) fn denied(
@@ -57,7 +59,7 @@ impl NetError {
         target: impl Into<String>,
         message: impl Into<String>,
     ) -> Self {
-        Self::new("Denied", None, op, target, message)
+        Self::new("Denied", op, target, message)
     }
 
     pub(crate) fn io(op: &'static str, target: impl Into<String>, source: &io::Error) -> Self {
@@ -65,7 +67,10 @@ impl NetError {
             io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock => "Timeout",
             _ => "Io",
         };
-        Self::new(kind, Some(source.kind()), op, target, source.to_string())
+        Self {
+            io_kind: Some(source.kind()),
+            ..Self::new(kind, op, target, source.to_string())
+        }
     }
 
     pub(crate) fn with_partial_bytes(mut self, partial_bytes: usize) -> Self {
@@ -73,40 +78,34 @@ impl NetError {
         self
     }
 
-    /// Error category such as `Denied`, `InvalidInput`, `Io` or `Timeout`.
+    /// The category: `Denied`, `InvalidInput`, `ResourceLimit`, `Timeout` or `Io`.
     #[must_use]
-    pub fn kind(&self) -> &'static str {
+    pub const fn kind(&self) -> &'static str {
         self.kind
     }
 
-    /// Human-readable explanation of the error.
+    /// Kind of the underlying [`io::Error`], if there is one.
     #[must_use]
-    pub fn message(&self) -> &str {
-        &self.message
-    }
-
-    /// Underlying I/O category, when an operating-system or validation error supplies one.
-    #[must_use]
-    pub fn io_kind(&self) -> Option<io::ErrorKind> {
+    pub const fn io_kind(&self) -> Option<io::ErrorKind> {
         self.io_kind
     }
 
-    /// Operation that failed.
+    /// What was attempted, e.g. `connect`.
     #[must_use]
-    pub fn op(&self) -> &'static str {
+    pub const fn op(&self) -> &'static str {
         self.op
     }
 
-    /// Numeric endpoint involved in the operation.
+    /// The endpoint involved, or the name of an invalid setting.
     #[must_use]
     pub fn target(&self) -> &str {
         &self.target
     }
 
-    /// Number of bytes captured before an operation failed.
+    /// How many bytes the failed call had already received or handed to the socket.
     #[must_use]
-    pub fn partial_bytes(&self) -> rhai::INT {
-        self.partial_bytes as rhai::INT
+    pub const fn partial_bytes(&self) -> usize {
+        self.partial_bytes
     }
 
     pub(super) fn register(module: &mut Module) {
@@ -115,68 +114,70 @@ impl NetError {
     }
 }
 
+// The properties are functions as well, because `no_object` has no properties.
 #[export_module]
 mod net_error_functions {
-    /// Primary error category, such as `Denied`, `InvalidInput`, `Io` or `Timeout`.
-    #[rhai_fn(name = "kind", get = "kind", pure)]
+    /// The category: `Denied`, `InvalidInput`, `ResourceLimit`, `Timeout` or `Io`.
+    #[rhai_fn(global, name = "kind", get = "kind", pure)]
     pub fn kind(err: &mut NetError) -> ImmutableString {
         err.kind().into()
     }
 
-    /// Human-readable explanation of the error.
-    #[rhai_fn(name = "message", get = "message", pure)]
+    /// Full error message, the same text that `to_string` and `print` produce.
+    #[rhai_fn(global, name = "message", get = "message", pure)]
     pub fn message(err: &mut NetError) -> ImmutableString {
-        err.message().into()
+        err.to_string().into()
     }
 
-    /// Underlying I/O error kind, or unit when there is no I/O error kind.
-    #[rhai_fn(name = "io_kind", get = "io_kind", pure)]
+    /// The name of the underlying `std::io::ErrorKind` such as `ConnectionRefused`, or `()`.
+    #[rhai_fn(global, name = "io_kind", get = "io_kind", pure)]
     pub fn io_kind(err: &mut NetError) -> Dynamic {
         err.io_kind()
-            .map(|kind| format!("{kind:?}").into())
-            .unwrap_or(Dynamic::UNIT)
+            .map_or(Dynamic::UNIT, |kind| format!("{kind:?}").into())
     }
 
-    /// Operation that failed, or unit when unavailable.
-    #[rhai_fn(name = "op", get = "op", pure)]
+    /// The operation that failed, e.g. `connect`.
+    #[rhai_fn(global, name = "op", get = "op", pure)]
     pub fn op(err: &mut NetError) -> ImmutableString {
         err.op().into()
     }
 
-    /// Resource target involved in the failed operation.
-    #[rhai_fn(name = "target", get = "target", pure)]
+    /// The endpoint involved.
+    #[rhai_fn(global, name = "target", get = "target", pure)]
     pub fn target(err: &mut NetError) -> ImmutableString {
         err.target().into()
     }
 
-    /// Bytes received or accepted before failure; this is not peer acknowledgement.
-    #[rhai_fn(name = "partial_bytes", get = "partial_bytes", pure)]
-    pub fn partial_bytes(err: &mut NetError) -> rhai::INT {
-        err.partial_bytes()
+    /// How many bytes the failed call had already received or handed to the socket.
+    #[rhai_fn(global, name = "partial_bytes", get = "partial_bytes", pure)]
+    pub fn partial_bytes(err: &mut NetError) -> INT {
+        INT::try_from(err.partial_bytes()).unwrap_or(INT::MAX)
     }
 
-    /// Convert the error into its complete display message.
-    #[rhai_fn(name = "to_string", pure)]
+    /// Convert the error into its message.
+    #[rhai_fn(global, name = "to_string", pure)]
     pub fn to_string(err: &mut NetError) -> ImmutableString {
         err.to_string().into()
+    }
+
+    /// Convert the error into its debug representation.
+    #[rhai_fn(global, name = "to_debug", pure)]
+    pub fn to_debug(err: &mut NetError) -> ImmutableString {
+        format!("{err:?}").into()
     }
 }
 
 impl fmt::Display for NetError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.kind)?;
         if let Some(kind) = self.io_kind {
-            write!(
-                f,
-                "{} ({kind:?}): cannot {} `{}`: {}",
-                self.kind, self.op, self.target, self.message
-            )
-        } else {
-            write!(
-                f,
-                "{}: cannot {} `{}`: {}",
-                self.kind, self.op, self.target, self.message
-            )
+            write!(f, " ({kind:?})")?;
         }
+        write!(
+            f,
+            ": cannot {} `{}`: {}",
+            self.op, self.target, self.message
+        )
     }
 }
 

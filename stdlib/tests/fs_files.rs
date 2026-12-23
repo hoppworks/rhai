@@ -620,6 +620,77 @@ fn test_rename_and_copy() {
     assert_eq!(err_kind(&e, r#"copy_file("missing.txt", "x.txt")"#), "Io");
 }
 
+/// Copying replaces the target, also a longer one, whether or not the host confines the script.
+#[test]
+fn copying_replaces_the_target() {
+    let t = TempDir::new();
+    let base = t.as_script_path();
+    for config in [
+        SysConfig::default().fs_root(t.path(), FsAccess::ReadWrite),
+        SysConfig::default().fs_unrestricted(FsAccess::ReadWrite),
+    ] {
+        t.write("src", "new");
+        t.write("dst", "much longer old content");
+        engine(config)
+            .run(&format!(r#"copy_file("{base}/src", "{base}/dst")"#))
+            .unwrap();
+        assert_eq!(t.read("dst"), b"new");
+    }
+}
+
+/// `Dir::copy` of `cap-std` empties such a file and then never returns.
+#[test]
+fn copying_a_file_to_itself_is_an_error() {
+    let t = TempDir::new();
+    let base = t.as_script_path();
+    t.write("file", "precious");
+    #[cfg_attr(not(unix), allow(unused_mut))]
+    let mut names = vec!["file", "./file", "dir/../file", "hard"];
+    std::fs::create_dir(t.path().join("dir")).unwrap();
+    std::fs::hard_link(t.path().join("file"), t.path().join("hard")).unwrap();
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink("file", t.path().join("soft")).unwrap();
+        names.push("soft");
+    }
+    for config in [
+        SysConfig::default().fs_root(t.path(), FsAccess::ReadWrite),
+        SysConfig::default().fs_unrestricted(FsAccess::ReadWrite),
+    ] {
+        let e = engine(config);
+        for name in &names {
+            for (from, to) in [("file", *name), (*name, "file")] {
+                let script = format!(r#"copy_file("{base}/{from}", "{base}/{to}")"#);
+                let error = sys_err(&e, &script);
+                assert!(error.to_string().contains("same file"), "{script}: {error}");
+                assert_eq!(t.read("file"), b"precious", "{script}");
+            }
+        }
+    }
+}
+
+/// A copy can be read by nobody who cannot read the original.
+#[cfg(unix)]
+#[test]
+fn copying_keeps_the_permissions() {
+    use std::fs::Permissions;
+    use std::os::unix::fs::PermissionsExt;
+
+    let (t, e) = rw();
+    t.write("src", "private");
+    t.write("old", "");
+    std::fs::set_permissions(t.path().join("src"), Permissions::from_mode(0o600)).unwrap();
+    std::fs::set_permissions(t.path().join("old"), Permissions::from_mode(0o644)).unwrap();
+    e.run(r#"copy_file("src", "new"); copy_file("src", "old")"#)
+        .unwrap();
+    for name in ["new", "old"] {
+        let mode = std::fs::metadata(t.path().join(name))
+            .unwrap()
+            .permissions();
+        assert_eq!(mode.mode() & 0o777, 0o600, "{name}");
+    }
+}
+
 // Unicode file names.
 #[cfg(not(feature = "no_index"))]
 #[test]

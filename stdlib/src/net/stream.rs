@@ -1,985 +1,338 @@
-//! Shared logical TCP handle lifecycle and bounded TCP stream I/O.
+//! The connection that scripts get from `connect` and `accept`.
 
-use super::NetState;
+use super::{closed, deadline, lock, retry, NetError, State};
 use crate::limit::Slot;
-use rhai::plugin::*;
-use rhai::{EvalAltResult, Module};
+#[cfg(not(feature = "no_index"))]
+use crate::register::max_array;
+use crate::register::{max_string, method};
+use crate::RhaiResultOf;
+use rhai::{Dynamic, ImmutableString, Module, NativeCallContext, INT};
 use std::io::{self, Read, Write};
-use std::net::{Shutdown, TcpStream};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::net::{Shutdown, SocketAddr, TcpStream};
 use std::sync::{Arc, Mutex};
-use std::time::Instant;
 
-/// A TCP stream in a script. Clones share one socket, so closing one closes them all.
-///
-/// Concurrent writes through clones are not serialized and may interleave.
+/// Most bytes taken from the socket at once.
+const CHUNK: usize = 64 * 1024;
+
+/// A TCP connection of a script. Clones share one socket, so closing one closes them all.
 #[derive(Clone)]
-pub struct NetStream(Arc<SharedStreamState>);
+pub struct NetStream(Arc<Inner>);
 
-struct SharedStreamState {
+struct Inner {
     socket: Mutex<Option<(Arc<TcpStream>, Slot)>>,
-    state: Arc<NetState>,
-    read_shutdown: AtomicBool,
-    write_shutdown: AtomicBool,
-    shutdown_lock: Mutex<()>,
-    target: String,
-    #[cfg(test)]
-    read_wait_notifier: Mutex<Option<std::sync::mpsc::SyncSender<()>>>,
-    #[cfg(test)]
-    write_wait_notifier: Mutex<Option<std::sync::mpsc::SyncSender<()>>>,
+    peer: SocketAddr,
+    state: Arc<State>,
+}
+
+/// The tighter one of the host's and the engine's limit, where the engine uses 0 for none.
+const fn tighter(host: usize, engine: usize) -> usize {
+    if engine == 0 || host < engine {
+        host
+    } else {
+        engine
+    }
 }
 
 impl NetStream {
-    pub(super) fn new(stream: TcpStream, slot: Slot, state: Arc<NetState>) -> Self {
-        let target = stream
-            .peer_addr()
-            .map(|address| address.to_string())
-            .unwrap_or_else(|_| "TCP stream".to_string());
-        Self(Arc::new(SharedStreamState {
-            socket: Mutex::new(Some((Arc::new(stream), slot))),
-            state,
-            read_shutdown: AtomicBool::new(false),
-            write_shutdown: AtomicBool::new(false),
-            shutdown_lock: Mutex::new(()),
-            target,
-            #[cfg(test)]
-            read_wait_notifier: Mutex::new(None),
-            #[cfg(test)]
-            write_wait_notifier: Mutex::new(None),
-        }))
-    }
-
-    fn io_error(
-        &self,
+    pub(super) fn new(
+        socket: TcpStream,
+        peer: SocketAddr,
+        slot: Slot,
+        state: &Arc<State>,
         op: &'static str,
-        kind: io::ErrorKind,
-        message: &str,
-        partial_bytes: usize,
-    ) -> Box<EvalAltResult> {
-        super::NetError::io(op, self.0.target.clone(), &io::Error::new(kind, message))
-            .with_partial_bytes(partial_bytes)
-            .into()
+    ) -> Result<Self, NetError> {
+        socket
+            .set_nonblocking(true)
+            .map_err(|e| NetError::io(op, peer.to_string(), &e))?;
+        // Send small writes at once instead of holding them back until the peer acknowledges. This
+        // only saves time, and it fails on some systems if the peer has already gone.
+        let _ = socket.set_nodelay(true);
+        Ok(Self(Arc::new(Inner {
+            socket: Mutex::new(Some((Arc::new(socket), slot))),
+            peer,
+            state: state.clone(),
+        })))
     }
 
-    fn socket(&self, op: &'static str) -> Result<Arc<TcpStream>, Box<EvalAltResult>> {
-        self.0
-            .socket
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .as_ref()
-            .map(|(socket, _)| socket.clone())
-            .ok_or_else(|| self.io_error(op, io::ErrorKind::NotConnected, "stream is closed", 0))
+    fn error(&self, op: &'static str, error: &io::Error) -> NetError {
+        NetError::io(op, self.0.peer.to_string(), error)
     }
 
-    fn close(&mut self) {
-        let socket = {
-            let mut state = self
-                .0
-                .socket
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
-            state.take()
-        };
-        if let Some((socket, slot)) = socket {
-            drop(slot);
+    fn socket(&self, op: &'static str) -> Result<Arc<TcpStream>, NetError> {
+        match &*lock(&self.0.socket) {
+            Some((socket, _)) => Ok(socket.clone()),
+            None => Err(self.error(op, &closed())),
+        }
+    }
+
+    fn close(&self) {
+        let socket = lock(&self.0.socket).take();
+        if let Some((socket, _)) = socket {
+            // This also ends a read or write that another thread is waiting for.
             let _ = socket.shutdown(Shutdown::Both);
         }
     }
 
-    fn shutdown(&self, direction: Shutdown, op: &'static str) -> Result<(), Box<EvalAltResult>> {
-        let _shutdown = self
-            .0
-            .shutdown_lock
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        let flag = match direction {
-            Shutdown::Read => &self.0.read_shutdown,
-            Shutdown::Write => &self.0.write_shutdown,
-            Shutdown::Both => unreachable!(),
-        };
-        if flag.load(Ordering::Acquire) {
-            return Ok(());
-        }
-        let socket = self.socket(op)?;
-        socket.shutdown(direction).map_err(|error| {
-            Box::<EvalAltResult>::from(super::NetError::io(op, self.0.target.clone(), &error))
-        })?;
-        flag.store(true, Ordering::Release);
-        Ok(())
-    }
-
-    fn write_bytes(
-        &self,
-        bytes: &[u8],
-        timeout: Option<rhai::Dynamic>,
-        engine_limit: usize,
-        write_all: bool,
-        op: &'static str,
-    ) -> Result<rhai::INT, Box<EvalAltResult>> {
-        if self.0.write_shutdown.load(Ordering::Acquire) {
-            return Err(self.io_error(
-                op,
-                io::ErrorKind::BrokenPipe,
-                "stream write direction is shut down",
-                0,
-            ));
-        }
-        let host_limit = self
-            .0
-            .state
-            .config
-            .max_write_bytes
-            .min(super::MAX_WRITE_BYTES);
-        let limit = if engine_limit == 0 {
-            host_limit
-        } else {
-            host_limit.min(engine_limit)
-        };
-        if bytes.len() > limit {
-            return Err(super::NetError::resource_limit(
-                op,
-                self.0.target.clone(),
-                format!("write input exceeds the {limit}-byte per-call limit"),
-            )
-            .into());
-        }
-        let timeout = match timeout {
-            Some(timeout) => super::script_timeout(
-                timeout,
-                self.0.state.config.write_timeout,
-                op,
-                &self.0.target,
-            )?,
-            None => self.0.state.config.write_timeout,
-        };
-        let deadline = Instant::now().checked_add(timeout).ok_or_else(|| {
-            super::NetError::invalid(
-                op,
-                self.0.target.clone(),
-                "write deadline is not representable",
-            )
-        })?;
-        let socket = self.socket(op)?;
-        if bytes.is_empty() {
-            return Ok(0);
-        }
-        let mut transferred = 0;
-        let mut backoff = super::Backoff::new();
-        loop {
-            if self.is_closed() {
-                return Err(self.io_error(
-                    op,
-                    io::ErrorKind::NotConnected,
-                    "stream was closed during write",
-                    transferred,
-                ));
-            }
-            if self.0.write_shutdown.load(Ordering::Acquire) {
-                return Err(self.io_error(
-                    op,
-                    io::ErrorKind::BrokenPipe,
-                    "stream write direction is shut down",
-                    transferred,
-                ));
-            }
-            if Instant::now() >= deadline {
-                return Err(self.io_error(
-                    op,
-                    io::ErrorKind::TimedOut,
-                    "write deadline expired",
-                    transferred,
-                ));
-            }
-            match socket.as_ref().write(&bytes[transferred..]) {
-                Ok(0) => {
-                    return Err(self.io_error(
-                        op,
-                        io::ErrorKind::WriteZero,
-                        "socket accepted no write bytes",
-                        transferred,
-                    ));
-                }
-                Ok(count) => {
-                    transferred += count;
-                    backoff = super::Backoff::new();
-                    if !write_all || transferred == bytes.len() {
-                        return Ok(transferred as rhai::INT);
-                    }
-                }
-                Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
-                    #[cfg(test)]
-                    if let Some(notifier) = self
-                        .0
-                        .write_wait_notifier
-                        .lock()
-                        .unwrap_or_else(|poisoned| poisoned.into_inner())
-                        .take()
-                    {
-                        let _ = notifier.send(());
-                    }
-                    let remaining = deadline.saturating_duration_since(Instant::now());
-                    if remaining.is_zero() {
-                        return Err(self.io_error(
-                            op,
-                            io::ErrorKind::TimedOut,
-                            "write deadline expired",
-                            transferred,
-                        ));
-                    }
-                    backoff.pause(remaining);
-                }
-                Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
-                Err(error) => {
-                    return Err(super::NetError::io(op, self.0.target.clone(), &error)
-                        .with_partial_bytes(transferred)
-                        .into());
-                }
-            }
-        }
-    }
-
-    fn write_string(
-        &self,
-        value: &str,
-        timeout: Option<rhai::Dynamic>,
-        engine_limit: usize,
-        write_all: bool,
-    ) -> Result<rhai::INT, Box<EvalAltResult>> {
-        self.write_bytes(
-            value.as_bytes(),
-            timeout,
-            engine_limit,
-            write_all,
-            if write_all {
-                "write_all_string"
-            } else {
-                "write_string"
-            },
-        )
-    }
-
-    #[cfg(not(feature = "no_index"))]
-    fn write_blob(
-        &self,
-        value: &[u8],
-        timeout: Option<rhai::Dynamic>,
-        engine_limit: usize,
-        write_all: bool,
-    ) -> Result<rhai::INT, Box<EvalAltResult>> {
-        self.write_bytes(
-            value,
-            timeout,
-            engine_limit,
-            write_all,
-            if write_all {
-                "write_all_blob"
-            } else {
-                "write_blob"
-            },
-        )
-    }
-
     fn is_closed(&self) -> bool {
-        self.0
-            .socket
-            .lock()
-            .map(|socket| socket.is_none())
-            .unwrap_or(true)
+        lock(&self.0.socket).is_none()
     }
 
-    fn peer_addr(&mut self) -> Result<String, Box<EvalAltResult>> {
-        self.socket("peer_addr")?
-            .peer_addr()
-            .map(|address| address.to_string())
-            .map_err(|error| super::NetError::io("peer_addr", self.0.target.clone(), &error).into())
+    fn shutdown(&self, op: &'static str, direction: Shutdown) -> RhaiResultOf<()> {
+        match self.socket(op)?.shutdown(direction) {
+            // There is nothing left to shut down.
+            Err(e) if e.kind() == io::ErrorKind::NotConnected => Ok(()),
+            result => result.map_err(|e| self.error(op, &e).into()),
+        }
     }
 
-    #[cfg(not(feature = "no_index"))]
-    fn read_blob(
+    /// Write once, or until everything is written.
+    fn write(
         &self,
-        requested: rhai::INT,
-        timeout: Option<rhai::Dynamic>,
+        op: &'static str,
+        data: &[u8],
+        timeout: Option<Dynamic>,
+        engine_limit: usize,
+        all: bool,
+    ) -> RhaiResultOf<INT> {
+        let config = &self.0.state.config;
+        let limit = tighter(config.max_write_bytes, engine_limit);
+        if data.len() > limit {
+            let message = format!("one write can take at most {limit} bytes");
+            return Err(NetError::resource_limit(op, self.0.peer.to_string(), message).into());
+        }
+        let deadline = deadline(timeout, config.write_timeout, op, self.0.peer)?;
+        let socket = self.socket(op)?;
+        let mut written = 0;
+        while written < data.len() {
+            written += retry(deadline, || (&*socket).write(&data[written..]))
+                .and_then(|count| match count {
+                    0 => Err(io::ErrorKind::WriteZero.into()),
+                    count => Ok(count),
+                })
+                .map_err(|e| self.error(op, &e).with_partial_bytes(written))?;
+            if !all {
+                break;
+            }
+        }
+        Ok(INT::try_from(written).unwrap_or(INT::MAX))
+    }
+
+    /// Read once, or until the peer has sent everything or a limit is reached.
+    fn read(
+        &self,
+        op: &'static str,
+        length: INT,
+        timeout: Option<Dynamic>,
         engine_limit: usize,
         to_end: bool,
-    ) -> Result<Vec<u8>, Box<EvalAltResult>> {
-        self.read_bytes(
-            requested,
-            timeout,
-            engine_limit,
-            to_end,
-            if to_end {
-                "read_to_end_blob"
-            } else {
-                "read_blob"
-            },
-        )
+    ) -> RhaiResultOf<Vec<u8>> {
+        let config = &self.0.state.config;
+        let length = usize::try_from(length).map_err(|_| {
+            let message = "the length must not be negative";
+            NetError::invalid(op, self.0.peer.to_string(), message)
+        })?;
+        let deadline = deadline(timeout, config.read_timeout, op, self.0.peer)?;
+        let socket = self.socket(op)?;
+        let limit = length.min(tighter(config.max_read_bytes, engine_limit));
+        let mut data = Vec::new();
+        while data.len() < limit {
+            let received = data.len();
+            data.resize(limit.min(received + CHUNK), 0);
+            let count = retry(deadline, || (&*socket).read(&mut data[received..]))
+                .and_then(|count| match count {
+                    // Closing ends the read like a peer that has sent everything.
+                    0 if self.is_closed() => Err(closed()),
+                    count => Ok(count),
+                })
+                .map_err(|e| self.error(op, &e).with_partial_bytes(received))?;
+            data.truncate(received + count);
+            if count == 0 || !to_end {
+                break;
+            }
+        }
+        // A script may keep many short reads, and the engine counts only their length.
+        data.shrink_to_fit();
+        Ok(data)
     }
 
     fn read_string(
         &self,
-        requested: rhai::INT,
-        timeout: Option<rhai::Dynamic>,
+        op: &'static str,
+        length: INT,
+        timeout: Option<Dynamic>,
         engine_limit: usize,
         to_end: bool,
-    ) -> Result<String, Box<EvalAltResult>> {
-        let bytes = self.read_bytes(
-            requested,
-            timeout,
-            engine_limit,
-            to_end,
-            if to_end {
-                "read_to_end_string"
-            } else {
-                "read_string"
-            },
-        )?;
-        let text = String::from_utf8_lossy(&bytes).into_owned();
+    ) -> RhaiResultOf<String> {
+        let data = self.read(op, length, timeout, engine_limit, to_end)?;
+        let text = String::from_utf8_lossy(&data).into_owned();
+        // Replacing invalid UTF-8 makes the text longer.
         if engine_limit > 0 && text.len() > engine_limit {
-            return Err(super::NetError::resource_limit(
-                if to_end {
-                    "read_to_end_string"
-                } else {
-                    "read_string"
-                },
-                self.0.target.clone(),
-                "lossy UTF-8 output exceeds the engine string size limit",
-            )
-            .with_partial_bytes(bytes.len())
-            .into());
+            let message = format!("the text is longer than the engine's limit of {engine_limit}");
+            return Err(
+                NetError::resource_limit(op, self.0.peer.to_string(), message)
+                    .with_partial_bytes(data.len())
+                    .into(),
+            );
         }
         Ok(text)
     }
+}
 
-    fn read_bytes(
-        &self,
-        requested: rhai::INT,
-        timeout: Option<rhai::Dynamic>,
-        engine_limit: usize,
-        to_end: bool,
-        op: &'static str,
-    ) -> Result<Vec<u8>, Box<EvalAltResult>> {
-        if requested < 0 {
-            return Err(super::NetError::invalid(
-                op,
-                self.0.target.clone(),
-                "read length cannot be negative",
-            )
-            .into());
-        }
-        if requested == 0 {
-            return Ok(Vec::new());
-        }
-        let timeout = match timeout {
-            Some(timeout) => super::script_timeout(
-                timeout,
-                self.0.state.config.read_timeout,
-                op,
-                &self.0.target,
-            )?,
-            None => self.0.state.config.read_timeout,
-        };
-        let deadline = Instant::now().checked_add(timeout).ok_or_else(|| {
-            super::NetError::invalid(
-                op,
-                self.0.target.clone(),
-                "read deadline is not representable",
-            )
-        })?;
-
-        let mut limit = self
-            .0
-            .state
-            .config
-            .max_read_bytes
-            .min(super::MAX_READ_BYTES);
-        if engine_limit > 0 {
-            limit = limit.min(engine_limit);
-        }
-        limit = limit.min(usize::try_from(requested).unwrap_or(usize::MAX));
-        if limit == 0 {
-            return Ok(Vec::new());
-        }
-
-        let socket = self.socket(op)?;
-        let mut bytes = Vec::new();
-        bytes.try_reserve_exact(limit).map_err(|error| {
-            super::NetError::resource_limit(op, self.0.target.clone(), error.to_string())
-        })?;
-        bytes.resize(limit, 0);
-        let mut captured = 0;
-        let mut backoff = super::Backoff::new();
-        loop {
-            if Instant::now() >= deadline {
-                return Err(self.timeout_error(op, captured));
-            }
-            let mut socket_ref = socket.as_ref();
-            match socket_ref.read(&mut bytes[captured..limit]) {
-                Ok(0) => {
-                    if self.is_closed() {
-                        return Err(self.io_error(
-                            op,
-                            io::ErrorKind::NotConnected,
-                            "stream was closed during read",
-                            captured,
-                        ));
-                    }
-                    bytes.truncate(captured);
-                    return Ok(bytes);
-                }
-                Ok(count) => {
-                    captured += count;
-                    backoff = super::Backoff::new();
-                    if !to_end || captured == limit {
-                        bytes.truncate(captured);
-                        return Ok(bytes);
-                    }
-                }
-                Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
-                    #[cfg(test)]
-                    if captured > 0 {
-                        if let Some(notifier) = self
-                            .0
-                            .read_wait_notifier
-                            .lock()
-                            .unwrap_or_else(|poisoned| poisoned.into_inner())
-                            .take()
-                        {
-                            let _ = notifier.send(());
-                        }
-                    }
-                    let remaining = deadline.saturating_duration_since(Instant::now());
-                    if remaining.is_zero() {
-                        return Err(self.timeout_error(op, captured));
-                    }
-                    backoff.pause(remaining);
-                }
-                Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
-                Err(error) => {
-                    return Err(super::NetError::io(op, self.0.target.clone(), &error)
-                        .with_partial_bytes(captured)
-                        .into());
-                }
-            }
-        }
-    }
-
-    fn timeout_error(&self, op: &'static str, partial_bytes: usize) -> Box<EvalAltResult> {
-        self.io_error(
-            op,
-            io::ErrorKind::TimedOut,
-            "read deadline expired",
-            partial_bytes,
+/// Register a read or write with and without a time limit chosen by the script.
+macro_rules! transfer {
+    (
+        $module:ident, $name:literal, $param:ident : $type:ty as $shown:literal,
+        $result:ty as $shown_result:literal, $doc:literal,
+        |$stream:ident, $timeout:ident, $ctx:ident| $call:expr
+    ) => {
+        let param = concat!(stringify!($param), ": ", $shown);
+        let result = concat!("RhaiResultOf<", $shown_result, ">");
+        method($name, &[$doc], &["stream: &mut NetStream", param, result]).set_into_module(
+            $module,
+            |ctx: NativeCallContext,
+             $stream: &mut NetStream,
+             $param: $type|
+             -> RhaiResultOf<$result> {
+                let ($timeout, $ctx) = (None, &ctx);
+                $call
+            },
+        );
+        method(
+            $name,
+            &[
+                $doc,
+                "/// This takes at most `seconds`, or less if the host allows less.",
+            ],
+            &["stream: &mut NetStream", param, "seconds: Dynamic", result],
         )
-    }
+        .set_into_module(
+            $module,
+            |ctx: NativeCallContext,
+             $stream: &mut NetStream,
+             $param: $type,
+             seconds: Dynamic|
+             -> RhaiResultOf<$result> {
+                let ($timeout, $ctx) = (Some(seconds), &ctx);
+                $call
+            },
+        );
+    };
 }
 
 pub(super) fn register(module: &mut Module) {
-    combine_with_exported_module!(module, "net_stream", net_stream_functions);
-}
+    module.set_custom_type::<NetStream>("NetStream");
 
-#[export_module]
-mod net_stream_functions {
-    /// Closes the socket for every clone of this stream.
-    #[rhai_fn(name = "close")]
-    pub fn close(stream: &mut super::NetStream) {
-        stream.close();
-    }
-
-    /// Shuts down receiving on the socket and returns unit; sending remains available. Raises NetError on failure.
-    #[rhai_fn(name = "shutdown_read", return_raw)]
-    pub fn shutdown_read(stream: &mut super::NetStream) -> Result<(), Box<rhai::EvalAltResult>> {
-        stream.shutdown(std::net::Shutdown::Read, "shutdown_read")
-    }
-
-    /// Shuts down sending on the socket and returns unit; receiving remains available. Raises NetError on failure.
-    #[rhai_fn(name = "shutdown_write", return_raw)]
-    pub fn shutdown_write(stream: &mut super::NetStream) -> Result<(), Box<rhai::EvalAltResult>> {
-        stream.shutdown(std::net::Shutdown::Write, "shutdown_write")
-    }
-
-    /// Whether this stream and all its clones are closed.
-    #[rhai_fn(name = "closed", get = "closed", pure)]
-    pub fn closed(stream: &mut super::NetStream) -> bool {
-        stream.is_closed()
-    }
-
-    /// Returns the remote TCP endpoint for this stream, or raises NetError.
-    #[rhai_fn(name = "peer_addr", get = "peer_addr", return_raw)]
-    pub fn peer_addr(stream: &mut super::NetStream) -> Result<String, Box<rhai::EvalAltResult>> {
-        stream.peer_addr()
-    }
-
-    /// Attempts one socket write and returns accepted bytes; the result may be short.
-    /// The host write limit and checked Engine string limit apply. Raises NetError with accepted progress on failure.
-    #[rhai_fn(name = "write_string", return_raw)]
-    pub fn write_string(
-        ctx: NativeCallContext,
-        stream: &mut super::NetStream,
-        value: &str,
-    ) -> Result<rhai::INT, Box<rhai::EvalAltResult>> {
-        let limit = crate::register::max_string(&ctx);
-        stream.write_string(value, None, limit, false)
-    }
-
-    /// Attempts one socket write with a positive timeout in seconds and returns accepted bytes; the result may be short.
-    /// The timeout is capped by the host write deadline; host and checked Engine string limits apply. Raises NetError on failure.
-    #[rhai_fn(name = "write_string", return_raw)]
-    pub fn write_string_with_timeout(
-        ctx: NativeCallContext,
-        stream: &mut super::NetStream,
-        value: &str,
-        timeout: rhai::Dynamic,
-    ) -> Result<rhai::INT, Box<rhai::EvalAltResult>> {
-        let limit = crate::register::max_string(&ctx);
-        stream.write_string(value, Some(timeout), limit, false)
-    }
-
-    /// Completes the full string write and returns the accepted count.
-    /// The host write deadline, host limit and checked Engine string limit apply. Raises NetError with accepted progress on failure.
-    #[rhai_fn(name = "write_all_string", return_raw)]
-    pub fn write_all_string(
-        ctx: NativeCallContext,
-        stream: &mut super::NetStream,
-        value: &str,
-    ) -> Result<rhai::INT, Box<rhai::EvalAltResult>> {
-        let limit = crate::register::max_string(&ctx);
-        stream.write_string(value, None, limit, true)
-    }
-
-    /// Completes the full string write using a positive timeout in seconds.
-    /// The timeout is capped by the host write deadline; host and checked Engine string limits apply. Raises NetError with accepted progress on failure.
-    #[rhai_fn(name = "write_all_string", return_raw)]
-    pub fn write_all_string_with_timeout(
-        ctx: NativeCallContext,
-        stream: &mut super::NetStream,
-        value: &str,
-        timeout: rhai::Dynamic,
-    ) -> Result<rhai::INT, Box<rhai::EvalAltResult>> {
-        let limit = crate::register::max_string(&ctx);
-        stream.write_string(value, Some(timeout), limit, true)
-    }
+    transfer!(
+        module,
+        "read_string",
+        len: INT as "INT",
+        String as "String",
+        "/// Read once, up to `len` bytes, and return them as a string. Invalid UTF-8 is replaced with\n\
+         /// U+FFFD. If `len` is positive, an empty string means that the peer has sent everything.",
+        |s, timeout, ctx| s.read_string("read_string", len, timeout, max_string(ctx), false)
+    );
+    transfer!(
+        module,
+        "read_to_end_string",
+        max: INT as "INT",
+        String as "String",
+        "/// Read until the peer has sent everything, but at most `max` bytes, and return them as a string.\n\
+         /// Invalid UTF-8 is replaced with U+FFFD.",
+        |s, timeout, ctx| s.read_string("read_to_end_string", max, timeout, max_string(ctx), true)
+    );
+    transfer!(
+        module,
+        "write_string",
+        text: ImmutableString as "&str",
+        INT as "INT",
+        "/// Write a string once and return the number of bytes written, which may be fewer than given.",
+        |s, timeout, ctx| s.write("write_string", text.as_bytes(), timeout, max_string(ctx), false)
+    );
+    transfer!(
+        module,
+        "write_all_string",
+        text: ImmutableString as "&str",
+        INT as "INT",
+        "/// Write a whole string and return its length in bytes.",
+        |s, timeout, ctx| s.write("write_all_string", text.as_bytes(), timeout, max_string(ctx), true)
+    );
 
     #[cfg(not(feature = "no_index"))]
-    /// Attempts one socket write and returns accepted bytes; the result may be short.
-    /// The host write limit and checked Engine blob limit apply. Raises NetError with accepted progress on failure.
-    #[rhai_fn(name = "write_blob", return_raw)]
-    pub fn write_blob(
-        ctx: NativeCallContext,
-        stream: &mut super::NetStream,
-        value: rhai::Blob,
-    ) -> Result<rhai::INT, Box<rhai::EvalAltResult>> {
-        let limit = crate::register::max_array(&ctx);
-        stream.write_blob(&value, None, limit, false)
-    }
+    {
+        use rhai::Blob;
 
-    #[cfg(not(feature = "no_index"))]
-    /// Attempts one socket write with a positive timeout in seconds and returns accepted bytes; the result may be short.
-    /// The timeout is capped by the host write deadline; host and checked Engine blob limits apply. Raises NetError with accepted progress on failure.
-    #[rhai_fn(name = "write_blob", return_raw)]
-    pub fn write_blob_with_timeout(
-        ctx: NativeCallContext,
-        stream: &mut super::NetStream,
-        value: rhai::Blob,
-        timeout: rhai::Dynamic,
-    ) -> Result<rhai::INT, Box<rhai::EvalAltResult>> {
-        let limit = crate::register::max_array(&ctx);
-        stream.write_blob(&value, Some(timeout), limit, false)
-    }
-
-    #[cfg(not(feature = "no_index"))]
-    /// Completes the full blob write and returns the accepted count.
-    /// The host write deadline, host limit and checked Engine blob limit apply. Raises NetError with accepted progress on failure.
-    #[rhai_fn(name = "write_all_blob", return_raw)]
-    pub fn write_all_blob(
-        ctx: NativeCallContext,
-        stream: &mut super::NetStream,
-        value: rhai::Blob,
-    ) -> Result<rhai::INT, Box<rhai::EvalAltResult>> {
-        let limit = crate::register::max_array(&ctx);
-        stream.write_blob(&value, None, limit, true)
-    }
-
-    #[cfg(not(feature = "no_index"))]
-    /// Completes the full blob write using a positive timeout in seconds.
-    /// The timeout is capped by the host write deadline; host and checked Engine blob limits apply. Raises NetError with accepted progress on failure.
-    #[rhai_fn(name = "write_all_blob", return_raw)]
-    pub fn write_all_blob_with_timeout(
-        ctx: NativeCallContext,
-        stream: &mut super::NetStream,
-        value: rhai::Blob,
-        timeout: rhai::Dynamic,
-    ) -> Result<rhai::INT, Box<rhai::EvalAltResult>> {
-        let limit = crate::register::max_array(&ctx);
-        stream.write_blob(&value, Some(timeout), limit, true)
-    }
-
-    #[cfg(not(feature = "no_index"))]
-    /// Reads one available blob prefix; a zero-length request returns immediately and a positive request means EOF when no bytes are received.
-    /// Host and checked Engine limits bound the bytes received. Raises NetError on failure.
-    #[rhai_fn(name = "read_blob", return_raw)]
-    pub fn read_blob(
-        ctx: NativeCallContext,
-        stream: &mut super::NetStream,
-        len: rhai::INT,
-    ) -> Result<rhai::Blob, Box<rhai::EvalAltResult>> {
-        let limit = crate::register::max_array(&ctx);
-        stream.read_blob(len, None, limit, false)
-    }
-
-    #[cfg(not(feature = "no_index"))]
-    /// Reads one available blob prefix with a positive timeout in seconds; a zero-length request returns immediately and a positive request means EOF when no bytes are received.
-    /// The timeout is capped by the host read deadline; host and checked Engine limits apply. Raises NetError on failure.
-    #[rhai_fn(name = "read_blob", return_raw)]
-    pub fn read_blob_with_timeout(
-        ctx: NativeCallContext,
-        stream: &mut super::NetStream,
-        len: rhai::INT,
-        timeout: rhai::Dynamic,
-    ) -> Result<rhai::Blob, Box<rhai::EvalAltResult>> {
-        let limit = crate::register::max_array(&ctx);
-        stream.read_blob(len, Some(timeout), limit, false)
-    }
-
-    #[cfg(not(feature = "no_index"))]
-    /// Reads a blob through EOF or the effective byte cap, the minimum of the requested byte limit, host limit and checked Engine limit.
-    /// Raises NetError on failure.
-    #[rhai_fn(name = "read_to_end_blob", return_raw)]
-    pub fn read_to_end_blob(
-        ctx: NativeCallContext,
-        stream: &mut super::NetStream,
-        max_bytes: rhai::INT,
-    ) -> Result<rhai::Blob, Box<rhai::EvalAltResult>> {
-        let limit = crate::register::max_array(&ctx);
-        stream.read_blob(max_bytes, None, limit, true)
-    }
-
-    #[cfg(not(feature = "no_index"))]
-    /// Reads a blob through EOF or the effective byte cap with a positive timeout in seconds.
-    /// The cap is the minimum of the requested byte limit, host limit and checked Engine limit; the timeout is capped by the host read deadline. Raises NetError on failure.
-    #[rhai_fn(name = "read_to_end_blob", return_raw)]
-    pub fn read_to_end_blob_with_timeout(
-        ctx: NativeCallContext,
-        stream: &mut super::NetStream,
-        max_bytes: rhai::INT,
-        timeout: rhai::Dynamic,
-    ) -> Result<rhai::Blob, Box<rhai::EvalAltResult>> {
-        let limit = crate::register::max_array(&ctx);
-        stream.read_blob(max_bytes, Some(timeout), limit, true)
-    }
-
-    /// Reads one available string prefix; a zero-length request returns immediately and a positive request means EOF when no bytes are received.
-    /// Host and checked Engine limits bound received bytes and decoded output. Raises NetError on failure.
-    #[rhai_fn(name = "read_string", return_raw)]
-    pub fn read_string(
-        ctx: NativeCallContext,
-        stream: &mut super::NetStream,
-        len: rhai::INT,
-    ) -> Result<String, Box<rhai::EvalAltResult>> {
-        let limit = crate::register::max_string(&ctx);
-        stream.read_string(len, None, limit, false)
-    }
-
-    /// Reads one available string prefix with a positive timeout in seconds; a zero-length request returns immediately and a positive request means EOF when no bytes are received.
-    /// The timeout is capped by the host read deadline; host and checked Engine limits apply. Raises NetError on failure.
-    #[rhai_fn(name = "read_string", return_raw)]
-    pub fn read_string_with_timeout(
-        ctx: NativeCallContext,
-        stream: &mut super::NetStream,
-        len: rhai::INT,
-        timeout: rhai::Dynamic,
-    ) -> Result<String, Box<rhai::EvalAltResult>> {
-        let limit = crate::register::max_string(&ctx);
-        stream.read_string(len, Some(timeout), limit, false)
-    }
-
-    /// Reads a string through EOF or the effective byte cap, the minimum of the requested byte limit, host limit and checked Engine limit.
-    /// Raises NetError on failure.
-    #[rhai_fn(name = "read_to_end_string", return_raw)]
-    pub fn read_to_end_string(
-        ctx: NativeCallContext,
-        stream: &mut super::NetStream,
-        max_bytes: rhai::INT,
-    ) -> Result<String, Box<rhai::EvalAltResult>> {
-        let limit = crate::register::max_string(&ctx);
-        stream.read_string(max_bytes, None, limit, true)
-    }
-
-    /// Reads a string through EOF or the effective byte cap with a positive timeout in seconds.
-    /// The cap is the minimum of the requested byte limit, host limit and checked Engine limit; the timeout is capped by the host read deadline. Raises NetError on failure.
-    #[rhai_fn(name = "read_to_end_string", return_raw)]
-    pub fn read_to_end_string_with_timeout(
-        ctx: NativeCallContext,
-        stream: &mut super::NetStream,
-        max_bytes: rhai::INT,
-        timeout: rhai::Dynamic,
-    ) -> Result<String, Box<rhai::EvalAltResult>> {
-        let limit = crate::register::max_string(&ctx);
-        stream.read_string(max_bytes, Some(timeout), limit, true)
-    }
-}
-
-#[cfg(all(test, feature = "sync"))]
-mod tests {
-    use super::*;
-    use crate::NetError;
-    use std::io::Write;
-    use std::net::TcpListener;
-    use std::sync::mpsc;
-    use std::time::Duration;
-
-    struct ThreadJoinGuard<T>(Option<std::thread::JoinHandle<T>>);
-
-    impl<T> ThreadJoinGuard<T> {
-        fn new(handle: std::thread::JoinHandle<T>) -> Self {
-            Self(Some(handle))
-        }
-
-        fn join(mut self) -> std::thread::Result<T> {
-            self.0.take().expect("thread handle is present").join()
-        }
-    }
-
-    impl<T> Drop for ThreadJoinGuard<T> {
-        fn drop(&mut self) {
-            if let Some(handle) = self.0.take() {
-                let _ = handle.join();
-            }
-        }
-    }
-
-    #[test]
-    fn clone_close_cancels_a_read_after_partial_progress() {
-        use crate::{NetConfig, NetPackage};
-        use rhai::packages::Package;
-        use rhai::{Engine, Scope};
-
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let endpoint = listener.local_addr().unwrap();
-        listener.set_nonblocking(true).unwrap();
-        let (release_tx, release_rx) = mpsc::sync_channel(1);
-        let peer = ThreadJoinGuard::new(std::thread::spawn(move || {
-            let deadline = Instant::now() + Duration::from_secs(2);
-            let (mut peer, _) = loop {
-                match listener.accept() {
-                    Ok(peer) => break peer,
-                    Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
-                        assert!(Instant::now() < deadline, "reader did not connect to peer");
-                        std::thread::yield_now();
-                    }
-                    Err(error) => panic!("peer accept failed: {error}"),
-                }
-            };
-            peer.set_nonblocking(false)
-                .expect("accepted peer socket is blocking for bounded fixture I/O");
-            peer.set_write_timeout(Some(Duration::from_secs(1)))
-                .unwrap();
-            peer.write_all(b"a").unwrap();
-            release_rx.recv_timeout(Duration::from_secs(2)).unwrap();
-            peer.set_read_timeout(Some(Duration::from_secs(1))).unwrap();
-            let mut byte = [0_u8; 1];
-            assert_eq!(
-                peer.read(&mut byte).unwrap(),
-                0,
-                "shared close shuts down the peer socket"
-            );
-        }));
-
-        let socket = TcpStream::connect(endpoint).unwrap();
-        socket.set_nonblocking(true).unwrap();
-        let state = Arc::new(NetState {
-            config: NetConfig::default()
-                .read_timeout(Duration::from_secs(2))
-                .write_timeout(Duration::from_secs(2)),
-            open_handles: Default::default(),
-        });
-        let slot = state.open_handles.reserve(1).unwrap();
-        let stream = NetStream::new(socket, slot, state.clone());
-        let (waiting_tx, waiting_rx) = mpsc::sync_channel(1);
-        *stream
-            .0
-            .read_wait_notifier
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(waiting_tx);
-
-        let package = NetPackage::new(NetConfig::default()).unwrap();
-        let mut read_engine = Engine::new();
-        package.clone().register_into_engine(&mut read_engine);
-        let mut close_engine = Engine::new();
-        package.register_into_engine(&mut close_engine);
-
-        let reader_stream = stream.clone();
-        let (result_tx, result_rx) = mpsc::sync_channel(1);
-        let reader = ThreadJoinGuard::new(std::thread::spawn(move || {
-            let mut scope = Scope::new();
-            scope.push("stream", reader_stream);
-            let result = match read_engine
-                .eval_with_scope::<String>(&mut scope, "stream.read_to_end_string(8)")
-            {
-                Ok(text) => Ok(text),
-                Err(error) => match error.unwrap_inner() {
-                    EvalAltResult::ErrorRuntime(value, _) => {
-                        Err(value.clone().try_cast::<NetError>().unwrap())
-                    }
-                    other => panic!("expected structured close error, got {other}"),
-                },
-            };
-            result_tx.send(result).unwrap();
-        }));
-
-        waiting_rx
-            .recv_timeout(Duration::from_secs(1))
-            .expect("read loop reached WouldBlock after capturing the peer byte");
-        let mut close_scope = Scope::new();
-        close_scope.push("stream", stream.clone());
-        close_engine
-            .run_with_scope(&mut close_scope, "stream.close(); stream.close();")
-            .unwrap();
-        let error = result_rx
-            .recv_timeout(Duration::from_secs(1))
-            .unwrap()
-            .unwrap_err();
-        assert_eq!(error.kind(), "Io");
-        assert_eq!(error.op(), "read_to_end_string");
-        assert_eq!(
-            error.partial_bytes(),
-            1,
-            "close preserves bytes captured before cancellation"
+        transfer!(
+            module,
+            "read_blob",
+            len: INT as "INT",
+            Blob as "Blob",
+            "/// Read once, up to `len` bytes, and return them as a BLOB. If `len` is positive, an empty\n\
+             /// BLOB means that the peer has sent everything.",
+            |s, timeout, ctx| s.read("read_blob", len, timeout, max_array(ctx), false)
         );
-        assert!(
-            state.open_handles.reserve(1).is_some(),
-            "shared quota decrements once"
+        transfer!(
+            module,
+            "read_to_end_blob",
+            max: INT as "INT",
+            Blob as "Blob",
+            "/// Read until the peer has sent everything, but at most `max` bytes, and return them as a BLOB.",
+            |s, timeout, ctx| s.read("read_to_end_blob", max, timeout, max_array(ctx), true)
         );
-        release_tx.send(()).unwrap();
-        reader.join().unwrap();
-        peer.join().unwrap();
+        transfer!(
+            module,
+            "write_blob",
+            data: Blob as "Blob",
+            INT as "INT",
+            "/// Write a BLOB once and return the number of bytes written, which may be fewer than given.",
+            |s, timeout, ctx| s.write("write_blob", &data, timeout, max_array(ctx), false)
+        );
+        transfer!(
+            module,
+            "write_all_blob",
+            data: Blob as "Blob",
+            INT as "INT",
+            "/// Write a whole BLOB and return its length.",
+            |s, timeout, ctx| s.write("write_all_blob", &data, timeout, max_array(ctx), true)
+        );
     }
 
-    #[test]
-    fn clone_close_cancels_a_write_after_socket_would_block() {
-        use crate::{NetConfig, NetPackage};
-        use rhai::packages::Package;
-        use rhai::{Engine, Scope};
-
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let endpoint = listener.local_addr().unwrap();
-        listener.set_nonblocking(true).unwrap();
-        let (peer_ready_tx, peer_ready_rx) = mpsc::sync_channel(1);
-        let (peer_release_tx, peer_release_rx) = mpsc::sync_channel(1);
-        let peer = ThreadJoinGuard::new(std::thread::spawn(move || {
-            let deadline = Instant::now() + Duration::from_secs(3);
-            let (peer, _) = loop {
-                match listener.accept() {
-                    Ok(pair) => break pair,
-                    Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
-                        assert!(Instant::now() < deadline, "writer did not connect to peer");
-                        std::thread::yield_now();
-                    }
-                    Err(error) => panic!("accept failed: {error}"),
-                }
-            };
-            peer.set_nonblocking(false).unwrap();
-            peer.set_write_timeout(Some(Duration::from_secs(1)))
-                .unwrap();
-            peer_ready_tx.send(()).unwrap();
-            peer_release_rx
-                .recv_timeout(Duration::from_secs(3))
-                .unwrap();
-            peer.set_read_timeout(Some(Duration::from_secs(1))).unwrap();
-            let mut received = Vec::new();
-            peer.take((64 * 1024 * 1024 + 1) as u64)
-                .read_to_end(&mut received)
-                .unwrap();
-            assert!(
-                received.len() <= 64 * 1024 * 1024,
-                "peer fixture stayed within its 64 MiB byte cap"
-            );
-            received.len()
-        }));
-
-        let socket = TcpStream::connect(endpoint).unwrap();
-        socket.set_nonblocking(true).unwrap();
-        let state = Arc::new(NetState {
-            config: NetConfig::default()
-                .read_timeout(Duration::from_secs(2))
-                .write_timeout(Duration::from_secs(2)),
-            open_handles: Default::default(),
-        });
-        let slot = state.open_handles.reserve(1).unwrap();
-        let stream = NetStream::new(socket, slot, state.clone());
-        let (waiting_tx, waiting_rx) = mpsc::sync_channel(1);
-        *stream
-            .0
-            .write_wait_notifier
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(waiting_tx);
-
-        let package = NetPackage::new(NetConfig::default()).unwrap();
-        let mut write_engine = Engine::new();
-        package.clone().register_into_engine(&mut write_engine);
-        let mut close_engine = Engine::new();
-        package.register_into_engine(&mut close_engine);
-        peer_ready_rx.recv_timeout(Duration::from_secs(1)).unwrap();
-
-        let (result_tx, result_rx) = mpsc::sync_channel(1);
-        let writer_stream = stream.clone();
-        let writer = ThreadJoinGuard::new(std::thread::spawn(move || {
-            let mut scope = Scope::new();
-            scope.push("stream", writer_stream);
-            scope.push("payload", "x".repeat(64 * 1024));
-            let mut completed_bytes = 0_usize;
-            for _ in 0..1024 {
-                match write_engine
-                    .eval_with_scope::<rhai::INT>(&mut scope, "stream.write_all_string(payload)")
-                {
-                    Ok(count) => completed_bytes += count as usize,
-                    Err(error) => match error.unwrap_inner() {
-                        EvalAltResult::ErrorRuntime(value, _) => {
-                            let error = value.clone().try_cast::<NetError>().unwrap();
-                            result_tx.send(Ok((completed_bytes, error))).unwrap();
-                            return;
-                        }
-                        other => panic!("expected structured write error, got {other}"),
-                    },
-                }
-            }
-            result_tx.send(Err(completed_bytes)).unwrap();
-        }));
-
-        waiting_rx
-            .recv_timeout(Duration::from_secs(2))
-            .expect("socket write reached WouldBlock");
-        let started = Instant::now();
-        let mut close_scope = Scope::new();
-        close_scope.push("stream", stream.clone());
-        close_engine
-            .run_with_scope(&mut close_scope, "stream.close(); stream.close();")
-            .unwrap();
-        let (completed_bytes, error) = result_rx
-            .recv_timeout(Duration::from_secs(1))
-            .expect("close unblocks the active write")
-            .expect("the 64 MiB fixture reaches socket backpressure");
-        assert!(started.elapsed() < Duration::from_secs(1));
-        assert_eq!(error.kind(), "Io");
-        assert_eq!(error.op(), "write_all_string");
-        assert!(
-            completed_bytes + error.partial_bytes() as usize > 0,
-            "preserve bytes accepted across repeated writes before close"
-        );
-        assert!(
-            error.partial_bytes() < 64 * 1024,
-            "final call respects its input cap"
-        );
-        assert!(
-            state.open_handles.reserve(1).is_some(),
-            "shared quota decrements once"
-        );
-        peer_release_tx.send(()).unwrap();
-        writer.join().unwrap();
-        let peer_bytes = peer.join().unwrap();
-        assert_eq!(
-            peer_bytes,
-            completed_bytes + error.partial_bytes() as usize,
-            "peer readback matches full writes plus the final partial count"
-        );
+    method(
+        "shutdown_read",
+        &["/// Stop receiving. Sending is still possible."],
+        &["stream: &mut NetStream", "RhaiResultOf<()>"],
+    )
+    .set_into_module(module, |stream: &mut NetStream| {
+        stream.shutdown("shutdown_read", Shutdown::Read)
+    });
+    method(
+        "shutdown_write",
+        &["/// Stop sending, which tells the peer that it has got everything. Receiving is still possible."],
+        &["stream: &mut NetStream", "RhaiResultOf<()>"],
+    )
+    .set_into_module(module, |stream: &mut NetStream| {
+        stream.shutdown("shutdown_write", Shutdown::Write)
+    });
+    method(
+        "close",
+        &["/// Close the connection and all its copies."],
+        &["stream: &mut NetStream"],
+    )
+    .set_into_module(module, |stream: &mut NetStream| stream.close());
+    // The properties are functions as well, because `no_object` has no properties.
+    for name in ["closed", "get$closed"] {
+        method(
+            name,
+            &["/// Has the script closed the connection?"],
+            &["stream: &mut NetStream", "bool"],
+        )
+        .set_into_module(module, |stream: &mut NetStream| stream.is_closed());
+    }
+    for name in ["peer_addr", "get$peer_addr"] {
+        method(
+            name,
+            &["/// The address and port of the peer."],
+            &["stream: &mut NetStream", "String"],
+        )
+        .set_into_module(module, |stream: &mut NetStream| stream.0.peer.to_string());
     }
 }

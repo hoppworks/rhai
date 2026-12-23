@@ -53,9 +53,9 @@ enable the feature of the same name here. `no_object` works only with `net`.
 
 ## Errors
 
-Script-visible failures are catchable `ErrorRuntime` values. Files and programs raise `SysError`, TCP
-raises [`NetError`](docs/net.md#errors). Scripts can read `kind` and `message` of a `SysError`; I/O
-failures also provide `io_kind`, `op` and `target`, while process failures may include `process`, the
+Scripts can catch every failure. Files and programs raise `SysError`, TCP raises
+[`NetError`](docs/net.md#errors). Scripts can read `kind` and `message` of a `SysError`; I/O failures
+also provide `io_kind`, `op` and `target`, while process failures may include `process`, the
 map that `run` returns.
 
 An uncaught error shows its reason to the host in this form. Rhai prints only the type name of a

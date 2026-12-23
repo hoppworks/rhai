@@ -8,7 +8,7 @@ let config = SysConfig::default()
     .programs(ProgramPolicy::AllowList(vec!["git".into()]))
     .child_env(EnvPolicy::AllowList(vec!["PATH".into(), "HOME".into()]))
     .script_child_env(EnvPolicy::AllowList(vec!["LANG".into()]))
-    .default_timeout(Some(10.0));
+    .default_timeout(Some(Duration::from_secs(10)));
 
 ProcessPackage::new(&config)?.register_into_engine(&mut engine);
 ```
@@ -100,7 +100,8 @@ A program that fails is a normal result. These are errors, raised as `SysError`:
 
 | `kind` | Reason |
 | --- | --- |
-| `Denied` | The host does not allow it, or 64 children are already running. |
+| `Denied` | The host does not allow it. |
+| `ResourceLimit` | 64 children are already running. |
 | `InvalidInput` | Unknown option or invalid value. |
 | `Io` | The program could not be started or supervised. See `io_kind`. |
 | `OutputLimit` | The program wrote too much and was stopped. |

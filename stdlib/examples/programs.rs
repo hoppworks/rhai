@@ -3,13 +3,14 @@
 use rhai::packages::Package;
 use rhai::Engine;
 use rhai_stdlib::{EnvPolicy, ProcessPackage, ProgramPolicy, SysConfig};
+use std::time::Duration;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     // The script may run only `cargo`, which sees only these two variables of the host.
     let config = SysConfig::default()
         .programs(ProgramPolicy::AllowList(vec!["cargo".into()]))
         .child_env(EnvPolicy::AllowList(vec!["PATH".into(), "HOME".into()]))
-        .default_timeout(Some(10.0));
+        .default_timeout(Some(Duration::from_secs(10)));
 
     let mut engine = Engine::new();
     ProcessPackage::new(&config)?.register_into_engine(&mut engine);
@@ -29,7 +30,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             try {
                 run("hostname");
             } catch (err) {
-                print(`${err.kind}: ${err.message}`);
+                print(err.message);
             }
         "#,
     )?;

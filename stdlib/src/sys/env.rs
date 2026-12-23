@@ -63,6 +63,7 @@ pub(crate) fn register(module: &mut Module, config: &SysConfig) -> Result<(), Sy
             "/// if home == () { print(\"HOME is not set or not allowed\"); }",
             "/// ```",
         ],
+        &["name: &str", "Dynamic"],
     )
     .set_into_module(module, move |name: &str| -> Dynamic {
         if !policy.allows(name) {
@@ -86,6 +87,7 @@ pub(crate) fn register(module: &mut Module, config: &SysConfig) -> Result<(), Sy
             "/// for name in env_vars().keys() { print(name); }",
             "/// ```",
         ],
+        &["Map"],
     )
     .set_into_module(module, move || -> Map {
         let mut map = Map::new();

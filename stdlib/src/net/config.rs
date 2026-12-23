@@ -1,9 +1,12 @@
-//! Host-side configuration for the optional `net` package.
+//! What the host allows its scripts.
 
+use super::NetError;
 use std::net::SocketAddr;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-/// Host grants and finite deadlines for TCP operations.
+/// Which TCP endpoints scripts may use, and how long and how much at a time.
+///
+/// The default grants nothing.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NetConfig {
     pub(crate) connect: Vec<SocketAddr>,
@@ -34,86 +37,97 @@ impl Default for NetConfig {
 }
 
 impl NetConfig {
-    /// Grant outgoing connections to exactly this numeric IP address and port.
+    /// Allow connections to exactly this address and port.
     #[must_use]
     pub fn allow_connect(mut self, endpoint: SocketAddr) -> Self {
         self.connect.push(endpoint);
         self
     }
 
-    /// Grant listening on exactly this numeric IP address and port.
-    ///
-    /// Port zero is an explicit grant for an OS-selected ephemeral port.
+    /// Allow listening on exactly this address and port. Port 0 allows a port that the operating
+    /// system selects, and only that.
     #[must_use]
     pub fn allow_listen(mut self, endpoint: SocketAddr) -> Self {
         self.listen.push(endpoint);
         self
     }
 
-    /// Set the finite positive host ceiling for connect operations.
-    ///
-    /// A zero duration is rejected when [`super::NetPackage::new`] builds the package.
+    /// Longest time that `connect` may take. The default is 5 seconds.
     #[must_use]
-    pub fn connect_timeout(mut self, timeout: Duration) -> Self {
+    pub const fn connect_timeout(mut self, timeout: Duration) -> Self {
         self.connect_timeout = timeout;
         self
     }
 
-    /// Set the finite positive host ceiling for script accept waits.
-    ///
-    /// Scripts may request a shorter timeout. A zero duration is rejected when
-    /// [`super::NetPackage::new`] builds the package.
+    /// Longest time that `accept` may wait. Scripts can shorten it. The default is 5 seconds.
     #[must_use]
-    pub fn accept_timeout(mut self, timeout: Duration) -> Self {
+    pub const fn accept_timeout(mut self, timeout: Duration) -> Self {
         self.accept_timeout = timeout;
         self
     }
 
-    /// Set the finite positive host ceiling for script stream reads.
-    ///
-    /// Script methods may request a shorter timeout. Receive storage is always capped at
-    /// 1 MiB, and this setting may lower that cap. Zero is rejected when the package is built.
+    /// Longest time that one read may take. Scripts can shorten it. The default is 5 seconds.
     #[must_use]
-    pub fn read_timeout(mut self, timeout: Duration) -> Self {
+    pub const fn read_timeout(mut self, timeout: Duration) -> Self {
         self.read_timeout = timeout;
         self
     }
 
-    /// Set the finite positive host ceiling for script stream writes (five seconds by default).
-    ///
-    /// Script methods may request a shorter timeout. Zero is rejected when the package is built.
+    /// Longest time that one write may take. Scripts can shorten it. The default is 5 seconds.
     #[must_use]
-    pub fn write_timeout(mut self, timeout: Duration) -> Self {
+    pub const fn write_timeout(mut self, timeout: Duration) -> Self {
         self.write_timeout = timeout;
         self
     }
 
-    /// Lower the per-call receive allocation ceiling (at most 1 MiB).
-    ///
-    /// Zero is rejected when the package is built. Engine string/blob limits may lower the
-    /// effective bound further in checked builds.
+    /// Maximum number of bytes one read may return. The default is 1 MiB. The engine's limit for
+    /// strings or arrays may lower it further.
     #[must_use]
-    pub fn max_read_bytes(mut self, limit: usize) -> Self {
-        self.max_read_bytes = limit;
+    pub const fn max_read_bytes(mut self, bytes: usize) -> Self {
+        self.max_read_bytes = bytes;
         self
     }
 
-    /// Lower the per-call stream write input ceiling (at most 1 MiB; defaults to 1 MiB).
-    ///
-    /// `write_*` returns the actual count from one socket write; `write_all_*` continues
-    /// until the full input is accepted or reports the transferred count on failure. Zero
-    /// is rejected when the package is built. Engine string/blob limits may lower the
-    /// effective bound further in checked builds.
+    /// Maximum number of bytes one write may take. The default is 1 MiB. The engine's limit for
+    /// strings or arrays may lower it further.
     #[must_use]
-    pub fn max_write_bytes(mut self, limit: usize) -> Self {
-        self.max_write_bytes = limit;
+    pub const fn max_write_bytes(mut self, bytes: usize) -> Self {
+        self.max_write_bytes = bytes;
         self
     }
 
-    /// Lower the shared open stream/listener ceiling (at most 64, the package maximum).
+    /// Maximum number of streams and listeners that scripts may keep open at the same time, counted
+    /// for all engines that share the package. The default is 64.
     #[must_use]
-    pub fn max_handles(mut self, limit: usize) -> Self {
-        self.max_handles = limit;
+    pub const fn max_handles(mut self, handles: usize) -> Self {
+        self.max_handles = handles;
         self
+    }
+
+    /// Reject limits that cannot be applied as given.
+    pub(crate) fn validate(&self) -> Result<(), NetError> {
+        let invalid = |name, problem| Err(NetError::invalid("use setting", name, problem));
+        for (name, timeout) in [
+            ("connect_timeout", self.connect_timeout),
+            ("accept_timeout", self.accept_timeout),
+            ("read_timeout", self.read_timeout),
+            ("write_timeout", self.write_timeout),
+        ] {
+            if timeout.is_zero() || Instant::now().checked_add(timeout).is_none() {
+                return invalid(
+                    name,
+                    "it must be positive and within the range of the clock",
+                );
+            }
+        }
+        for (name, bytes) in [
+            ("max_read_bytes", self.max_read_bytes),
+            ("max_write_bytes", self.max_write_bytes),
+        ] {
+            if bytes == 0 {
+                return invalid(name, "it must be positive");
+            }
+        }
+        Ok(())
     }
 }

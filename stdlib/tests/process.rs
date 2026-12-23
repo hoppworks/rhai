@@ -504,7 +504,7 @@ fn number_of_running_children_is_limited() {
             try {
                 for i in 0..100 { children += start(program, args + ["beat", beat]); }
             } catch (e) {
-                if e.kind != "Denied" { throw e; }
+                if e.kind != "ResourceLimit" { throw e; }
             }
             children.len()
         "#,

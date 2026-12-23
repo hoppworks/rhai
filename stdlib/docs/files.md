@@ -52,7 +52,7 @@ A path is a string or a path value made by `path("...")`.
 | `create_dir(path)` | Create a directory and its missing parents. |
 | `remove_file(path)`, `remove_dir(path)`, `remove_dir_all(path)` | Remove a file, an empty directory or a directory with its contents. |
 | `rename(from, to)` | Rename or move inside one granted directory. |
-| `copy_file(from, to)` | Copy a file. |
+| `copy_file(from, to)` | Copy the content and permissions of a file, replacing the destination. Copying a file to itself is an error. |
 
 Named pipes are refused, because opening one can block forever. In a granted directory, devices and
 sockets are refused as well.
@@ -99,7 +99,7 @@ No mode empties an existing file. Use `truncate_file` or `write_file` for that.
 One read returns at most `max_file_read` bytes, and no more than the engine's string or array limit.
 `read_string` raises an error if the bytes are not valid UTF-8, also when `len` cuts a character in
 two. Copies of a handle share one file, which is closed with the last of them. At most
-`max_open_files` handles (64 by default) can be open at once per package.
+`max_open_files` handles (64 by default) can be open at once per package; more raise `ResourceLimit`.
 
 ## Relation to `rhai-fs`
 

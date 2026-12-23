@@ -42,6 +42,10 @@ mod register;
 #[cfg(any(feature = "fs", feature = "env", feature = "process"))]
 mod sys;
 
+/// Functions declared with this name show their result correctly in the metadata of Rhai.
+#[cfg(any(feature = "fs", feature = "process", feature = "net"))]
+type RhaiResultOf<T> = Result<T, Box<rhai::EvalAltResult>>;
+
 #[cfg(feature = "net")]
 pub use net::{NetConfig, NetError, NetListener, NetPackage, NetStream};
 #[cfg(any(feature = "fs", feature = "env", feature = "process"))]
