@@ -1,0 +1,22 @@
+[package]
+name = "rhai-system-core"
+version = "0.1.0"
+rust-version = "1.66.0"
+edition = "2021"
+description = "Permissions and errors shared by the rhai-system packages"
+repository = "https://github.com/hoppworks/rhai"
+readme = "README.md"
+license = "MIT OR Apache-2.0"
+keywords = ["scripting", "rhai"]
+publish = false # until the names and the layout are settled
+
+[features]
+## Require that all data types implement `Send + Sync`.
+sync = ["rhai/sync"]
+## Attach doc-comments to the functions.
+metadata = ["rhai/metadata"]
+## Match the feature of Rhai.
+no_index = ["rhai/no_index"]
+
+[dependencies]
+rhai = { path = "../..", version = "1.27.0", default-features = false, features = ["std"] }

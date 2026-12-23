@@ -488,13 +488,11 @@ dependencies = [
  "ahash",
  "arbitrary",
  "bitflags",
- "cap-std",
  "compact_str",
  "core-error",
  "document-features",
  "getrandom 0.3.4",
  "hashbrown",
- "libc",
  "libm",
  "no-std-compat",
  "num-traits",
@@ -502,7 +500,6 @@ dependencies = [
  "rhai_codegen",
  "rmp-serde",
  "rust_decimal",
- "rustix 1.1.7",
  "rustyline",
  "serde",
  "serde_json",
@@ -512,6 +509,63 @@ dependencies = [
  "ungrammar",
  "unicode-xid",
  "web-time",
+]
+
+[[package]]
+name = "rhai-system"
+version = "0.1.0"
+dependencies = [
+ "rhai",
+ "rhai-system-core",
+ "rhai-system-env",
+ "rhai-system-fs",
+ "rhai-system-net",
+ "rhai-system-process",
+ "serde_json",
+]
+
+[[package]]
+name = "rhai-system-core"
+version = "0.1.0"
+dependencies = [
+ "rhai",
+]
+
+[[package]]
+name = "rhai-system-env"
+version = "0.1.0"
+dependencies = [
+ "rhai",
+ "rhai-system-core",
+]
+
+[[package]]
+name = "rhai-system-fs"
+version = "0.1.0"
+dependencies = [
+ "cap-std",
+ "rhai",
+ "rhai-system-core",
+ "windows-sys 0.59.0",
+]
+
+[[package]]
+name = "rhai-system-net"
+version = "0.1.0"
+dependencies = [
+ "rhai",
+ "serde_json",
+]
+
+[[package]]
+name = "rhai-system-process"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "rhai",
+ "rhai-system-core",
+ "rhai-system-fs",
+ "rustix 1.1.7",
  "windows-sys 0.59.0",
 ]
 

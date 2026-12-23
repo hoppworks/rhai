@@ -1,5 +1,5 @@
 [workspace]
-members = [".", "codegen", "codegen/tests/custom_root"]
+members = [".", "codegen", "codegen/tests/custom_root", "packages/core", "packages/env", "packages/fs", "packages/net", "packages/process", "packages/system"]
 
 [package]
 name = "rhai"
@@ -46,9 +46,6 @@ ungrammar = { version = "1.16.1", optional = true }
 rmp-serde = "1.1.1"
 serde_json = { version = "1.0.45", default-features = false, features = ["alloc"] }
 
-[target.'cfg(unix)'.dev-dependencies]
-libc = "0.2.163"
-
 [features]
 
 ## Default features: `std`, uses runtime random numbers for hashing.
@@ -78,11 +75,6 @@ bin-features = ["decimal", "metadata", "serde", "debugging", "rustyline", "dep:u
 fuzz = ["arbitrary", "rust_decimal?/rust-fuzz", "serde", "grain"]
 ## Enable the [Rhai Grain](grain/index.html) bytecodes compiler and VM
 grain = []
-## Enable the `sys` package: host-controlled access to the environment, filesystem and child processes
-## (requires `std`; incompatible with `no_std`, `no_object` and WASM targets; needs Rust 1.74 on Windows).
-sys = ["std", "dep:cap-std", "dep:rustix", "dep:windows-sys"]
-## Enable the optional host-controlled TCP package (requires `std`; incompatible with `no_std` and WASM targets).
-net = ["std"]
 ## Use [`compact_str`](https://crates.io/crates/compact_str) instead of the unmaintained [`smartstring`](https://crates.io/crates/smartstring) for identifiers and object map keys (changes the key type of `Map`).
 compact_str = ["dep:compact_str"]
 
@@ -166,18 +158,6 @@ name = "serde"
 required-features = ["serde"]
 
 [[example]]
-name = "sys"
-required-features = ["sys"]
-
-[[example]]
-name = "sys_process"
-required-features = ["sys"]
-
-[[example]]
-name = "net"
-required-features = ["net"]
-
-[[example]]
 name = "definitions"
 required-features = ["metadata", "internals"]
 
@@ -218,20 +198,11 @@ codegen-units = 1
 #opt-level = "z"     # optimize for size
 #panic = 'abort'     # remove stack backtrace for no-std
 
-[target.'cfg(not(target_family = "wasm"))'.dependencies]
-cap-std = { version = "3.4.6", optional = true }
-
-[target.'cfg(unix)'.dependencies]
-rustix = { version = "1.0", features = ["process"], optional = true }
-
-[target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.59", optional = true, features = ["Win32_Foundation", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_Diagnostics_ToolHelp", "Win32_System_JobObjects", "Win32_System_SystemInformation", "Win32_System_Threading"] }
-
 [target.'cfg(target_family = "wasm")'.dependencies]
 web-time = { version = "1.1.0" } # WASM implementation of std::time::Instant
 
 [package.metadata.docs.rs]
-features = ["document-features", "metadata", "serde", "internals", "decimal", "debugging", "grain", "sys", "net"]
+features = ["document-features", "metadata", "serde", "internals", "decimal", "debugging", "grain"]
 
 [patch.crates-io]
 # Notice that a custom modified version of `rustyline` is used which supports bracketed paste on Windows.

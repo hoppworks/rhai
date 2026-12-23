@@ -32,6 +32,7 @@ them in the Grain VM. See the [Grain `AGENTS.md`](src/grain/AGENTS.md).
 * `src/serde` - serialization, deserialization, and metadata support
 * `src/grain` - Grain bytecode compiler, format, and VM
 * `src/bin` - command-line tools, including the REPL, runner, debugger, Grain compiler, and disassembler
+* `packages` - separate crates that give scripts access to the system; see [`packages/README.md`](packages/README.md)
 * `codegen` - procedural macros used by Rhai, including plugin macros
 * `no_std/no_std_test` - sample application for checking `no_std` builds; when run, it intentionally exits with status 42
 * `.github` - CI workflows

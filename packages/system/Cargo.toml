@@ -1,0 +1,45 @@
+[package]
+name = "rhai-system"
+version = "0.1.0"
+rust-version = "1.66.0"
+edition = "2021"
+description = "Host-controlled access to files, environment variables, programs and TCP for Rhai scripts"
+repository = "https://github.com/hoppworks/rhai"
+readme = "README.md"
+license = "MIT OR Apache-2.0"
+keywords = ["scripting", "rhai"]
+publish = false # until the names and the layout are settled
+
+[features]
+default = ["fs", "env", "process", "net"]
+
+## Files.
+fs = ["dep:rhai-system-core", "dep:rhai-system-fs", "rhai-system-process?/cwd"]
+## Environment variables.
+env = ["dep:rhai-system-core", "dep:rhai-system-env"]
+## Programs. Together with `fs`, they can start in a granted directory.
+process = ["dep:rhai-system-core", "dep:rhai-system-process"]
+## TCP connections.
+net = ["dep:rhai-system-net"]
+
+## Require that all data types implement `Send + Sync`.
+sync = ["rhai/sync", "rhai-system-core?/sync", "rhai-system-fs?/sync", "rhai-system-env?/sync", "rhai-system-process?/sync", "rhai-system-net?/sync"]
+## Attach doc-comments to the functions.
+metadata = ["rhai/metadata", "rhai-system-core?/metadata", "rhai-system-fs?/metadata", "rhai-system-env?/metadata", "rhai-system-process?/metadata", "rhai-system-net?/metadata"]
+## Match the feature of Rhai.
+no_index = ["rhai/no_index", "rhai-system-core?/no_index", "rhai-system-fs?/no_index", "rhai-system-process?/no_index", "rhai-system-net?/no_index"]
+## Match the feature of Rhai.
+no_float = ["rhai/no_float", "rhai-system-process?/no_float", "rhai-system-net?/no_float"]
+## Match the feature of Rhai.
+unchecked = ["rhai/unchecked", "rhai-system-fs?/unchecked", "rhai-system-process?/unchecked", "rhai-system-net?/unchecked"]
+
+[dependencies]
+rhai = { path = "../..", version = "1.27.0", default-features = false, features = ["std"] }
+rhai-system-core = { path = "../core", version = "0.1.0", optional = true }
+rhai-system-fs = { path = "../fs", version = "0.1.0", optional = true }
+rhai-system-env = { path = "../env", version = "0.1.0", optional = true }
+rhai-system-process = { path = "../process", version = "0.1.0", optional = true }
+rhai-system-net = { path = "../net", version = "0.1.0", optional = true }
+
+[dev-dependencies]
+serde_json = { version = "1.0.45", default-features = false, features = ["alloc"] }
