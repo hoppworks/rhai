@@ -1,0 +1,29 @@
+[package]
+name = "rhai-system-fs"
+version = "0.1.0"
+rust-version = "1.66.0"
+edition = "2021"
+description = "Host-controlled access to files for Rhai scripts"
+repository = "https://github.com/hoppworks/rhai"
+readme = "README.md"
+license = "MIT OR Apache-2.0"
+keywords = ["scripting", "rhai", "filesystem"]
+publish = false # until the names and the layout are settled
+
+[features]
+## Require that all data types implement `Send + Sync`.
+sync = ["rhai/sync", "rhai-system-core/sync"]
+## Attach doc-comments to the functions.
+metadata = ["rhai/metadata", "rhai-system-core/metadata"]
+## Match the feature of Rhai.
+no_index = ["rhai/no_index", "rhai-system-core/no_index"]
+## Match the feature of Rhai.
+unchecked = ["rhai/unchecked"]
+
+[dependencies]
+rhai = { path = "../..", version = "1.27.0", default-features = false, features = ["std"] }
+rhai-system-core = { path = "../core", version = "0.1.0" }
+cap-std = "3.4.6"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Storage_FileSystem"] }

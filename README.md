@@ -53,8 +53,7 @@ Standard features
 * Serialization/deserialization support via [serde](https://crates.io/crates/serde) (requires the `serde` feature).
 * Support for [minimal builds](https://rhai.rs/book/start/builds/minimal.html) by excluding unneeded language [features](https://rhai.rs/book/start/features.html).
 * A [debugging](https://rhai.rs/book/engine/debugging) interface.
-* Optional [access to files, environment variables and programs](docs/sys.md), limited to what the host allows (requires the `sys` feature).
-* Optional [TCP connections](docs/net.md), limited to what the host allows (requires the `net` feature).
+* Separate [packages for files, environment variables, programs and TCP connections](packages/README.md), limited to what the host allows.
 
 
 Protected against attacks
