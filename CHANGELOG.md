@@ -48,6 +48,7 @@ Bug fixes
 * `range` with a step no longer drops its last value when stepping past it overflows the number type. Previously `range(9223372036854775805, 9223372036854775807, 100)` was empty and `range(9223372036854775800, 9223372036854775807, 3)` stopped at `9223372036854775803` (thanks [`@tonycoder-hub`](https://github.com/tonycoder-hub)).
 * The variables of a `for` loop (including the counter) and of a `catch` block are no longer replaced by same-named outer constants during optimization, so `const x = 10; for x in 0..3 { s += x }` adds 0, 1 and 2 instead of 10 three times (thanks [`@alex00010`](https://github.com/alex00010) [`#1251`](https://github.com/rhaiscript/rhai/pull/1251)).
 * The methods `get`, `extract`, `order`, `order_by` and `order_desc` for arrays, `extract` for BLOB's and `contains` for ranges are now marked pure, since they do not change their object, so they can be called on constants. Previously, e.g., `const a = [1, 2, 3]; a.get(1)` failed with `ErrorNonPureMethodCallOnConstant` (thanks [`@sohan-bhat`](https://github.com/sohan-bhat) [`#1261`](https://github.com/rhaiscript/rhai/pull/1261)).
+* An error raised inside the mapper of `map` on an object map is now reported as `in call to function 'map'` instead of `'filter'` (thanks [`@basil-k-aji-dev`](https://github.com/basil-k-aji-dev) [`#1266`](https://github.com/rhaiscript/rhai/pull/1266)).
 
 New features
 ------------
@@ -65,6 +66,7 @@ Enhancements
 * Operations counting is optimized to run fast by avoiding atomics when not building under `sync` (thanks [`@xorza`](https://github.com/xorza) [`#1198`](https://github.com/rhaiscript/rhai/pull/1198)).
 * `Engine::set_max_call_levels` and `Engine::max_call_levels` are now available under `no_function`, since native functions calling back into the engine are also bound by this limit (thanks [`@Rockyrok77`](https://github.com/Rockyrok77) [`#1208`](https://github.com/rhaiscript/rhai/pull/1208)).
 * Parsing scripts with many functions is now faster. The parser looked through all functions at every variable access to see whether its name is that of a function; it now does so only when the answer matters.
+* Scripts that create or contain many different short strings now run and parse faster. The strings interner now finds all the strings to remove in one pass when it is full, instead of one pass for each (thanks [`@g4lb`](https://github.com/g4lb) [`#1259`](https://github.com/rhaiscript/rhai/pull/1259)).
 * Large object map literals now run faster by storing constant property values in their templates, only computed properties are evaluated at runtime ([`#1207`](https://github.com/rhaiscript/rhai/pull/1207)).
 * Rhai Grain now compiles scripts with many constants, such as large object map literals, in linear instead of quadratic time, by indexing the constant pool by hash (thanks [`@luispedro`](https://github.com/luispedro) [`#1196`](https://github.com/rhaiscript/rhai/issues/1196)).
 * Rhai Grain `Program::iter_functions` now exposes metadata for compiled functions, similar to `AST::iter_functions` ([`#1212`](https://github.com/rhaiscript/rhai/pull/1212)).
