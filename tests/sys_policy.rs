@@ -658,3 +658,13 @@ fn package_works_as_a_namespace() {
     assert!(engine.eval::<bool>(script).unwrap());
     assert!(engine.compile(r#"exists("a.txt")"#).and_then(|ast| Ok(engine.run_ast(&ast).is_err())).unwrap());
 }
+
+// A host that does not inspect the payload still sees the reason.
+#[test]
+fn test_uncaught_error_shows_the_reason() {
+    let e = engine(SysConfig::default());
+    let message = e.run(r#"read_file("x.txt")"#).unwrap_err().to_string();
+    assert_eq!(message, "Runtime error: Denied: no filesystem root is configured (line 1, position 1)");
+    let message = e.run("fn f() { read_file(\"x.txt\") }\nf()").unwrap_err().to_string();
+    assert!(message.contains("Denied: no filesystem root is configured"), "{message}");
+}

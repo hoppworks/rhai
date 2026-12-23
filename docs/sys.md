@@ -40,6 +40,12 @@ path belongs to the first one. Neither `..` nor symbolic links lead out of it, w
 [`cap-std`](https://crates.io/crates/cap-std) enforces when a file is opened. Symbolic links with
 absolute targets are refused, even if they point back inside.
 
+Granted directories may lie inside each other, for example `data` with `ReadWrite` and `data/secret`
+with `Read`. The innermost one then limits what is allowed, whichever path leads there. A relative
+path also needs the access of the first directory. If more than one directory is granted, scripts
+cannot move or remove a granted directory or one that contains it. A hard link in `data` to a file in
+`data/secret` cannot be recognized, so do not create one.
+
 | `FsAccess` | Allows |
 | ---------- | ------ |
 | `Read` | Reading. |

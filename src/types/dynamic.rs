@@ -506,6 +506,16 @@ impl fmt::Display for Dynamic {
                 let _value_any = (***v).as_any();
                 let _type_id = _value_any.type_id();
 
+                // An error that a script does not catch is shown to the host through here.
+                #[cfg(all(feature = "sys", not(target_family = "wasm")))]
+                if let Some(err) = _value_any.downcast_ref::<crate::packages::sys::SysError>() {
+                    return fmt::Display::fmt(err, f);
+                }
+                #[cfg(all(feature = "net", not(target_family = "wasm")))]
+                if let Some(err) = _value_any.downcast_ref::<crate::packages::net::NetError>() {
+                    return fmt::Display::fmt(err, f);
+                }
+
                 #[cfg(not(feature = "only_i32"))]
                 #[cfg(not(feature = "only_i64"))]
                 if let Some(value) = _value_any.downcast_ref::<u8>() {
