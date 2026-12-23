@@ -244,7 +244,11 @@ fn connect(
         Ok(socket) => socket,
         Err(error) => return Err(NetError::io("connect", target, &error).into()),
     };
-    if let Err(error) = socket.set_nonblocking(true) {
+    // Send small writes at once instead of holding them back until the peer acknowledges.
+    if let Err(error) = socket
+        .set_nodelay(true)
+        .and_then(|()| socket.set_nonblocking(true))
+    {
         return Err(NetError::io("connect", target, &error).into());
     }
     reservation.commit();
@@ -256,6 +260,20 @@ fn connect(
         state.config.write_timeout,
         state.config.max_write_bytes,
     ))
+}
+
+/// Pauses between attempts on a non-blocking socket. They start short, so that a quick peer is
+/// answered quickly, and grow, so that a slow one costs little.
+pub(super) struct Backoff(Duration);
+
+impl Backoff {
+    pub(super) const fn new() -> Self {
+        Self(Duration::from_micros(10))
+    }
+    pub(super) fn pause(&mut self, remaining: Duration) {
+        std::thread::sleep(remaining.min(self.0));
+        self.0 = (self.0 * 2).min(Duration::from_millis(2));
+    }
 }
 
 pub(super) struct HandleReservation {

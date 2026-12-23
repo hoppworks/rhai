@@ -88,6 +88,7 @@ impl NetListener {
             self.0.address.to_string(),
         )?;
 
+        let mut backoff = super::Backoff::new();
         loop {
             let remaining = deadline.saturating_duration_since(Instant::now());
             if remaining.is_zero() {
@@ -111,7 +112,10 @@ impl NetListener {
             };
             match outcome {
                 Ok((stream, _peer)) => {
-                    if let Err(error) = stream.set_nonblocking(true) {
+                    if let Err(error) = stream
+                        .set_nodelay(true)
+                        .and_then(|()| stream.set_nonblocking(true))
+                    {
                         return Err(super::NetError::io(
                             "accept",
                             self.0.address.to_string(),
@@ -130,7 +134,7 @@ impl NetListener {
                     ));
                 }
                 Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
-                    std::thread::sleep(remaining.min(Duration::from_millis(5)));
+                    backoff.pause(remaining);
                 }
                 Err(error) => {
                     return Err(

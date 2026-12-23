@@ -502,6 +502,7 @@ dependencies = [
  "rhai_codegen",
  "rmp-serde",
  "rust_decimal",
+ "rustix 1.1.7",
  "rustyline",
  "serde",
  "serde_json",

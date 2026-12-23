@@ -12,7 +12,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 /// Bytes a stream thread reads at once.
-const CHUNK: usize = 8 * 1024;
+const CHUNK: usize = 64 * 1024;
 /// Chunks waiting between the stream threads and the supervisor. A child that writes faster
 /// than that is slowed down by its full pipe.
 const QUEUE: usize = 16;

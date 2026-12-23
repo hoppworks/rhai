@@ -1,8 +1,12 @@
 //! Unix parts of process execution: program lookup, working directory and process groups.
 
 use super::ProcessExit;
+use rustix::io::Errno;
+use rustix::process::{
+    fchdir, kill_process_group, test_kill_process_group, waitid, waitpid, Pid, Signal, WaitId,
+    WaitIdOptions, WaitOptions,
+};
 use std::io;
-use std::os::fd::AsRawFd;
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::PathBuf;
@@ -45,11 +49,8 @@ pub(super) fn set_cwd(command: &mut Command, dir: cap_std::fs::Dir) {
     // SAFETY: `fchdir` is async-signal-safe and `dir` stays open as long as `command`.
     unsafe {
         command.pre_exec(move || {
-            if libc::fchdir(dir.as_raw_fd()) == 0 {
-                Ok(())
-            } else {
-                Err(io::Error::last_os_error())
-            }
+            fchdir(&dir)?;
+            Ok(())
         });
     }
 }
@@ -68,20 +69,19 @@ pub(super) fn exit_of(status: ExitStatus) -> ProcessExit {
 
 /// Collect the exit status of a stopped child that takes long to disappear.
 pub(super) fn reap_later(child: &mut Child) {
-    let pid = child.id() as libc::pid_t;
+    let pid = Pid::from_child(child);
     let _ = std::thread::Builder::new()
         .name("rhai-sys-reap".into())
-        .spawn(move || {
-            // SAFETY: `pid` is a child of this process that nobody else waits for.
-            while unsafe { libc::waitpid(pid, std::ptr::null_mut(), 0) } < 0
-                && io::Error::last_os_error().kind() == io::ErrorKind::Interrupted
-            {}
-        });
+        .spawn(
+            move || {
+                while matches!(waitpid(Some(pid), WaitOptions::empty()), Err(Errno::INTR)) {}
+            },
+        );
 }
 
 /// The processes that are stopped together: only the child, or its whole process group.
 pub(super) struct Scope {
-    group: Option<libc::pid_t>,
+    group: Option<Pid>,
 }
 
 impl Scope {
@@ -90,7 +90,7 @@ impl Scope {
             command.process_group(0);
         }
         let child = command.spawn()?;
-        let group = managed.then_some(child.id() as libc::pid_t);
+        let group = managed.then(|| Pid::from_child(&child));
         Ok((child, Self { group }))
     }
 
@@ -98,21 +98,13 @@ impl Scope {
     /// of a managed scope.
     pub(super) fn try_wait(&mut self, child: &mut Child) -> io::Result<Option<ExitStatus>> {
         if let Some(group) = self.group {
-            // SAFETY: all-zero is a valid `siginfo_t`.
-            let mut info: libc::siginfo_t = unsafe { std::mem::zeroed() };
-            let options = libc::WEXITED | libc::WNOHANG | libc::WNOWAIT;
-            // SAFETY: `info` is writable. `WNOWAIT` leaves the child as a zombie, which keeps
-            // its process group id from being used for an unrelated group.
-            if unsafe { libc::waitid(libc::P_PID, child.id(), &mut info, options) } < 0 {
-                let error = io::Error::last_os_error();
-                return match error.kind() {
-                    io::ErrorKind::Interrupted => Ok(None),
-                    _ => Err(error),
-                };
-            }
-            // SAFETY: `waitid` succeeded; the process id is 0 when no child has exited.
-            if unsafe { info.si_pid() } == 0 {
-                return Ok(None);
+            // `NOWAIT` leaves the child as a zombie, which keeps its process group id from being
+            // used for an unrelated group.
+            let options = WaitIdOptions::EXITED | WaitIdOptions::NOHANG | WaitIdOptions::NOWAIT;
+            match waitid(WaitId::Pid(group), options) {
+                Ok(Some(_)) => {}
+                Ok(None) | Err(Errno::INTR) => return Ok(None),
+                Err(error) => return Err(error.into()),
             }
             stop_group(group);
         }
@@ -131,15 +123,13 @@ impl Scope {
     /// Have all processes of a managed scope disappeared?
     pub(super) fn is_closed(&self) -> bool {
         self.group.map_or(true, |group| {
-            // SAFETY: signal 0 only checks whether the group exists.
-            let result = unsafe { libc::kill(-group, 0) };
-            result < 0 && io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH)
+            test_kill_process_group(group) == Err(Errno::SRCH)
         })
     }
 }
 
 /// Failures show up later, because the group does not disappear.
-fn stop_group(group: libc::pid_t) {
-    // SAFETY: the unreaped child still reserves this process group id.
-    unsafe { libc::kill(-group, libc::SIGKILL) };
+fn stop_group(group: Pid) {
+    // The unreaped child still reserves this process group id.
+    let _ = kill_process_group(group, Signal::KILL);
 }
