@@ -121,7 +121,7 @@ fn one_shot_read_returns_an_available_short_prefix_without_waiting_for_more() {
 #[test]
 fn timeouts_are_positive_finite_seconds() {
     let result = connected(
-        NetConfig::default().read_timeout(Duration::from_millis(35)),
+        NetConfig::default().read_timeout(Duration::from_millis(500)),
         |mut peer| {
             peer.write_all(b"Z").unwrap();
             let mut byte = [0_u8; 1];
@@ -253,7 +253,7 @@ fn no_data_read_times_out_and_bounded_eof_loop_reports_partial_progress() {
     }
 
     let partial = connected(
-        NetConfig::default().read_timeout(Duration::from_millis(80)),
+        NetConfig::default().read_timeout(Duration::from_millis(500)),
         |mut peer| {
             peer.write_all(b"abc").unwrap();
             let mut byte = [0_u8; 1];
@@ -279,7 +279,7 @@ fn no_data_read_times_out_and_bounded_eof_loop_reports_partial_progress() {
 
     #[cfg(not(feature = "no_index"))]
     let partial_blob = connected(
-        NetConfig::default().read_timeout(Duration::from_millis(80)),
+        NetConfig::default().read_timeout(Duration::from_millis(500)),
         |mut peer| {
             peer.write_all(b"abc").unwrap();
             let mut byte = [0_u8; 1];

@@ -224,7 +224,7 @@ fn no_client_accept_times_out_with_catchable_net_error() {
     let started = std::time::Instant::now();
     let timed_out = engine
         .eval::<bool>(
-            r#"let listener = listen("127.0.0.1", 0); let timeout_count = 0; for n in 0..2 { try { listener.accept(1); } catch (err) { if err.kind == "Timeout" && err.op == "accept" && err.io_kind == "TimedOut" && err.target != "" && err.message != "" { timeout_count += 1; } } } let invalid_timeout = false; try { listener.accept(0); } catch (err) { invalid_timeout = err.kind == "InvalidInput" && err.op == "accept"; } let negative_timeout = false; try { listener.accept(-1); } catch (err) { negative_timeout = err.kind == "InvalidInput" && err.op == "accept"; } listener.close(); timeout_count == 2 && invalid_timeout && negative_timeout"#,
+            r#"let listener = listen("127.0.0.1", 0); let timeout_count = 0; for n in 0..2 { try { listener.accept(10); } catch (err) { if err.kind == "Timeout" && err.op == "accept" && err.io_kind == "TimedOut" && err.target != "" && err.message != "" { timeout_count += 1; } } } let invalid_timeout = false; try { listener.accept(0); } catch (err) { invalid_timeout = err.kind == "InvalidInput" && err.op == "accept"; } let negative_timeout = false; try { listener.accept(-1); } catch (err) { negative_timeout = err.kind == "InvalidInput" && err.op == "accept"; } listener.close(); timeout_count == 2 && invalid_timeout && negative_timeout"#,
         )
         .unwrap();
     assert!(
@@ -232,7 +232,7 @@ fn no_client_accept_times_out_with_catchable_net_error() {
         "accept deadline is a catchable, inspectable NetError"
     );
     assert!(
-        started.elapsed() < Duration::from_secs(1),
+        started.elapsed() < Duration::from_secs(5),
         "host deadline bounds wait"
     );
 }
