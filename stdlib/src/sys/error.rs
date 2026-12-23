@@ -1,5 +1,6 @@
 //! The error that scripts and the host get.
 
+use crate::limit::shorten;
 use crate::ProcessReport;
 use rhai::plugin::*;
 use rhai::{Dynamic, EvalAltResult, Module, Position};
@@ -32,10 +33,10 @@ use std::io;
 pub enum SysError {
     /// The host configuration does not allow the operation.
     Denied(String),
-    /// The script passed an unknown option or a value of the wrong type or range, or the
-    /// host configuration contains an invalid value.
+    /// The script passed an unknown option or a value of the wrong type or range.
     InvalidInput(String),
     /// The operating system reported an error.
+    #[non_exhaustive]
     Io {
         /// What was attempted, e.g. `read file`.
         op: &'static str,
@@ -46,11 +47,14 @@ pub enum SysError {
         /// Message of the underlying [`io::Error`].
         message: String,
     },
-    /// A child process did not finish within the configured timeout.
+    /// Waiting for a child took longer than the host allows. The child goes on running.
     Timeout(String),
+    /// Too many files are open or too many children are kept.
+    ResourceLimit(String),
     /// A child process produced more output, or a file is larger, than the configured limit.
     OutputLimit(String),
     /// A process operation failed; the report preserves the observed partial result.
+    #[non_exhaustive]
     Process {
         /// Primary process failure.
         cause: Box<SysError>,
@@ -68,6 +72,7 @@ impl SysError {
             Self::InvalidInput(..) => "InvalidInput",
             Self::Io { .. } => "Io",
             Self::Timeout(..) => "Timeout",
+            Self::ResourceLimit(..) => "ResourceLimit",
             Self::OutputLimit(..) => "OutputLimit",
             Self::Process { cause, .. } => cause.kind(),
         }
@@ -78,7 +83,7 @@ impl SysError {
     pub(crate) fn io(op: &'static str, target: impl Into<String>, source: &io::Error) -> Self {
         Self::Io {
             op,
-            target: target.into(),
+            target: shorten(&target.into()).into_owned(),
             kind: source.kind(),
             message: source.to_string(),
         }
@@ -93,7 +98,7 @@ impl SysError {
 
 #[export_module]
 mod sys_error_functions {
-    /// Name of the error variant and primary process failure category, such as `Denied`, `InvalidInput`, `Io`, `Timeout` or `OutputLimit`.
+    /// The category: `Denied`, `InvalidInput`, `Io`, `Timeout`, `ResourceLimit` or `OutputLimit`.
     ///
     /// # Example
     ///
@@ -185,6 +190,7 @@ impl fmt::Display for SysError {
                 message,
             } => write!(f, "Io ({kind:?}): cannot {op} `{target}`: {message}"),
             Self::Timeout(msg) => write!(f, "Timeout: {msg}"),
+            Self::ResourceLimit(msg) => write!(f, "ResourceLimit: {msg}"),
             Self::OutputLimit(msg) => write!(f, "OutputLimit: {msg}"),
             Self::Process { cause, .. } => cause.fmt(f),
         }

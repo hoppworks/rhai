@@ -7,7 +7,8 @@ description = "Host-controlled access to files, environment variables, programs 
 repository = "https://github.com/hoppworks/rhai"
 readme = "README.md"
 license = "MIT OR Apache-2.0"
-keywords = ["scripting", "rhai"]
+keywords = ["scripting", "sandbox", "filesystem", "process", "rhai"]
+categories = ["filesystem", "network-programming", "os"]
 publish = false # until the name and the layout are settled
 
 [features]

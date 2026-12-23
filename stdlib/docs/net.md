@@ -21,7 +21,7 @@ let config = NetConfig::default()
     .max_handles(4);
 
 let mut engine = Engine::new();
-NetPackage::new(config)?.register_into_engine(&mut engine);
+NetPackage::new(&config)?.register_into_engine(&mut engine);
 ```
 
 Each grant matches one exact numeric IPv4 or IPv6 address and port; there are no wildcards or
@@ -35,17 +35,17 @@ grant does not filter which peers may connect to that listener.
 | --------- | ------ |
 | `connect(address, port)` | Opens a `NetStream` to a granted endpoint. |
 | `listen(address, port)` | Opens a `NetListener` on a granted endpoint. |
-| `listener.accept(timeout)` | Waits for one connection and returns its `NetStream`. |
+| `listener.accept()` | Waits for one connection and returns its `NetStream`. |
 | `stream.read_string(len)`, `stream.read_blob(len)` | Return the bytes from one read, which may be fewer than requested. For a positive length, an empty result means EOF. |
 | `stream.read_to_end_string(max)`, `stream.read_to_end_blob(max)` | Read until EOF or the effective byte cap. |
 | `stream.write_string(text)`, `stream.write_blob(blob)` | Make one socket write and return the number of bytes accepted, which may be short. |
 | `stream.write_all_string(text)`, `stream.write_all_blob(blob)` | Continue until all the input is accepted, or raise an error. |
 | `stream.shutdown_read()`, `stream.shutdown_write()` | Close one direction and leave the other open. |
-| `stream.peer_addr`, `listener.local_addr` | The remote or bound endpoint as a string. |
+| `stream.peer_addr`, `listener.local_addr` | The remote or bound endpoint as a string, also after closing. |
 | `close()`, `closed` | Close a stream or listener, or check whether it is closed. |
 
-Reads and writes also take an optional final `timeout` argument in seconds. Clones of a handle share one
-socket, so closing one closes them all. String reads replace invalid UTF-8, including a character
+`accept`, reads and writes also take an optional final `timeout` argument in seconds. Clones of a handle share one
+socket, so closing one closes them all. String reads replace invalid UTF-8, which can make the text up to three times as long, including a character
 split between two reads; use blobs when exact bytes matter. Blob operations are unavailable with
 `no_index`. With `no_object`, call the same operations as functions, such as `peer_addr(stream)`.
 
@@ -54,14 +54,14 @@ split between two reads; use blobs when exact bytes matter. Blob operations are 
 | `NetConfig` setting | Default | Allowed values |
 | ------------------- | ------- | -------------- |
 | `connect_timeout`, `accept_timeout`, `read_timeout`, `write_timeout` | 5 seconds each | any positive duration the system clock can represent |
-| `max_read_bytes`, `max_write_bytes` (per call) | 1 MiB each | 1 byte to 1 MiB |
-| `max_handles` (open streams and listeners together) | 64 | 1 to 64 |
+| `max_read_bytes`, `max_write_bytes` (per call) | 1 MiB each | at least 1 byte |
+| `max_handles` (open streams and listeners together) | 64 | any number |
 
 `NetPackage::new` returns an error for a value outside these ranges. Calls block the engine's
 thread until they finish or their deadline expires. Script timeouts are positive seconds, such as `0.5`,
 and can shorten the host's timeout but not extend it; `connect` always uses the host's timeout.
 
-A read never returns more than its byte cap, so `read_to_end_*` can stop at the cap before EOF
+A read never takes more than its byte cap from the connection, so `read_to_end_*` can stop at the cap before EOF
 without raising an error. A write larger than its cap is rejected before anything is sent. In checked
 builds, a nonzero Engine string or array limit may lower these caps. The `unchecked` feature skips
 those Engine limits, while the host limits still apply. All engines that register clones of one
@@ -69,15 +69,11 @@ those Engine limits, while the host limits still apply. All engines that registe
 
 ## Errors
 
-Script-visible failures are catchable `ErrorRuntime` values carrying `NetError`. Its `kind` is
+Scripts can catch every failure as a `NetError`, and [hosts can take it out](../README.md#errors) of the
+error that the engine returns. Its `kind` is
 `Denied`, `InvalidInput`, `ResourceLimit`, `Timeout` or `Io`; scripts can also read `message`,
 `io_kind`, `op`, `target` and `partial_bytes`. The last is the number of bytes the failed call had
 already received or handed to the socket. A successful write means that the local socket accepted
 the bytes, not that the peer received them.
 
-See [`examples/net.rs`](../examples/net.rs) for a runnable example that grants a script one loopback
-endpoint, exchanges a message with an independent peer and checks both sides:
-
-```sh
-cargo run -p rhai-stdlib --example net
-```
+[`examples/net.rs`](../examples/net.rs) is a complete program.

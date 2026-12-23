@@ -48,14 +48,15 @@ engine.register_static_module("sys", SysPackage::new(&config)?.as_shared_module(
 The crate works on Unix and Windows with the same Rust version as Rhai itself, except that `fs` needs
 Rust 1.74 on Windows. `no_std` and WASM are not supported.
 
-If the host enables `metadata`, `no_index`, `no_float`, `no_object` or `unchecked` in Rhai, it must
+If the host enables `sync`, `metadata`, `no_index`, `no_float`, `no_object` or `unchecked` in Rhai, it must
 enable the feature of the same name here. `no_object` works only with `net`.
 
 ## Errors
 
-Script-visible failures are catchable `ErrorRuntime` values. Files and programs raise `SysError`, TCP
-raises [`NetError`](docs/net.md#errors). Scripts can read `kind` and `message` of a `SysError`; I/O
-failures also provide `io_kind`, `op` and `target`, while process failures may include `process`, the
+Scripts can catch every failure, except when a result is longer than the engine itself allows, such as
+`read_file` with a file longer than `max_string_size`. Files and programs raise `SysError`, TCP raises
+[`NetError`](docs/net.md#errors). Scripts can read `kind` and `message` of a `SysError`; I/O failures
+also provide `io_kind`, `op` and `target`, while process failures may include `process`, the
 map that `run` returns.
 
 An uncaught error shows its reason to the host in this form. Rhai prints only the type name of a

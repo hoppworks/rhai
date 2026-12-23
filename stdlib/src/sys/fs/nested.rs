@@ -8,14 +8,15 @@ use super::OpenRoot;
 use cap_std::fs::Dir;
 use std::collections::VecDeque;
 use std::ffi::OsString;
+use std::fs::File;
 use std::io;
 use std::path::{Component, Path, PathBuf};
 
 /// Same limit as Linux.
 const MAX_LINKS: usize = 40;
 
-/// Identifies a directory: device and file number.
-pub(super) type DirId = (u64, u64);
+/// Identifies a file or directory: device and file number.
+pub(super) type FileId = (u64, u64);
 
 /// Where a path really leads.
 pub(super) struct Real {
@@ -24,23 +25,22 @@ pub(super) struct Real {
     /// Index of the innermost other root the path leads through.
     pub inner: Option<usize>,
     /// The path itself if it is a directory.
-    pub id: Option<DirId>,
+    pub id: Option<FileId>,
 }
 
 #[cfg(unix)]
-fn id_of(dir: &Dir, path: &Path) -> io::Result<DirId> {
-    use cap_std::fs::MetadataExt;
-    dir.symlink_metadata(path).map(|m| (m.dev(), m.ino()))
+pub(super) fn id_of_file(file: &File) -> io::Result<FileId> {
+    use std::os::unix::fs::MetadataExt;
+    file.metadata().map(|m| (m.dev(), m.ino()))
 }
 
 #[cfg(windows)]
-fn id_of(dir: &Dir, path: &Path) -> io::Result<DirId> {
+pub(super) fn id_of_file(file: &File) -> io::Result<FileId> {
     use std::os::windows::io::AsRawHandle;
     use windows_sys::Win32::Storage::FileSystem::{
         GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION,
     };
 
-    let file = dir.open_dir(path)?.into_std_file();
     // SAFETY: all-zero is valid for this plain structure.
     let mut info: BY_HANDLE_FILE_INFORMATION = unsafe { std::mem::zeroed() };
     // SAFETY: the handle is open and `info` is writable.
@@ -53,8 +53,19 @@ fn id_of(dir: &Dir, path: &Path) -> io::Result<DirId> {
     ))
 }
 
+#[cfg(unix)]
+fn id_of(dir: &Dir, path: &Path) -> io::Result<FileId> {
+    use cap_std::fs::MetadataExt;
+    dir.symlink_metadata(path).map(|m| (m.dev(), m.ino()))
+}
+
+#[cfg(windows)]
+fn id_of(dir: &Dir, path: &Path) -> io::Result<FileId> {
+    id_of_file(&dir.open_dir(path)?.into_std_file())
+}
+
 /// Identities of a root and of every directory above it, the root first.
-pub(super) fn lineage(root: &Dir, canonical: &Path) -> io::Result<Vec<DirId>> {
+pub(super) fn lineage(root: &Dir, canonical: &Path) -> io::Result<Vec<FileId>> {
     let mut ids = vec![id_of(root, Path::new("."))?];
     for parent in canonical.ancestors().skip(1) {
         // A directory that the host cannot open is not inside another root.
@@ -84,7 +95,7 @@ pub(super) fn follow(
     let dir = &roots[start].dir;
     let mut pending: VecDeque<OsString> = path.iter().map(Into::into).collect();
     // The names walked through so far, with the directory each one stands for.
-    let mut walked: Vec<(OsString, Option<DirId>)> = Vec::new();
+    let mut walked: Vec<(OsString, Option<FileId>)> = Vec::new();
     let mut links = 0;
 
     while let Some(name) = pending.pop_front() {

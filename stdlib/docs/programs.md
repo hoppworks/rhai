@@ -8,7 +8,7 @@ let config = SysConfig::default()
     .programs(ProgramPolicy::AllowList(vec!["git".into()]))
     .child_env(EnvPolicy::AllowList(vec!["PATH".into(), "HOME".into()]))
     .script_child_env(EnvPolicy::AllowList(vec!["LANG".into()]))
-    .default_timeout(Some(10.0));
+    .default_timeout(Some(Duration::from_secs(10)));
 
 ProcessPackage::new(&config)?.register_into_engine(&mut engine);
 ```
@@ -29,8 +29,8 @@ if result.success { print(result.stdout); }
 | `child_env` | none | Host variables a child inherits. |
 | `script_child_env` | none | Variables a script may set for a child. |
 | `default_timeout` | 30 s | Time limit of `run` if the script gives none. |
-| `max_timeout` | 300 s | Longest time one `run` or `wait` call can take. |
-| `max_output` | 8 MiB | Bytes captured from each output stream. |
+| `max_timeout` | 300 s | Longest time one `run` or `wait` call can take. Also bounds `default_timeout`. |
+| `max_output` | 8 MiB | Bytes captured from each output stream. The engine's limit for strings, or for arrays with `run_raw`, may lower it. |
 | `process_scope` | `DirectChild` | What is stopped together with the program. |
 | `kill_on_drop` | `true` | Stop a started child when the script drops its handle. |
 
@@ -53,8 +53,9 @@ bounds them.
 **Scope.** With `DirectChild`, processes started by the program are left alone. If one of them
 keeps the output open, `run` waits for it until the time limit. With `Managed`, they are stopped
 when the program ends or is stopped. This uses a process group on Unix and a Job object on
-Windows. On Unix, a process that moves to another group escapes. At most 64 children from `start`
-can run at once per package.
+Windows. On Unix, a process that moves to another group escapes. A package
+allows 64 children from `start` at once. Each one counts until it has ended and the script has
+dropped it, because its output takes memory until then.
 
 ## Script functions
 
@@ -80,7 +81,7 @@ Copies of a `Child` share one process.
 | `stdin` | String or BLOB to feed to the program. Without it, the program sees empty input. |
 | `timeout` | Seconds, for `run` and `run_raw`. `()` or a longer time than `max_timeout` selects `max_timeout`. |
 | `max_output` | A lower limit than the host's. |
-| `cwd` | Working directory, checked against the directories of `SysConfig::fs_root`. Only on Unix and with the `fs` feature. |
+| `cwd` | Working directory as a string or path value, checked against the directories of `SysConfig::fs_root`. Only on Unix and with the `fs` feature. |
 
 | Result | Meaning |
 | --- | --- |
@@ -89,7 +90,7 @@ Copies of a `Child` share one process.
 | `signal` | On Unix, the signal that ended the program, otherwise `()`. |
 | `stdout`, `stderr` | The output. In text, invalid UTF-8 becomes U+FFFD. |
 | `stdout_complete`, `stderr_complete` | `false` if a stopped program may have had more to say. |
-| `timed_out` | Whether the time limit stopped the program. |
+| `timed_out` | Whether the time limit was reached, also if the program had ended and only its output was still open. |
 | `cleanup_complete` | `false` if stopped processes had not disappeared after a second. They run no more code, but some containers remove them late. |
 
 Without arrays (`no_index`), only the calls without `args` exist, and `run_raw` does not.
@@ -100,12 +101,14 @@ A program that fails is a normal result. These are errors, raised as `SysError`:
 
 | `kind` | Reason |
 | --- | --- |
-| `Denied` | The host does not allow it, or 64 children are already running. |
+| `Denied` | The host does not allow it. |
+| `ResourceLimit` | The script already has 64 children. |
 | `InvalidInput` | Unknown option or invalid value. |
 | `Io` | The program could not be started or supervised. See `io_kind`. |
 | `OutputLimit` | The program wrote too much and was stopped. |
 | `Timeout` | `child.wait()` took longer than `max_timeout`. |
 
 If a program was already running, `err.process` is the result map with what is known so far.
+It is `()` for `Timeout`, because the child goes on running.
 
 A program that ends or closes its input without reading all of `stdin` is not an error.

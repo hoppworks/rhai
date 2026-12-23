@@ -1,15 +1,14 @@
 //! Process options shared by every platform: what a script may ask for, and what the host's
 //! configuration turns that into.
 
-use crate::{EnvPolicy, ProgramPolicy, SysConfig, SysError};
+use crate::limit::shorten;
+use crate::{EnvPolicy, ProgramPolicy, RhaiResultOf, SysConfig, SysError};
 #[cfg(not(feature = "no_index"))]
 use rhai::{Array, Blob};
-use rhai::{Dynamic, EvalAltResult, ImmutableString, Map, INT};
+use rhai::{Dynamic, ImmutableString, Map, INT};
 use std::ffi::{OsStr, OsString};
 use std::path::PathBuf;
 use std::time::Duration;
-
-type Res<T> = Result<T, Box<EvalAltResult>>;
 
 /// The programs of a [`ProgramPolicy`], located once with the host's own search path.
 ///
@@ -36,7 +35,10 @@ impl Programs {
     /// Return the file to execute, or refuse a program the policy does not allow.
     pub(crate) fn find(&self, policy: &ProgramPolicy, name: &str) -> Result<PathBuf, SysError> {
         if !policy.allows(name) {
-            return Err(SysError::Denied(format!("program `{name}` is not allowed")));
+            return Err(SysError::Denied(format!(
+                "program `{}` is not allowed",
+                shorten(name)
+            )));
         }
         match self.0.iter().find(|(entry, _)| entry == name) {
             Some((_, path)) => path.clone(),
@@ -48,17 +50,12 @@ impl Programs {
 /// Validated options of one `run` or `start` call.
 pub(crate) struct Options {
     #[cfg(all(unix, feature = "fs"))]
-    pub(crate) cwd: Option<String>,
+    pub(crate) cwd: Option<PathBuf>,
     /// The complete environment of the child. Nothing else is inherited.
     pub(crate) env: Vec<(OsString, OsString)>,
     pub(crate) stdin: Option<Vec<u8>>,
     pub(crate) timeout: Option<Duration>,
     pub(crate) limit: usize,
-}
-
-/// The host's ceiling for one blocking call.
-pub(crate) fn max_timeout(config: &SysConfig) -> Option<Duration> {
-    config.max_timeout.map(Duration::from_secs_f64)
 }
 
 /// Limit a requested time to the ceiling. No request means the ceiling itself.
@@ -97,13 +94,16 @@ fn check_variable_name(name: &str) -> Result<(), SysError> {
     if name.is_empty() || name.contains(['\0', '=']) {
         return Err(invalid(format!(
             "`{}` is not a valid environment variable name",
-            name.escape_debug()
+            shorten(name).escape_debug()
         )));
     }
     Ok(())
 }
 
-fn parse_environment(config: &SysConfig, options: &mut Map) -> Res<Vec<(OsString, OsString)>> {
+fn parse_environment(
+    config: &SysConfig,
+    options: &mut Map,
+) -> RhaiResultOf<Vec<(OsString, OsString)>> {
     let clear = match options.remove("env_clear") {
         None => false,
         Some(value) => value
@@ -142,11 +142,14 @@ fn parse_environment(config: &SysConfig, options: &mut Map) -> Res<Vec<(OsString
                 .ok_or_else(|| invalid("environment values must be strings"))?;
             check_variable_name(&name)?;
             if value.contains('\0') {
-                return Err(invalid(format!("the value of `{name}` contains a NUL")).into());
+                return Err(
+                    invalid(format!("the value of `{}` contains a NUL", shorten(&name))).into(),
+                );
             }
             if !config.script_child_env.allows(&name) {
                 return Err(SysError::Denied(format!(
-                    "setting the environment variable `{name}` for a child is not allowed"
+                    "setting the environment variable `{}` for a child is not allowed",
+                    shorten(&name)
                 ))
                 .into());
             }
@@ -200,7 +203,7 @@ pub(crate) fn parse_options(
     config: &SysConfig,
     mut options: Map,
     engine_limit: usize,
-) -> Res<Options> {
+) -> RhaiResultOf<Options> {
     const KNOWN: &[&str] = &[
         #[cfg(all(unix, feature = "fs"))]
         "cwd",
@@ -213,18 +216,13 @@ pub(crate) fn parse_options(
         "max_output",
     ];
     if let Some(key) = options.keys().find(|key| !KNOWN.contains(&key.as_str())) {
-        return Err(invalid(format!("unknown process option `{key}`")).into());
+        return Err(invalid(format!("unknown process option `{}`", shorten(key))).into());
     }
 
     #[cfg(all(unix, feature = "fs"))]
     let cwd = options
         .remove("cwd")
-        .map(|value| {
-            value
-                .try_cast::<ImmutableString>()
-                .map(|path| path.to_string())
-                .ok_or_else(|| invalid("process option `cwd` must be a string"))
-        })
+        .map(crate::sys::fs::to_path)
         .transpose()?;
     let env = parse_environment(config, &mut options)?;
     let stdin = match options.remove("stdin") {
@@ -233,11 +231,11 @@ pub(crate) fn parse_options(
         Some(value) => Some(parse_stdin(value)?),
     };
     let requested = match options.remove("timeout") {
-        None => config.default_timeout.map(Duration::from_secs_f64),
+        None => config.default_timeout,
         Some(value) if value.is_unit() => None,
         Some(value) => Some(parse_seconds(value, "process option `timeout`")?),
     };
-    let timeout = capped(requested, max_timeout(config));
+    let timeout = capped(requested, config.max_timeout);
     let requested = match options.remove("max_output") {
         None => config.max_output,
         Some(value) => value

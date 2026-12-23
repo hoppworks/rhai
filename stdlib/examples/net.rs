@@ -1,96 +1,51 @@
-//! Run with `cargo run --example net`.
-//! The host grants only the ephemeral loopback endpoint created below.
+//! Lets a script talk to one TCP endpoint that the host has chosen.
 
 use rhai::packages::Package;
-use rhai::{Engine, Scope};
+use rhai::{Engine, Scope, INT};
 use rhai_stdlib::{NetConfig, NetPackage};
-use std::io::{self, Read, Write};
-use std::net::{Shutdown, TcpListener};
-use std::thread::{self, JoinHandle};
-use std::time::{Duration, Instant};
-
-struct Peer(Option<JoinHandle<io::Result<Vec<u8>>>>);
-
-impl Peer {
-    fn join(mut self) -> io::Result<Vec<u8>> {
-        self.0
-            .take()
-            .unwrap()
-            .join()
-            .map_err(|_| io::Error::new(io::ErrorKind::Other, "loopback peer panicked"))?
-    }
-}
-
-impl Drop for Peer {
-    fn drop(&mut self) {
-        if let Some(handle) = self.0.take() {
-            let _ = handle.join();
-        }
-    }
-}
+use std::io::{Read, Write};
+use std::net::TcpListener;
+use std::thread;
+use std::time::Duration;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let listener = TcpListener::bind("127.0.0.1:0")?;
-    let endpoint = listener.local_addr()?;
-    listener.set_nonblocking(true)?;
-    let peer = Peer(Some(thread::spawn(move || {
-        let deadline = Instant::now() + Duration::from_secs(2);
-        let mut socket = loop {
-            match listener.accept() {
-                Ok((socket, _)) => break socket,
-                Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
-                    if Instant::now() >= deadline {
-                        return Err(io::Error::new(
-                            io::ErrorKind::TimedOut,
-                            "no script connection",
-                        ));
-                    }
-                    thread::yield_now();
-                }
-                Err(error) => return Err(error),
-            }
-        };
-        socket.set_nonblocking(false)?;
-        socket.set_read_timeout(Some(Duration::from_secs(2)))?;
-        socket.set_write_timeout(Some(Duration::from_secs(2)))?;
-        let mut received = Vec::new();
-        (&mut socket).take(17).read_to_end(&mut received)?;
-        socket.write_all(b"pong")?;
-        socket.shutdown(Shutdown::Write)?;
-        Ok(received)
-    })));
+    // A server for the script: it answers with what it has received, in capital letters.
+    let server = TcpListener::bind("127.0.0.1:0")?;
+    let endpoint = server.local_addr()?;
+    thread::spawn(move || -> std::io::Result<()> {
+        let (mut client, _) = server.accept()?;
+        let mut text = String::new();
+        client.read_to_string(&mut text)?;
+        client.write_all(text.to_uppercase().as_bytes())
+    });
 
+    // The script may connect only there, and no read may take longer than two seconds.
     let config = NetConfig::default()
         .allow_connect(endpoint)
-        .connect_timeout(Duration::from_secs(2))
-        .read_timeout(Duration::from_secs(2))
-        .write_timeout(Duration::from_secs(2))
-        .max_read_bytes(16)
-        .max_write_bytes(16)
-        .max_handles(1);
+        .read_timeout(Duration::from_secs(2));
+
     let mut engine = Engine::new();
-    NetPackage::new(config)?.register_into_engine(&mut engine);
+    NetPackage::new(&config)?.register_into_engine(&mut engine);
+
     let mut scope = Scope::new();
-    scope.push("port", endpoint.port() as rhai::INT);
-    // Explicit calls also work when `no_object` disables dot syntax.
-    let reply = engine.eval_with_scope::<String>(
+    scope.push("port", INT::from(endpoint.port()));
+
+    engine.run_with_scope(
         &mut scope,
         r#"
-            let stream = connect("127.0.0.1", port);
-            let written = write_all_string(stream, "ping", 1);
-            if written != 4 { throw "short write"; }
-            shutdown_write(stream);
-            let reply = read_to_end_string(stream, 16, 1);
-            close(stream);
-            reply
+            let server = connect("127.0.0.1", port);
+            server.write_all_string("hello");
+            server.shutdown_write();
+            print(`the server answered ${server.read_to_end_string(100)}`);
+            server.close();
+
+            // Everything else is refused.
+            try {
+                connect("192.0.2.1", 80);
+            } catch (err) {
+                print(err.message);
+            }
         "#,
     )?;
-    let received = peer.join()?;
-    assert_eq!(
-        received, b"ping",
-        "independent peer received the script bytes"
-    );
-    assert_eq!(reply, "pong", "script received the peer reply");
-    println!("Peer received ping; script received {reply}.");
     Ok(())
 }

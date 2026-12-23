@@ -30,7 +30,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             try {
                 read_file("../secret.txt");
             } catch (err) {
-                print(`${err.kind}: ${err.message}`);
+                print(err.message);
             }
         "#,
     );

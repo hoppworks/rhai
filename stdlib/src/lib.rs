@@ -33,7 +33,11 @@ compile_error!("only Unix and Windows are supported");
 ))]
 compile_error!("`fs`, `env` and `process` need object maps, so only `net` works with `no_object`");
 
-#[cfg(any(feature = "fs", feature = "process", feature = "net"))]
+#[cfg(any(feature = "fs", feature = "env", feature = "process", feature = "net"))]
+#[cfg_attr(
+    not(any(feature = "fs", feature = "process", feature = "net")),
+    allow(dead_code)
+)]
 mod limit;
 #[cfg(feature = "net")]
 mod net;
@@ -41,6 +45,10 @@ mod net;
 mod register;
 #[cfg(any(feature = "fs", feature = "env", feature = "process"))]
 mod sys;
+
+/// Functions declared with this name show their result correctly in the metadata of Rhai.
+#[cfg(any(feature = "fs", feature = "process", feature = "net"))]
+type RhaiResultOf<T> = Result<T, Box<rhai::EvalAltResult>>;
 
 #[cfg(feature = "net")]
 pub use net::{NetConfig, NetError, NetListener, NetPackage, NetStream};
