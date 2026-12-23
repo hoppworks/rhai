@@ -1,6 +1,7 @@
 //! Process options shared by every platform: what a script may ask for, and what the host's
 //! configuration turns that into.
 
+use crate::limit::shorten;
 use crate::{EnvPolicy, ProgramPolicy, RhaiResultOf, SysConfig, SysError};
 #[cfg(not(feature = "no_index"))]
 use rhai::{Array, Blob};
@@ -34,7 +35,10 @@ impl Programs {
     /// Return the file to execute, or refuse a program the policy does not allow.
     pub(crate) fn find(&self, policy: &ProgramPolicy, name: &str) -> Result<PathBuf, SysError> {
         if !policy.allows(name) {
-            return Err(SysError::Denied(format!("program `{name}` is not allowed")));
+            return Err(SysError::Denied(format!(
+                "program `{}` is not allowed",
+                shorten(name)
+            )));
         }
         match self.0.iter().find(|(entry, _)| entry == name) {
             Some((_, path)) => path.clone(),
@@ -46,7 +50,7 @@ impl Programs {
 /// Validated options of one `run` or `start` call.
 pub(crate) struct Options {
     #[cfg(all(unix, feature = "fs"))]
-    pub(crate) cwd: Option<String>,
+    pub(crate) cwd: Option<PathBuf>,
     /// The complete environment of the child. Nothing else is inherited.
     pub(crate) env: Vec<(OsString, OsString)>,
     pub(crate) stdin: Option<Vec<u8>>,
@@ -90,7 +94,7 @@ fn check_variable_name(name: &str) -> Result<(), SysError> {
     if name.is_empty() || name.contains(['\0', '=']) {
         return Err(invalid(format!(
             "`{}` is not a valid environment variable name",
-            name.escape_debug()
+            shorten(name).escape_debug()
         )));
     }
     Ok(())
@@ -138,11 +142,14 @@ fn parse_environment(
                 .ok_or_else(|| invalid("environment values must be strings"))?;
             check_variable_name(&name)?;
             if value.contains('\0') {
-                return Err(invalid(format!("the value of `{name}` contains a NUL")).into());
+                return Err(
+                    invalid(format!("the value of `{}` contains a NUL", shorten(&name))).into(),
+                );
             }
             if !config.script_child_env.allows(&name) {
                 return Err(SysError::Denied(format!(
-                    "setting the environment variable `{name}` for a child is not allowed"
+                    "setting the environment variable `{}` for a child is not allowed",
+                    shorten(&name)
                 ))
                 .into());
             }
@@ -209,18 +216,13 @@ pub(crate) fn parse_options(
         "max_output",
     ];
     if let Some(key) = options.keys().find(|key| !KNOWN.contains(&key.as_str())) {
-        return Err(invalid(format!("unknown process option `{key}`")).into());
+        return Err(invalid(format!("unknown process option `{}`", shorten(key))).into());
     }
 
     #[cfg(all(unix, feature = "fs"))]
     let cwd = options
         .remove("cwd")
-        .map(|value| {
-            value
-                .try_cast::<ImmutableString>()
-                .map(|path| path.to_string())
-                .ok_or_else(|| invalid("process option `cwd` must be a string"))
-        })
+        .map(crate::sys::fs::to_path)
         .transpose()?;
     let env = parse_environment(config, &mut options)?;
     let stdin = match options.remove("stdin") {

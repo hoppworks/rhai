@@ -26,6 +26,7 @@ use rhai::plugin::*;
 use rhai::{Dynamic, Locked, Map, Module, NativeCallContext, Shared, INT};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Component, Path, PathBuf};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 /// Gives scripts access to files.
 ///
@@ -68,9 +69,21 @@ impl Package for FsPackage {
     }
 }
 
+/// Longest path in bytes. Rhai does not limit values of other types than its own, so a script could
+/// otherwise double a path until the host runs out of memory.
+const MAX_PATH_LENGTH: usize = 4096;
+
+/// Most names in a path. On some systems, `cap-std` needs stack space and time for each of them.
+const MAX_PATH_DEPTH: usize = 256;
+
+/// Only one script at a time may change what is in granted directories that lie inside each other.
+/// Another one could otherwise exchange a path after it was checked and before it is used.
+static CHANGES: Mutex<()> = Mutex::new(());
+
 /// State shared by every function of one package instance.
 struct State {
     fs: FsState,
+    max_file_copy: u64,
     max_file_read: usize,
     max_open_files: usize,
     open_files: Slots,
@@ -299,7 +312,33 @@ fn check_relative(path: &std::path::Display, rel: &Path) -> Result<(), SysError>
     Ok(())
 }
 
+/// Refuse a path that no script needs, but that costs the host much memory, stack or time.
+fn check_size(path: &Path) -> Result<(), SysError> {
+    if path.as_os_str().len() > MAX_PATH_LENGTH {
+        return Err(SysError::InvalidInput(format!(
+            "a path can have at most {MAX_PATH_LENGTH} bytes"
+        )));
+    }
+    if path.components().count() > MAX_PATH_DEPTH {
+        return Err(SysError::InvalidInput(format!(
+            "a path can have at most {MAX_PATH_DEPTH} names"
+        )));
+    }
+    Ok(())
+}
+
 impl FsState {
+    /// Keep other scripts from moving things until the guard is dropped. To be called before a path
+    /// is resolved for a change.
+    fn changing(&self) -> Option<MutexGuard<'static, ()>> {
+        match self {
+            Self::Roots(roots) if roots.len() > 1 => {
+                Some(CHANGES.lock().unwrap_or_else(PoisonError::into_inner))
+            }
+            _ => None,
+        }
+    }
+
     fn resolve(&self, path: &Path, need: Need) -> Result<Resolved<'_>, SysError> {
         self.resolve_target(path, need, Target::Content)
     }
@@ -310,6 +349,7 @@ impl FsState {
         need: Need,
         target: Target,
     ) -> Result<Resolved<'_>, SysError> {
+        check_size(path)?;
         let p = if path.as_os_str().is_empty() {
             Path::new(".")
         } else {
@@ -494,7 +534,7 @@ fn map_io(op: &'static str, path: &Path, err: &io::Error) -> SysError {
 }
 
 /// Take a path given as a string or as a path value.
-fn to_path(value: Dynamic) -> Result<PathBuf, SysError> {
+pub(crate) fn to_path(value: Dynamic) -> Result<PathBuf, SysError> {
     let type_name = value.type_name();
     value.try_cast_result::<PathBuf>().or_else(|value| {
         value
@@ -551,6 +591,7 @@ fn open_file(state: &State, path: Dynamic, mode: &str) -> RhaiResultOf<FileHandl
     } else {
         Target::Content
     };
+    let _guard = (need != Need::Read).then(|| state.fs.changing());
     let resolved = state.fs.resolve_target(&path, need, target)?;
     let max = state.max_open_files;
     let slot = state
@@ -599,11 +640,10 @@ fn write_whole_file(state: &State, path: Dynamic, data: &[u8], append: bool) -> 
         truncate: !append,
         ..FileMode::default()
     };
-    state
-        .fs
-        .resolve(&path, Need::Write)?
-        .open(&mode)
-        .and_then(|mut file| file.write_all(data))
+    let guard = state.fs.changing();
+    let file = state.fs.resolve(&path, Need::Write)?.open(&mode);
+    drop(guard);
+    file.and_then(|mut file| file.write_all(data))
         .map_err(|e| map_io("write file", &path, &e).into())
 }
 
@@ -659,6 +699,14 @@ fn metadata(state: &State, path: Dynamic) -> RhaiResultOf<Map> {
 
 fn copy_file(state: &State, from: Dynamic, to: Dynamic) -> RhaiResultOf<()> {
     let (from, to) = (to_path(from)?, to_path(to)?);
+    let limit = state.max_file_copy;
+    let too_large = || {
+        SysError::OutputLimit(format!(
+            "file `{}` is larger than the copy limit of {limit} bytes",
+            from.display()
+        ))
+    };
+    let guard = state.fs.changing();
     let source = state.fs.resolve(&from, Need::Read)?;
     let target = state.fs.resolve(&to, Need::Write)?;
     // `Dir::copy` never returns if a file is copied to itself or gets shorter meanwhile.
@@ -669,8 +717,12 @@ fn copy_file(state: &State, from: Dynamic, to: Dynamic) -> RhaiResultOf<()> {
         if !metadata.is_file() {
             return invalid("the source is not a regular file");
         }
+        if metadata.len() > limit {
+            return Ok(false);
+        }
         // The target must not be emptied before it is known to be another file.
         let mut target = target.open(&FileMode::parse("w"))?;
+        drop(guard);
         if nested::id_of_file(&source)? == nested::id_of_file(&target)? {
             return invalid("the source and the destination are the same file");
         }
@@ -679,9 +731,15 @@ fn copy_file(state: &State, from: Dynamic, to: Dynamic) -> RhaiResultOf<()> {
             // Before the content, so that nobody else can read what they could not read before.
             target.set_permissions(metadata.permissions())?;
         }
-        io::copy(&mut source, &mut target).map(|_| ())
+        // The source may grow meanwhile, and special files report no length at all.
+        io::copy(&mut (&mut source).take(limit), &mut target)?;
+        Ok(source.read(&mut [0])? == 0)
     };
-    copy().map_err(|e| map_io("copy", &from, &e).into())
+    match copy() {
+        Ok(true) => Ok(()),
+        Ok(false) => Err(too_large().into()),
+        Err(e) => Err(map_io("copy", &from, &e).into()),
+    }
 }
 
 /// Run an operation on an open file.
@@ -853,13 +911,20 @@ mod file_blob_functions {
     }
 }
 
+/// Join two paths, unless the result is too long.
+fn join(path1: &Path, path2: impl AsRef<Path>) -> RhaiResultOf<PathBuf> {
+    let path = path1.join(path2);
+    check_size(&path)?;
+    Ok(path)
+}
+
 /// The functions of a path value that do not touch the filesystem.
 #[export_module]
 mod path_functions {
     /// Make a path from a string.
-    #[rhai_fn(global)]
-    pub fn path(path: &str) -> PathBuf {
-        path.into()
+    #[rhai_fn(global, return_raw)]
+    pub fn path(path: &str) -> RhaiResultOf<PathBuf> {
+        join(Path::new(""), path)
     }
     /// Is the path independent of the current directory?
     #[rhai_fn(global, pure, get = "is_absolute")]
@@ -872,19 +937,26 @@ mod path_functions {
         path.is_relative()
     }
     /// Join two paths. An absolute second path replaces the first.
-    #[rhai_fn(global, name = "+", pure)]
-    pub fn add(path1: &mut PathBuf, path2: PathBuf) -> PathBuf {
-        path1.join(path2)
+    #[rhai_fn(global, name = "+", pure, return_raw)]
+    pub fn add(path1: &mut PathBuf, path2: PathBuf) -> RhaiResultOf<PathBuf> {
+        join(path1, path2)
     }
     /// Join a path and a string. An absolute second path replaces the first.
-    #[rhai_fn(global, name = "+", pure)]
-    pub fn add_string(path1: &mut PathBuf, path2: &str) -> PathBuf {
-        path1.join(path2)
+    #[rhai_fn(global, name = "+", pure, return_raw)]
+    pub fn add_string(path1: &mut PathBuf, path2: &str) -> RhaiResultOf<PathBuf> {
+        join(path1, path2)
     }
     /// Extend the path by another one. An absolute one replaces it.
-    #[rhai_fn(global, name = "+=", name = "append", name = "push")]
-    pub fn append(path1: &mut PathBuf, path2: PathBuf) {
-        path1.push(path2);
+    #[rhai_fn(global, name = "+=", name = "append", name = "push", return_raw)]
+    pub fn append(path1: &mut PathBuf, path2: PathBuf) -> RhaiResultOf<()> {
+        *path1 = join(path1, path2)?;
+        Ok(())
+    }
+    /// Extend the path by a string. An absolute one replaces it.
+    #[rhai_fn(global, name = "+=", name = "append", name = "push", return_raw)]
+    pub fn append_string(path1: &mut PathBuf, path2: &str) -> RhaiResultOf<()> {
+        *path1 = join(path1, path2)?;
+        Ok(())
     }
     /// The path as a string, empty if it is not valid UTF-8.
     #[rhai_fn(global, name = "to_string", name = "to_debug", pure)]
@@ -914,6 +986,7 @@ macro_rules! path_operation {
             reg($name, $doc),
             |path: Dynamic| -> RhaiResultOf<()> {
                 let path = to_path(path)?;
+                let _guard = $state.fs.changing();
                 let r = $state
                     .fs
                     .resolve_target(&path, Need::$need, Target::$target)?;
@@ -957,6 +1030,7 @@ macro_rules! path_property {
 pub(crate) fn register(module: &mut Module, config: &SysConfig) -> Result<(), SysError> {
     let state = &Shared::new(State {
         fs: FsState::open(&config.fs)?,
+        max_file_copy: config.max_file_copy,
         max_file_read: config.max_file_read,
         max_open_files: config.max_open_files,
         open_files: Slots::default(),
@@ -1214,6 +1288,7 @@ pub(crate) fn register(module: &mut Module, config: &SysConfig) -> Result<(), Sy
         ),
         |from: Dynamic, to: Dynamic| -> RhaiResultOf<()> {
             let (from, to) = (to_path(from)?, to_path(to)?);
+            let _guard = state.fs.changing();
             let a = state.fs.resolve_target(&from, Need::Write, Target::Entry)?;
             let b = state.fs.resolve_target(&to, Need::Write, Target::Entry)?;
             if a.root != b.root {
@@ -1247,8 +1322,7 @@ pub(crate) fn register(module: &mut Module, config: &SysConfig) -> Result<(), Sy
 impl FsState {
     /// Open the working directory for a child, if the host allows it. The child changes to this
     /// handle, so the path cannot be exchanged after it was checked.
-    pub(crate) fn open_dir(&self, path: &str) -> Result<std::fs::File, SysError> {
-        let path = Path::new(path);
+    pub(crate) fn open_dir(&self, path: &Path) -> Result<std::fs::File, SysError> {
         let resolved = self.resolve(path, Need::Read)?;
         let unrestricted = resolved.host_path.is_some();
         let directory = if let Some(host_path) = resolved.host_path {

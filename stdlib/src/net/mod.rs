@@ -10,7 +10,7 @@ pub use error::NetError;
 pub use listener::NetListener;
 pub use stream::NetStream;
 
-use crate::limit::{Slot, Slots};
+use crate::limit::{shorten, Slot, Slots};
 use crate::register::reg;
 use crate::RhaiResultOf;
 use rhai::packages::Package;
@@ -142,20 +142,19 @@ fn granted(
     port: INT,
     grants: &[SocketAddr],
 ) -> Result<SocketAddr, NetError> {
-    let invalid = |message| NetError::invalid(op, format!("{address}:{port}"), message);
+    let invalid = |message| NetError::invalid(op, format!("{}:{port}", shorten(address)), message);
     let ip: IpAddr = address
         .parse()
         .map_err(|_| invalid("the address must be a numeric IPv4 or IPv6 address"))?;
     let port = u16::try_from(port).map_err(|_| invalid("the port must be between 0 and 65535"))?;
-    let endpoint = SocketAddr::new(ip, port);
-    if !grants.contains(&endpoint) {
-        return Err(NetError::denied(
-            op,
-            endpoint.to_string(),
-            "the host does not allow this endpoint",
-        ));
-    }
-    Ok(endpoint)
+    // The grant itself also has the scope that a link-local IPv6 address needs.
+    let grant = grants
+        .iter()
+        .find(|grant| grant.ip() == ip && grant.port() == port);
+    grant.copied().ok_or_else(|| {
+        let endpoint = SocketAddr::new(ip, port).to_string();
+        NetError::denied(op, endpoint, "the host does not allow this endpoint")
+    })
 }
 
 /// The end of an operation that may take `host_limit`, or less if the script says so.

@@ -3,6 +3,7 @@
 use super::options::{capped, parse_options, parse_seconds, Options};
 use super::supervisor::{Canceller, Outcome, Supervisor};
 use super::{platform, State};
+use crate::limit::Slot;
 use crate::register::{method, reg};
 use crate::{ProcessReport, ProcessScope, RhaiResultOf, SysError};
 #[cfg(not(feature = "no_index"))]
@@ -13,7 +14,8 @@ use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
-/// How many children started with `start` one package may have running.
+/// How many children started with `start` one package may have. One counts until it has ended and the
+/// script has dropped it, because its output takes memory until then.
 const MAX_CHILDREN: usize = 64;
 
 /// A handle to a child process started by a script. Clones share the same process.
@@ -27,6 +29,7 @@ struct Lease {
     kill_on_drop: bool,
     max_wait: Option<Duration>,
     text_limit: usize,
+    _slot: Arc<Slot>,
 }
 
 impl Drop for Lease {
@@ -150,9 +153,10 @@ fn start(
     }
     let slot = state.children.reserve(MAX_CHILDREN).ok_or_else(|| {
         SysError::ResourceLimit(format!(
-            "{MAX_CHILDREN} child processes are already running"
+            "the script already has {MAX_CHILDREN} children, running or not yet dropped"
         ))
     })?;
+    let slot = Arc::new(slot);
     let (supervisor, _) = launch(ctx, state, program, args, options, false)?;
     let child = Child(Arc::new(Lease {
         id: supervisor.id(),
@@ -161,6 +165,7 @@ fn start(
         kill_on_drop: state.config.kill_on_drop,
         max_wait: state.config.max_timeout,
         text_limit: engine_limit(ctx, false),
+        _slot: slot.clone(),
     }));
     let result = child.0.result.clone();
     thread::Builder::new()

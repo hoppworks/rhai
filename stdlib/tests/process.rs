@@ -512,6 +512,31 @@ fn number_of_running_children_is_limited() {
     assert_eq!(count.unwrap(), 64);
 }
 
+/// The output of a child that has ended takes memory as long as the script keeps the child.
+#[test]
+fn children_that_have_ended_count_until_they_are_dropped() {
+    let f = Fixture::new(SysConfig::default());
+    let kept = f.eval::<INT>(
+        r#"
+            let children = [];
+            let child = ();
+            for i in 0..64 {
+                child = start(program, args + ["cwd"]);
+                child.wait();
+                children += child;
+            }
+            let kind = "";
+            try { start(program, args + ["cwd"]); } catch (e) { kind = e.kind; }
+            if kind != "ResourceLimit" { throw kind; }
+            children.clear();
+            child = ();
+            for i in 0..70 { start(program, args + ["cwd"]).wait(); }
+            children.len()
+        "#,
+    );
+    assert_eq!(kept.unwrap(), 0);
+}
+
 #[cfg(feature = "sync")]
 #[test]
 fn child_can_be_shared_between_threads() {
@@ -612,7 +637,7 @@ mod unix {
                 r#"start("/bin/echo", ["hi"]).wait()"#,
             ] {
                 let error = support::sys_err(&engine, script);
-                let SysError::Process { cause, report } = &error else {
+                let SysError::Process { cause, report, .. } = &error else {
                     panic!("{error}")
                 };
                 assert!(matches!(**cause, SysError::Io { .. }));

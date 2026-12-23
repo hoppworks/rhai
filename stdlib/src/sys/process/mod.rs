@@ -48,8 +48,8 @@ pub struct ProcessPackage(Shared<Module>);
 impl ProcessPackage {
     /// Create the package with what `config` allows.
     ///
-    /// Fails when a time limit is invalid or, with the `fs` feature on Unix, when a granted
-    /// directory cannot be opened.
+    /// Fails when a granted directory cannot be opened, which matters here only on Unix and with the
+    /// `fs` feature.
     pub fn new(config: &SysConfig) -> Result<Self, SysError> {
         let mut module = Module::new();
         register(&mut module, config)?;
@@ -72,7 +72,6 @@ impl Package for ProcessPackage {
 ///
 /// Fails in the same cases as [`ProcessPackage::new`].
 pub(crate) fn register(module: &mut Module, config: &SysConfig) -> Result<(), SysError> {
-    config.validate()?;
     let state = Shared::new(State {
         config: config.clone(),
         #[cfg(all(unix, feature = "fs"))]

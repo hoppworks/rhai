@@ -45,7 +45,7 @@ grant does not filter which peers may connect to that listener.
 | `close()`, `closed` | Close a stream or listener, or check whether it is closed. |
 
 `accept`, reads and writes also take an optional final `timeout` argument in seconds. Clones of a handle share one
-socket, so closing one closes them all. String reads replace invalid UTF-8, including a character
+socket, so closing one closes them all. String reads replace invalid UTF-8, which can make the text up to three times as long, including a character
 split between two reads; use blobs when exact bytes matter. Blob operations are unavailable with
 `no_index`. With `no_object`, call the same operations as functions, such as `peer_addr(stream)`.
 
@@ -61,7 +61,7 @@ split between two reads; use blobs when exact bytes matter. Blob operations are 
 thread until they finish or their deadline expires. Script timeouts are positive seconds, such as `0.5`,
 and can shorten the host's timeout but not extend it; `connect` always uses the host's timeout.
 
-A read never returns more than its byte cap, so `read_to_end_*` can stop at the cap before EOF
+A read never takes more than its byte cap from the connection, so `read_to_end_*` can stop at the cap before EOF
 without raising an error. A write larger than its cap is rejected before anything is sent. In checked
 builds, a nonzero Engine string or array limit may lower these caps. The `unchecked` feature skips
 those Engine limits, while the host limits still apply. All engines that register clones of one
@@ -69,7 +69,8 @@ those Engine limits, while the host limits still apply. All engines that registe
 
 ## Errors
 
-Script-visible failures are catchable `ErrorRuntime` values carrying `NetError`. Its `kind` is
+Scripts can catch every failure as a `NetError`, and [hosts can take it out](../README.md#errors) of the
+error that the engine returns. Its `kind` is
 `Denied`, `InvalidInput`, `ResourceLimit`, `Timeout` or `Io`; scripts can also read `message`,
 `io_kind`, `op`, `target` and `partial_bytes`. The last is the number of bytes the failed call had
 already received or handed to the socket. A successful write means that the local socket accepted

@@ -36,9 +36,8 @@ pub struct SysPackage(Shared<Module>);
 impl SysPackage {
     /// Create the package with what `config` allows.
     ///
-    /// Fails when a granted directory cannot be opened or a time limit is invalid.
+    /// Fails when a granted directory cannot be opened.
     pub fn new(config: &SysConfig) -> Result<Self, SysError> {
-        config.validate()?;
         let mut module = Module::new();
         #[cfg(feature = "process")]
         process::register(&mut module, config)?;

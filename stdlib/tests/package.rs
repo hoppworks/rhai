@@ -62,3 +62,26 @@ fn each_package_works_alone() {
         }
     }
 }
+
+#[cfg(all(feature = "fs", feature = "net"))]
+#[test]
+fn files_and_connections_work_in_one_engine() {
+    use rhai::packages::Package;
+    use rhai_stdlib::{NetConfig, NetPackage};
+
+    let t = TempDir::new();
+    let mut engine = engine(SysConfig::default().fs_root(t.path(), FsAccess::ReadWrite));
+    NetPackage::new(&NetConfig::default())
+        .unwrap()
+        .register_into_engine(&mut engine);
+    let kinds = engine.eval::<String>(
+        r#"
+            write_file("a.txt", "hello");
+            let kinds = read_file("a.txt");
+            try { read_file("missing"); } catch (e) { kinds += " " + e.kind + " " + e.io_kind; }
+            try { connect("127.0.0.1", 9); } catch (e) { kinds += " " + e.kind + " " + e.op; }
+            kinds
+        "#,
+    );
+    assert_eq!(kinds.unwrap(), "hello Io NotFound Denied connect");
+}

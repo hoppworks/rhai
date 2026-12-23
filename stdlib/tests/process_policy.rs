@@ -9,7 +9,7 @@ use {rhai_stdlib::FsAccess, support::TempDir};
 use rhai::{Engine, EvalAltResult};
 #[cfg(unix)]
 use rhai_stdlib::EnvPolicy;
-use rhai_stdlib::{ProcessPackage, ProgramPolicy, SysConfig, SysError};
+use rhai_stdlib::{ProgramPolicy, SysConfig, SysError};
 use support::engine;
 
 /// Cargo sets this variable for every test process, so it stands for a host secret.
@@ -162,15 +162,13 @@ fn script_cannot_exceed_the_time_ceiling() {
         .unwrap());
 }
 
+#[cfg(all(unix, not(feature = "no_index")))]
 #[test]
-fn time_limits_that_contradict_each_other_are_rejected() {
-    use std::time::Duration;
-
-    let config = SysConfig::default()
-        .default_timeout(Some(Duration::from_secs(2)))
-        .max_timeout(Some(Duration::from_secs(1)));
-    let error = ProcessPackage::new(&config).err().expect("invalid limit");
-    assert!(matches!(error, SysError::InvalidInput(_)), "{error}");
+fn the_longest_time_also_bounds_the_default() {
+    let engine = engine(allow(&["sleep"]).max_timeout(Some(std::time::Duration::from_millis(200))));
+    assert!(engine
+        .eval::<bool>(r#"run("sleep", ["20"]).timed_out"#)
+        .unwrap());
 }
 
 #[cfg(all(unix, not(feature = "no_index")))]
@@ -218,4 +216,27 @@ fn mistakes_in_options_are_not_reported_as_denied() {
         error(&denied, r#"run("env", #{tiemout: 1})"#).kind(),
         "Denied"
     );
+}
+
+/// Rhai does not see how much memory an error takes, so it must not repeat endless input.
+#[test]
+fn errors_are_short() {
+    let any = engine(SysConfig::default().programs(ProgramPolicy::Any));
+    let none = engine(SysConfig::default());
+    for (engine, call) in [
+        (&none, r#"run(long)"#),
+        (&any, r#"run(long)"#),
+        (
+            &any,
+            r#"let options = #{}; options[long] = 1; run("x", options)"#,
+        ),
+        (
+            &any,
+            r#"let env = #{}; env[long] = "1"; run("x", #{env: env})"#,
+        ),
+    ] {
+        let script = format!(r#"let long = "ab"; for i in 0..16 {{ long += long; }} {call}"#);
+        let length = error(engine, &script).to_string().len();
+        assert!(length < 5000, "{call}: {length}");
+    }
 }

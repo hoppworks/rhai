@@ -290,10 +290,14 @@ fn the_host_limits_every_read() {
     let client = TcpStream::connect(address).unwrap();
     other.eval::<()>("let s = accept(l);");
     for (script, mut peer) in [(&mut script, &peer), (&mut other, &client)] {
-        peer.write_all(b"abcd").unwrap();
-        assert_eq!(script.eval::<String>("read_to_end_string(s, 9)"), "ab");
+        peer.write_all(b"abcdefgh").unwrap();
+        assert_eq!(script.eval::<String>("read_string(s, 9)"), "ab");
+        assert_eq!(script.eval::<String>("read_to_end_string(s, 9)"), "cd");
         #[cfg(not(feature = "no_index"))]
-        assert_eq!(script.eval::<rhai::Blob>("read_to_end_blob(s, 9)"), b"cd");
+        {
+            assert_eq!(script.eval::<rhai::Blob>("read_blob(s, 9)"), b"ef");
+            assert_eq!(script.eval::<rhai::Blob>("read_to_end_blob(s, 9)"), b"gh");
+        }
     }
 }
 
@@ -329,22 +333,26 @@ fn the_host_limits_every_write() {
 
 #[test]
 fn a_write_that_times_out_tells_how_much_was_sent() {
-    let config = NetConfig::default().write_timeout(Duration::from_millis(100));
+    let config = NetConfig::default()
+        .read_timeout(Duration::from_secs(60))
+        .write_timeout(Duration::from_millis(100));
     let (mut script, peer) = connected(config);
     script.scope.push("data", "x".repeat(1024 * 1024));
     let mut sent = 0;
+    let started = Instant::now();
     // The peer does not read, so the buffers of the system fill up.
     let error = loop {
         let result = script
             .engine
-            .eval_with_scope::<INT>(&mut script.scope, "write_all_string(s, data)");
+            .eval_with_scope::<INT>(&mut script.scope, "write_all_string(s, data, 60)");
         match result {
             Ok(count) => sent += count as usize,
             Err(error) => break net_error(error),
         }
         assert!(sent < 256 * 1024 * 1024);
     };
-    assert_eq!(error.kind(), "Timeout");
+    assert!(started.elapsed() < Duration::from_secs(30));
+    assert_eq!((error.kind(), error.op()), ("Timeout", "write_all_string"));
     assert_eq!(error.io_kind(), Some(ErrorKind::TimedOut));
     script.eval::<()>("close(s)");
     assert_eq!(read_to_end(&peer).len(), sent + error.partial_bytes());
@@ -480,29 +488,48 @@ fn closing_or_dropping_a_listener_frees_the_address() {
 #[test]
 fn waiting_ends_at_the_time_limit() {
     let limit = Duration::from_millis(100);
+    let minute = Duration::from_secs(60);
     let config = NetConfig::default()
         .read_timeout(limit)
-        .accept_timeout(limit);
-    let (mut script, mut peer) = connected(config.clone());
-    let (mut other, _) = listening(config);
+        .accept_timeout(minute);
+    let (mut script, mut peer) = connected(config);
+    // A failed `accept` must not take one of the two places for good.
+    let config = NetConfig::default()
+        .read_timeout(minute)
+        .accept_timeout(limit)
+        .max_handles(2);
+    let (mut other, address) = listening(config);
     let started = Instant::now();
     // A script cannot wait longer than the host allows.
     for call in ["read_string(s, 9)", "read_string(s, 9, 60)"] {
         let error = script.error(call);
         assert_eq!((error.kind(), error.op()), ("Timeout", "read_string"));
         assert_eq!(error.partial_bytes(), 0);
+        let peer = peer.local_addr().unwrap();
+        let expected = format!("Timeout (TimedOut): cannot read_string `{peer}`: ");
+        assert!(error.to_string().starts_with(&expected), "{error}");
     }
-    for call in ["accept(l)", "accept(l, 60)"] {
+    for call in [
+        "accept(l)",
+        "accept(l, 60)",
+        "accept(l, 9223372036854775807)",
+    ] {
         let error = other.error(call);
         assert_eq!((error.kind(), error.op()), ("Timeout", "accept"));
+        assert_eq!(error.target(), address.to_string());
         assert_eq!(error.io_kind(), Some(ErrorKind::TimedOut));
     }
     peer.write_all(b"abc").unwrap();
-    assert_eq!(script.error("read_to_end_string(s, 9)").partial_bytes(), 3);
+    let error = script.error("read_to_end_string(s, 9)");
+    assert_eq!(
+        (error.op(), error.partial_bytes()),
+        ("read_to_end_string", 3)
+    );
     #[cfg(not(feature = "no_index"))]
     {
         peer.write_all(b"ab").unwrap();
-        assert_eq!(script.error("read_to_end_blob(s, 9)").partial_bytes(), 2);
+        let error = script.error("read_to_end_blob(s, 9)");
+        assert_eq!((error.op(), error.partial_bytes()), ("read_to_end_blob", 2));
     }
     let elapsed = started.elapsed();
     assert!(elapsed >= 5 * limit && elapsed < Duration::from_secs(20));
@@ -596,7 +623,8 @@ fn limits_of_the_engine_apply_as_well() {
     let (mut script, mut peer) = connected(NetConfig::default());
     script.scope.push("data", "four".to_string());
     script.engine.set_max_string_size(3);
-    peer.write_all(b"abcde\xff\xff").unwrap();
+    peer.write_all(b"xyzabcde\xff\xff").unwrap();
+    assert_eq!(script.eval::<String>("read_string(s, 9)"), "xyz");
     assert_eq!(script.eval::<String>("read_to_end_string(s, 9)"), "abc");
     // Replacing invalid UTF-8 makes the text longer than what was read.
     let error = script.error("read_to_end_string(s, 9)");
@@ -610,6 +638,7 @@ fn limits_of_the_engine_apply_as_well() {
     {
         script.engine.set_max_array_size(2);
         peer.write_all(b"xyz").unwrap();
+        // One byte is left from above.
         let blob = script.eval::<rhai::Blob>("read_to_end_blob(s, 9)");
         assert_eq!(blob, b"\xffx");
     }
@@ -651,6 +680,9 @@ fn closing_ends_a_call_in_another_thread() {
             net_error(call.join().unwrap().unwrap_err())
         });
         assert_eq!(error.kind(), "Io", "{call}: {error}");
+        if call.contains("read") {
+            assert_eq!(error.partial_bytes(), 1);
+        }
         assert!(started.elapsed() < minute / 2, "{call}");
     }
 }
@@ -671,7 +703,13 @@ fn errors_can_be_inspected() {
 
     // A host that does not inspect the error still sees the reason.
     let error = script.engine.run(r#"connect("127.0.0.1", 9)"#).unwrap_err();
-    assert!(error.to_string().contains(expected), "{error}");
+    let expected = format!("'net: {expected}'");
+    assert!(error.to_string().contains(&expected), "{error}");
+
+    // Rhai does not see how much memory an error takes, so it must not repeat endless input.
+    let script = r#"let a = "ab"; for i in 0..16 { a += a; } connect(a, 9)"#;
+    let error = net_error(Engine::run(&engine(&NetConfig::default()), script).unwrap_err());
+    assert!(error.to_string().len() < 5000);
 }
 
 /// The names `connect` and `listen` can live in a namespace instead of the global one.
@@ -699,6 +737,12 @@ fn package_works_as_a_namespace() {
             let kind = "";
             try { net::connect("127.0.0.1", 9); } catch (e) { kind = e.kind; }
             if kind != "Denied" || !s.closed || l.closed { throw; }
+            try { s.write_string("x"); } catch (e) {
+                if e.op != "write_string" || e.target != s.peer_addr || e.partial_bytes != 0
+                    || e.io_kind != "NotConnected" || e.message != e.to_string() { throw; }
+                kind = e.kind;
+            }
+            if kind != "Io" { throw; }
             l.close();
         "#,
     );

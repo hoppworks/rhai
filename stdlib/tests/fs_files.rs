@@ -691,6 +691,43 @@ fn copying_keeps_the_permissions() {
     }
 }
 
+/// A sparse file uses no space, but copying it writes every byte.
+#[test]
+fn copying_is_limited() {
+    let t = TempDir::new();
+    t.write("target", "old");
+    let config = SysConfig::default().fs_root(t.path(), FsAccess::ReadWrite);
+    let e = engine(config.clone());
+    let script = r#"open_file("huge").set_file_len(1099511627776); copy_file("huge", "target")"#;
+    assert_eq!(err_kind(&e, script), "OutputLimit");
+    let e = engine(config.max_file_copy(3));
+    e.run(r#"write_file("a", "abc"); copy_file("a", "b"); write_file("a", "abcd")"#)
+        .unwrap();
+    assert_eq!(err_kind(&e, r#"copy_file("a", "b")"#), "OutputLimit");
+    assert_eq!(t.read("b"), b"abc");
+    assert_eq!(t.read("target"), b"old");
+}
+
+#[test]
+fn paths_have_a_limit() {
+    let (_t, e) = rw();
+    // Joining needs no grant, so this must hold for every host.
+    for script in [
+        r#"let p = path("aaaaaaaa"); loop { p += p; }"#,
+        r#"let p = path("aaaaaaaa"); loop { p += "aaaaaaaa"; }"#,
+        r#"let p = path("aaaaaaaa"); loop { p.push(p); }"#,
+        r#"let p = path("aaaaaaaa"); loop { p = p + p; }"#,
+        r#"let s = "aaaaaaaa"; loop { s += s; path(s); }"#,
+        r#"let s = "x/"; loop { s += s; path(s); }"#,
+        r#"let s = "x/"; for i in 0..14 { s += s; } create_dir("nope/" + s)"#,
+        r#"let s = "x/"; for i in 0..14 { s += s; } path("a").exists; write_file(s, "")"#,
+    ] {
+        assert_eq!(err_kind(&e, script), "InvalidInput", "{script}");
+    }
+    let deep = r#"let p = path("d"); for i in 0..200 { p.push("d"); } create_dir(p); p.is_dir"#;
+    assert!(e.eval::<bool>(deep).unwrap());
+}
+
 // Unicode file names.
 #[cfg(not(feature = "no_index"))]
 #[test]

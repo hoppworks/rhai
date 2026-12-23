@@ -32,7 +32,9 @@ Granted directories may lie inside each other, for example `data` with `ReadWrit
 with `Read`. The innermost one then limits what is allowed, whichever path leads there. A relative
 path also needs the access of the first directory. If more than one directory is granted, scripts
 cannot move or remove a granted directory or one that contains it. A hard link in `data` to a file in
-`data/secret` cannot be recognized, so do not create one.
+`data/secret` cannot be recognized, so do not create one. Another process that replaces directories by symbolic
+links at the same moment can lead a script around the inner grant. The scripts of one process cannot
+do that to each other.
 
 | `FsAccess` | Allows |
 | ---------- | ------ |
@@ -40,7 +42,8 @@ cannot move or remove a granted directory or one that contains it. A hard link i
 | `ReadWrite` | Also creating, changing and removing files and empty directories. |
 | `ReadWriteDelete` | Also `remove_dir_all`. |
 
-A path is a string or a path value made by `path("...")`.
+A path is a string or a path value made by `path("...")`. It can have at most 4096 bytes and 256
+names. Without arrays (`no_index`), `open_dir` and the functions for BLOBs do not exist.
 
 | Function | Effect |
 | -------- | ------ |
@@ -52,7 +55,7 @@ A path is a string or a path value made by `path("...")`.
 | `create_dir(path)` | Create a directory and its missing parents. |
 | `remove_file(path)`, `remove_dir(path)`, `remove_dir_all(path)` | Remove a file, an empty directory or a directory with its contents. |
 | `rename(from, to)` | Rename or move inside one granted directory. |
-| `copy_file(from, to)` | Copy the content and permissions of a file, replacing the destination. Copying a file to itself is an error. |
+| `copy_file(from, to)` | Copy the content and permissions of a file, replacing the destination. Copying a file to itself is an error. Larger than `max_file_copy` (1 GiB by default) raises `OutputLimit`. |
 
 Named pipes are refused, because opening one can block forever. In a granted directory, devices and
 sockets are refused as well.
@@ -63,7 +66,7 @@ sockets are refused as well.
 | --------- | ------ |
 | `path(text)` | A path value. |
 | `cwd()` | The directory that relative paths start from: the first granted one, or without confinement the current directory of the host process. |
-| `p + "name"`, `p + q`, `p += q`, `p.push(q)`, `p.append(q)` | Join. An absolute second path replaces the first. |
+| `p + q`, `p += q`, `p.push(q)`, `p.append(q)` | Join, where `q` is a path value or a string. An absolute `q` replaces `p`. |
 | `p.exists`, `p.is_file`, `p.is_dir`, `p.is_symlink` | Look at the filesystem. A path outside the grants raises `Denied`. |
 | `p.is_absolute`, `p.is_relative` | Look at the path only. |
 | `p.canonicalize()` | The absolute path without `..` and symbolic links. |
@@ -89,14 +92,14 @@ No mode empties an existing file. Use `truncate_file` or `write_file` for that.
 | Operation | Result |
 | --------- | ------ |
 | `f.read_string()`, `f.read_blob()` | Read to the end of the file. |
-| `f.read_string(len)`, `f.read_blob(len)` | Read up to `len` bytes. |
+| `f.read_string(len)`, `f.read_blob(len)` | Read up to `len` bytes, or to the end if `len` is 0. |
 | `f.write(data)` | Write a string or BLOB and return the number of bytes written. |
 | `f.seek(pos)`, `f.position()` | Move to a byte position, or return the current one. |
 | `f.bytes()` | The size of the file. |
 | `f.set_file_len(len)`, `f.truncate_file()` | Change the size of the file, or empty it. |
 | `blob.read_from_file(f)`, `blob.write_to_file(f)` | Fill the BLOB from the file, or write it. |
 
-One read returns at most `max_file_read` bytes, and no more than the engine's string or array limit.
+One read takes at most `max_file_read` bytes, and no more than the engine's string or array limit.
 `read_string` raises an error if the bytes are not valid UTF-8, also when `len` cuts a character in
 two. Copies of a handle share one file, which is closed with the last of them. At most
 `max_open_files` handles (64 by default) can be open at once per package; more raise `ResourceLimit`.

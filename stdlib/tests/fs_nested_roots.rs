@@ -179,3 +179,36 @@ fn symbolic_links_do_not_lead_around_the_inner_grant() {
         .unwrap();
     assert_untouched(&t, "links");
 }
+
+/// Two scripts at once: one writes to a path, the other one keeps exchanging what it leads to.
+#[cfg(all(unix, feature = "sync"))]
+#[test]
+fn another_script_cannot_exchange_a_checked_path() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    let (t, e) = fixture();
+    std::os::unix::fs::symlink("a/secret", t.path().join("link")).unwrap();
+    let done = AtomicBool::new(false);
+    std::thread::scope(|threads| {
+        threads.spawn(|| {
+            while !done.load(Ordering::Relaxed) {
+                e.run(
+                    r#"
+                        rename("b", "aside"); rename("link", "b");
+                        rename("b", "link"); rename("aside", "b");
+                    "#,
+                )
+                .unwrap();
+            }
+        });
+        let started = std::time::Instant::now();
+        while started.elapsed() < std::time::Duration::from_secs(1) {
+            let _ = e.run(r#"write_file("b/s.txt", "x")"#);
+            let _ = e.run(r#"copy_file("a/free.txt", "b/s.txt")"#);
+            let _ = e.run(r#"open_file("b/s.txt", "w").write("x")"#);
+            let _ = e.run(r#"remove_dir_all("b/sub")"#);
+        }
+        done.store(true, Ordering::Relaxed);
+    });
+    assert_untouched(&t, "exchanged");
+}
