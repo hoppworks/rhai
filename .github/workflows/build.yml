@@ -97,10 +97,11 @@ jobs:
         experimental: [false]
         include:
           # smoke-tests for different toolchains
+          # macOS runs on Intel because GitHub is short of Arm machines
           - {toolchain: stable, os: windows-latest, experimental: false, flags: ""}
-          - {toolchain: stable, os: macos-latest, experimental: false, flags: ""}
+          - {toolchain: stable, os: macos-26-intel, experimental: false, flags: ""}
           - {toolchain: stable, os: windows-latest, experimental: false, flags: "--features testing-environ,sys,net"}
-          - {toolchain: stable, os: macos-latest, experimental: false, flags: "--features testing-environ,sys,net"}
+          - {toolchain: stable, os: macos-26-intel, experimental: false, flags: "--features testing-environ,sys,net"}
           - {toolchain: beta, os: ubuntu-latest, experimental: false, flags: "--features unstable"}
           - {toolchain: nightly, os: ubuntu-latest, experimental: true, flags: "--features unstable"}
       fail-fast: false
@@ -128,7 +129,7 @@ jobs:
         include:
           - {os: ubuntu-latest, flags: "--profile unix", experimental: false}
           - {os: windows-latest, flags: "--profile windows", experimental: true}
-          - {os: macos-latest, flags: "--profile macos", experimental: false}
+          - {os: macos-26-intel, flags: "--profile macos", experimental: false}
     steps:
     - name: Checkout
       uses: actions/checkout@v4
