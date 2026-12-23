@@ -1,0 +1,66 @@
+[package]
+name = "rhai-stdlib"
+version = "0.1.0"
+rust-version = "1.66.0"
+edition = "2021"
+description = "Host-controlled access to files, environment variables, programs and TCP for Rhai scripts"
+repository = "https://github.com/hoppworks/rhai"
+readme = "README.md"
+license = "MIT OR Apache-2.0"
+keywords = ["scripting", "rhai"]
+publish = false # until the name and the layout are settled
+
+[features]
+default = ["fs", "env", "process", "net"]
+
+## Files.
+fs = ["dep:cap-std", "dep:windows-sys", "windows-sys?/Win32_Storage_FileSystem"]
+## Environment variables.
+env = []
+## Programs. Together with `fs`, they can start in a granted directory on Unix.
+process = ["dep:rustix", "dep:windows-sys", "windows-sys?/Win32_Security", "windows-sys?/Win32_System_Diagnostics_ToolHelp", "windows-sys?/Win32_System_JobObjects", "windows-sys?/Win32_System_SystemInformation", "windows-sys?/Win32_System_Threading"]
+## TCP connections.
+net = []
+
+## Require that all data types implement `Send + Sync`.
+sync = ["rhai/sync"]
+## Attach doc-comments to the functions.
+metadata = ["rhai/metadata"]
+## Match the feature of Rhai.
+no_index = ["rhai/no_index"]
+## Match the feature of Rhai.
+no_float = ["rhai/no_float"]
+## Match the feature of Rhai. Only `net` works with it.
+no_object = ["rhai/no_object"]
+## Match the feature of Rhai.
+unchecked = ["rhai/unchecked"]
+## For the tests of this crate only.
+testing-environ = []
+
+[dependencies]
+rhai = { path = "..", version = "1.27.0", default-features = false, features = ["std"] }
+cap-std = { version = "3.4.6", optional = true }
+
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1.0", features = ["process"], optional = true }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = ["Win32_Foundation"], optional = true }
+
+[dev-dependencies]
+serde_json = { version = "1.0.45", default-features = false, features = ["alloc"] }
+
+[target.'cfg(unix)'.dev-dependencies]
+libc = "0.2.163"
+
+[[example]]
+name = "files"
+required-features = ["fs"]
+
+[[example]]
+name = "programs"
+required-features = ["process"]
+
+[[example]]
+name = "net"
+required-features = ["net"]
