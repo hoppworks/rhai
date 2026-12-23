@@ -230,7 +230,7 @@ fn connect(
     }
     let endpoint = SocketAddr::new(ip, port as u16);
     let target = endpoint.to_string();
-    if !state.config.connect.iter().any(|grant| *grant == endpoint) {
+    if !state.config.connect.contains(&endpoint) {
         return Err(NetError::denied(
             "connect",
             target,

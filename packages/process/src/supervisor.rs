@@ -26,7 +26,7 @@ const DRAIN_GRACE: Duration = Duration::from_millis(200);
 const CLEANUP_GRACE: Duration = Duration::from_secs(1);
 
 /// The result of a child process: a report, or the reason why there is no regular result.
-pub(crate) type Outcome = Result<ProcessReport, (ProcessCause, ProcessReport)>;
+pub(crate) type Outcome = Result<ProcessReport, (ProcessCause, Box<ProcessReport>)>;
 
 enum Event {
     Output(Stream, Vec<u8>),
@@ -284,7 +284,7 @@ impl Supervisor {
             cleanup_complete: self.cleanup_complete,
         };
         match self.cause.take() {
-            Some(cause) => Err((cause, report)),
+            Some(cause) => Err((cause, report.into())),
             None => Ok(report),
         }
     }

@@ -197,7 +197,7 @@ fn too_long(report: ProcessReport, limit: usize) -> SysError {
         cause: ProcessCause::OutputLimit(format!(
             "decoded process output exceeded the engine string limit of {limit} bytes"
         )),
-        report,
+        report: report.into(),
     }
 }
 

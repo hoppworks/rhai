@@ -55,7 +55,7 @@ pub enum SysError {
         /// Primary process failure.
         cause: ProcessCause,
         /// Captured output and state of the process.
-        report: ProcessReport,
+        report: Box<ProcessReport>,
     },
 }
 

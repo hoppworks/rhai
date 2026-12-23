@@ -166,7 +166,7 @@ pub(super) fn listen(
     }
     let endpoint = SocketAddr::new(ip, port as u16);
     let target = endpoint.to_string();
-    if !state.config.listen.iter().any(|grant| *grant == endpoint) {
+    if !state.config.listen.contains(&endpoint) {
         return Err(super::NetError::denied(
             "listen",
             target,
