@@ -33,7 +33,6 @@ them in the Grain VM. See the [Grain `AGENTS.md`](src/grain/AGENTS.md).
 * `src/grain` - Grain bytecode compiler, format, and VM
 * `src/bin` - command-line tools, including the REPL, runner, debugger, Grain compiler, and disassembler
 * `codegen` - procedural macros used by Rhai, including plugin macros
-* `http-client` - separate crate (own workspace) with an HTTP client package limited by a host allow-list
 * `no_std/no_std_test` - sample application for checking `no_std` builds; when run, it intentionally exits with status 42
 * `.github` - CI workflows
 * `fuzz` - fuzzing targets

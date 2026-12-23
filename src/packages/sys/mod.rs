@@ -40,14 +40,12 @@ mod config;
 mod env;
 mod error;
 mod fs;
-mod path;
+mod limit;
 mod process;
-mod time;
 
 pub use config::{EnvPolicy, FsAccess, FsPolicy, FsRoot, ProcessScope, ProgramPolicy, SysConfig};
 pub use error::SysError;
-pub use fs::TempPath;
-pub use process::{Child, ProcessCause, ProcessDiagnostic, ProcessExit, ProcessReport};
+pub use process::{Child, ProcessCause, ProcessExit, ProcessReport};
 
 use crate::packages::Package;
 use crate::{Module, Shared, SharedModule};
@@ -59,7 +57,8 @@ struct SysState {
     config: SysConfig,
     fs: fs::FsState,
     programs: process::Programs,
-    children: process::Children,
+    children: limit::Slots,
+    open_files: limit::Slots,
 }
 
 /// Start a registration for a volatile, non-mutating function with doc-comments.
@@ -97,17 +96,15 @@ impl SysPackage {
             config,
             fs,
             programs,
-            children: process::Children::default(),
+            children: limit::Slots::default(),
+            open_files: limit::Slots::default(),
         });
 
         let mut module = Module::new();
         SysError::register(&mut module);
-        process::ProcessReport::register(&mut module);
         process::register(&mut module, &state);
         env::register(&mut module, &state);
         fs::register(&mut module, &state);
-        path::register(&mut module);
-        time::register(&mut module);
         module.build_index();
 
         Ok(Self(module.into()))

@@ -1,8 +1,7 @@
 //! Environment functions of the `sys` package.
 
-use super::error::SysError;
 use super::{reg, SysState};
-use crate::{Dynamic, EvalAltResult, Map, Module, Shared};
+use crate::{Dynamic, Map, Module, Shared};
 
 pub(super) fn register(module: &mut Module, state: &Shared<SysState>) {
     let st = state.clone();
@@ -59,17 +58,5 @@ pub(super) fn register(module: &mut Module, state: &Shared<SysState>) {
             map.insert(name.into(), value.into());
         }
         map
-    });
-
-    reg(
-        "cwd",
-        &["/// Return the current working directory of the host process."],
-    )
-    .set_into_module(module, move || -> Result<String, Box<EvalAltResult>> {
-        let dir =
-            std::env::current_dir().map_err(|e| SysError::io("get current directory", ".", &e))?;
-        dir.into_os_string()
-            .into_string()
-            .map_err(|s| SysError::NotUtf8(format!("current directory {s:?}")).into())
     });
 }

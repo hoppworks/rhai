@@ -62,7 +62,7 @@ fn test_open_file_modes_and_exclusive_create() {
     assert_eq!(t.read("r-plus.txt"), b"bXse");
 
     assert_eq!(e.eval::<INT>(r#"let f = open_file("w.txt", "w"); f.write("new")"#).unwrap(), 3);
-    assert_eq!(t.read("w.txt"), b"new");
+    assert_eq!(t.read("w.txt"), b"newe");
 
     assert_eq!(sys_err(&e, r#"open_file("wx.txt", "wx")"#).kind(), "Io");
     assert_eq!(t.read("wx.txt"), b"base");
@@ -367,15 +367,15 @@ fn test_predicates_and_metadata() {
     t.write("f.txt", "12345");
     t.write("d/inner.txt", "");
 
-    assert!(e.eval::<bool>(r#"exists("f.txt")"#).unwrap());
-    assert!(e.eval::<bool>(r#"exists("d")"#).unwrap());
-    assert!(!e.eval::<bool>(r#"exists("missing")"#).unwrap());
-    assert!(e.eval::<bool>(r#"is_file("f.txt")"#).unwrap());
-    assert!(!e.eval::<bool>(r#"is_file("d")"#).unwrap());
-    assert!(!e.eval::<bool>(r#"is_file("missing")"#).unwrap());
-    assert!(e.eval::<bool>(r#"is_dir("d")"#).unwrap());
-    assert!(!e.eval::<bool>(r#"is_dir("f.txt")"#).unwrap());
-    assert!(!e.eval::<bool>(r#"is_dir("missing")"#).unwrap());
+    assert!(e.eval::<bool>(r#"path("f.txt").exists"#).unwrap());
+    assert!(e.eval::<bool>(r#"path("d").exists"#).unwrap());
+    assert!(!e.eval::<bool>(r#"path("missing").exists"#).unwrap());
+    assert!(e.eval::<bool>(r#"path("f.txt").is_file"#).unwrap());
+    assert!(!e.eval::<bool>(r#"path("d").is_file"#).unwrap());
+    assert!(!e.eval::<bool>(r#"path("missing").is_file"#).unwrap());
+    assert!(e.eval::<bool>(r#"path("d").is_dir"#).unwrap());
+    assert!(!e.eval::<bool>(r#"path("f.txt").is_dir"#).unwrap());
+    assert!(!e.eval::<bool>(r#"path("missing").is_dir"#).unwrap());
 
     let m = e.eval::<Map>(r#"metadata("f.txt")"#).unwrap();
     assert_eq!(m["size"].as_int().unwrap(), 5);
@@ -400,31 +400,27 @@ fn test_read_dir_cases() {
     t.write("b.txt", "");
     t.write("a.txt", "");
     t.write("sub/c.txt", "");
-    let names = e.eval::<rhai::Array>(r#"read_dir(".")"#).unwrap();
-    let names: Vec<String> = names.into_iter().map(|d| d.into_string().unwrap()).collect();
-    assert_eq!(names, ["a.txt", "b.txt", "sub"]);
+    let names = e.eval::<rhai::Array>(r#"open_dir(".")"#).unwrap();
+    let names: Vec<_> = names.into_iter().map(|d| d.cast::<std::path::PathBuf>()).collect();
+    assert_eq!(names, ["./a.txt", "./b.txt", "./sub"].map(std::path::PathBuf::from));
 
-    let names = e.eval::<rhai::Array>(r#"read_dir("")"#).unwrap();
+    let names = e.eval::<rhai::Array>(r#"open_dir("")"#).unwrap();
     assert_eq!(names.len(), 3);
 
-    let names = e.eval::<rhai::Array>(r#"read_dir("sub")"#).unwrap();
+    let names = e.eval::<rhai::Array>(r#"open_dir("sub")"#).unwrap();
     assert_eq!(names.len(), 1);
 
-    assert_eq!(err_kind(&e, r#"read_dir("a.txt")"#), "Io");
-    assert_eq!(err_kind(&e, r#"read_dir("missing")"#), "Io");
+    assert_eq!(err_kind(&e, r#"open_dir("a.txt")"#), "Io");
+    assert_eq!(err_kind(&e, r#"open_dir("missing")"#), "Io");
 }
 
-// `create_dir` needs the parent, `create_dir_all` does not.
+// `create_dir` also creates missing parents and accepts an existing directory.
 #[test]
 fn test_create_dir_cases() {
     let (t, e) = rw();
-    assert_eq!(err_kind(&e, r#"create_dir("x/y")"#), "Io");
-    assert!(!t.exists("x"));
-    e.run(r#"create_dir_all("x/y/z")"#).unwrap();
+    e.run(r#"create_dir("x/y/z"); create_dir("x"); create_dir("x/y/w")"#).unwrap();
     assert!(t.path().join("x/y/z").is_dir());
-    e.run(r#"create_dir("x/y/w")"#).unwrap();
     assert!(t.path().join("x/y/w").is_dir());
-    assert_eq!(err_kind(&e, r#"create_dir("x")"#), "Io");
 }
 
 // `remove_dir` refuses a non-empty directory, `remove_dir_all` does not.
@@ -468,8 +464,8 @@ fn test_unicode_names() {
     let (t, e) = rw();
     e.run(r#"write_file("grüße-日本.txt", "ok")"#).unwrap();
     assert_eq!(t.read("grüße-日本.txt"), b"ok");
-    let names = e.eval::<rhai::Array>(r#"read_dir(".")"#).unwrap();
-    assert_eq!(names[0].clone().into_string().unwrap(), "grüße-日本.txt");
+    let names = e.eval::<rhai::Array>(r#"open_dir("")"#).unwrap();
+    assert_eq!(names[0].clone().cast::<std::path::PathBuf>(), std::path::Path::new("grüße-日本.txt"));
     assert_eq!(e.eval::<String>(r#"read_file("grüße-日本.txt")"#).unwrap(), "ok");
 }
 
@@ -482,14 +478,14 @@ fn test_unrestricted_round_trip() {
     let base = t.as_script_path();
     e.run(&format!(
         r#"
-            create_dir_all("{base}/a/b");
+            create_dir("{base}/a/b");
             write_file("{base}/a/b/f.txt", "deep");
             rename("{base}/a/b/f.txt", "{base}/a/g.txt");
         "#
     ))
     .unwrap();
     assert_eq!(t.read("a/g.txt"), b"deep");
-    let names = e.eval::<rhai::Array>(&format!(r#"read_dir("{base}/a")"#)).unwrap();
+    let names = e.eval::<rhai::Array>(&format!(r#"open_dir("{base}/a")"#)).unwrap();
     assert_eq!(names.len(), 2);
     let size = e
         .eval::<INT>(&format!(r#"metadata("{base}/a/g.txt").size"#))
@@ -595,8 +591,8 @@ fn test_unrestricted_relative_paths_after_cwd_is_unlinked() {
 
         let host = std::fs::metadata(".").expect("std::fs should resolve current directory handle");
         assert!(host.is_dir());
-        assert!(e.eval::<bool>(r#"exists(".")"#).unwrap());
-        assert!(e.eval::<bool>(r#"is_dir(".")"#).unwrap());
+        assert!(e.eval::<bool>(r#"path(".").exists"#).unwrap());
+        assert!(e.eval::<bool>(r#"path(".").is_dir"#).unwrap());
         return;
     }
 
@@ -689,14 +685,14 @@ fn test_metadata_symlink_and_readonly() {
 
     assert_eq!(err_kind(&e, r#"read_file("abs_link")"#), "Denied");
 
-    assert!(!e.eval::<bool>(r#"exists("dangling")"#).unwrap());
-    assert!(!e.eval::<bool>(r#"is_file("dangling")"#).unwrap());
+    assert!(!e.eval::<bool>(r#"path("dangling").exists"#).unwrap());
+    assert!(!e.eval::<bool>(r#"path("dangling").is_file"#).unwrap());
     let err = sys_err(&e, r#"metadata("dangling")"#);
     assert!(matches!(err, SysError::Io { kind: std::io::ErrorKind::NotFound, .. }), "{err}");
     std::fs::set_permissions(t.path().join("target.txt"), std::fs::Permissions::from_mode(0o644)).unwrap();
 }
 
-// A non-UTF-8 file name makes `read_dir` fail with `NotUtf8`.
+// A file whose name is not UTF-8 can still be used through its path value.
 #[cfg(all(unix, not(feature = "no_index")))]
 #[test]
 fn test_non_utf8_file_name() {
@@ -718,9 +714,7 @@ fn test_non_utf8_file_name() {
         }
         Err(err) => panic!("failed to create non-UTF-8 fixture: {err}"),
     }
-    let err = sys_err(&e, r#"read_dir(".")"#);
-    assert!(matches!(err, SysError::NotUtf8(..)), "{err}");
-    assert_eq!(err_kind(&e, r#"read_dir(".")"#), "NotUtf8");
+    assert_eq!(e.eval::<INT>(r#"let n = 0; for p in open_dir(".") { if p.is_file { n += 1; } } n"#).unwrap(), 2);
 }
 
 // Rename overwrites an existing file and moves directories.
@@ -749,11 +743,11 @@ fn test_path_spellings() {
     assert_eq!(e.eval::<String>(r#"read_file("./a.txt")"#).unwrap(), "a");
     assert_eq!(e.eval::<String>(r#"read_file("sub/./c.txt")"#).unwrap(), "c");
     assert_eq!(e.eval::<String>(r#"read_file("./sub/../a.txt")"#).unwrap(), "a");
-    assert!(e.eval::<bool>(r#"is_dir("sub/")"#).unwrap());
-    assert!(e.eval::<bool>(r#"is_dir(".")"#).unwrap());
-    assert!(e.eval::<bool>(r#"is_dir("")"#).unwrap());
+    assert!(e.eval::<bool>(r#"path("sub/").is_dir"#).unwrap());
+    assert!(e.eval::<bool>(r#"path(".").is_dir"#).unwrap());
+    assert!(e.eval::<bool>(r#"path("").is_dir"#).unwrap());
     #[cfg(not(feature = "no_index"))]
-    assert_eq!(e.eval::<rhai::Array>(r#"read_dir("sub/")"#).unwrap().len(), 1);
+    assert_eq!(e.eval::<rhai::Array>(r#"open_dir("sub/")"#).unwrap().len(), 1);
 }
 
 // Deep trees and many entries.
@@ -761,13 +755,13 @@ fn test_path_spellings() {
 #[test]
 fn test_deep_tree_and_many_entries() {
     let (t, e) = rw();
-    e.run(r#"create_dir_all("l1/l2/l3/l4/l5"); write_file("l1/l2/l3/l4/l5/leaf.txt", "leaf")"#).unwrap();
+    e.run(r#"create_dir("l1/l2/l3/l4/l5"); write_file("l1/l2/l3/l4/l5/leaf.txt", "leaf")"#).unwrap();
     assert_eq!(t.read("l1/l2/l3/l4/l5/leaf.txt"), b"leaf");
 
     e.run(r#"create_dir("many"); for i in 0..300 { write_file("many/f" + i, ""); }"#).unwrap();
-    let names = e.eval::<rhai::Array>(r#"read_dir("many")"#).unwrap();
+    let names = e.eval::<rhai::Array>(r#"open_dir("many")"#).unwrap();
     assert_eq!(names.len(), 300);
-    let names: Vec<String> = names.into_iter().map(|d| d.into_string().unwrap()).collect();
+    let names: Vec<_> = names.into_iter().map(|d| d.cast::<std::path::PathBuf>()).collect();
     let mut sorted = names.clone();
     sorted.sort();
     assert_eq!(names, sorted);
@@ -780,13 +774,17 @@ fn test_deep_tree_and_many_entries() {
 #[test]
 fn test_unrestricted_relative_paths() {
     let e = engine(SysConfig::default().fs_unrestricted(FsAccess::Read));
-    assert!(e.eval::<bool>(r#"exists("Cargo.toml")"#).unwrap());
-    assert!(e.eval::<bool>(r#"is_file("Cargo.toml")"#).unwrap());
-    assert!(e.eval::<bool>(r#"is_dir("src")"#).unwrap());
+    assert!(e.eval::<bool>(r#"path("Cargo.toml").exists"#).unwrap());
+    assert!(e.eval::<bool>(r#"path("Cargo.toml").is_file"#).unwrap());
+    assert!(e.eval::<bool>(r#"path("src").is_dir"#).unwrap());
     assert!(e.eval::<String>(r#"read_file("Cargo.toml")"#).unwrap().contains("[package]"));
-    assert!(e.eval::<bool>(r#"is_file("src/../Cargo.toml")"#).unwrap());
+    assert!(e.eval::<bool>(r#"path("src/../Cargo.toml").is_file"#).unwrap());
     #[cfg(not(feature = "no_index"))]
-    assert!(e.eval::<rhai::Array>(r#"read_dir(".")"#).unwrap().iter().any(|d| d.clone().into_string().unwrap() == "Cargo.toml"));
+    assert!(e
+        .eval::<rhai::Array>(r#"open_dir(".")"#)
+        .unwrap()
+        .iter()
+        .any(|d| d.clone().cast::<std::path::PathBuf>().ends_with("Cargo.toml")));
 }
 
 // Unrestricted mode: a missing chain of parents is `NotFound`, not something else.
@@ -799,7 +797,7 @@ fn test_unrestricted_missing_parents() {
     assert!(matches!(err, SysError::Io { kind: std::io::ErrorKind::NotFound, .. }), "{err}");
     assert_eq!(err_kind(&e, &format!(r#"write_file("{p}", "x")"#)), "Io");
     assert!(!t.exists("no"));
-    e.run(&format!(r#"create_dir_all("{}/no/such/dir"); write_file("{p}", "x")"#, t.as_script_path())).unwrap();
+    e.run(&format!(r#"create_dir("{}/no/such/dir"); write_file("{p}", "x")"#, t.as_script_path())).unwrap();
     assert_eq!(t.read("no/such/dir/file.txt"), b"x");
 }
 

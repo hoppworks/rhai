@@ -11,9 +11,9 @@ use sys_support::{engine, err_kind, sys_err, TempDir};
 #[test]
 fn test_default_config_denies_fs() {
     let e = engine(SysConfig::default());
-    let mut scripts = vec![r#"read_file("x")"#, r#"write_file("x", "y")"#, r#"exists("x")"#, r#"create_dir("x")"#, r#"remove_file("x")"#];
+    let mut scripts = vec![r#"read_file("x")"#, r#"write_file("x", "y")"#, r#"path("x").exists"#, r#"create_dir("x")"#, r#"remove_file("x")"#];
     #[cfg(not(feature = "no_index"))]
-    scripts.push(r#"read_dir(".")"#);
+    scripts.push(r#"open_dir(".")"#);
     for script in scripts {
         assert_eq!(err_kind(&e, script), "Denied", "{script}");
     }
@@ -60,9 +60,9 @@ fn test_parent_traversal_is_denied() {
     std::fs::create_dir(&root).unwrap();
     let e = engine(SysConfig::default().fs_root(&root, FsAccess::ReadWriteDelete));
 
-    let mut scripts = vec![r#"read_file("../secret.txt")"#, r#"read_file("sub/../../secret.txt")"#, r#"exists("../secret.txt")"#, r#"write_file("../new.txt", "x")"#];
+    let mut scripts = vec![r#"read_file("../secret.txt")"#, r#"read_file("sub/../../secret.txt")"#, r#"path("../secret.txt").exists"#, r#"write_file("../new.txt", "x")"#];
     #[cfg(not(feature = "no_index"))]
-    scripts.push(r#"read_dir("..")"#);
+    scripts.push(r#"open_dir("..")"#);
     for script in scripts {
         assert_eq!(err_kind(&e, script), "Denied", "{script}");
     }
@@ -478,7 +478,6 @@ fn test_error_variants() {
         (SysError::Denied("d".into()), "Denied", "Denied: d"),
         (SysError::Timeout("t".into()), "Timeout", "Timeout: t"),
         (SysError::OutputLimit("o".into()), "OutputLimit", "OutputLimit: o"),
-        (SysError::NotUtf8("n".into()), "NotUtf8", "NotUtf8: n"),
     ];
     for (err, kind, text) in cases {
         assert_eq!(err.kind(), kind);
@@ -541,7 +540,7 @@ fn test_function_metadata() {
         ("get$io_kind", "SysError", "process errors caused by I/O"),
         ("get$op", "SysError", "operation that failed for process I/O errors"),
         ("get$target", "SysError", "resource involved in process I/O failures"),
-        ("get$process", "SysError", "captured output, completion and cleanup diagnostics"),
+        ("get$process", "SysError", "as the map that `run` returns"),
         ("to_string", "SysError", "Convert the error into its message"),
         ("to_debug", "SysError", "debug representation"),
         ("get$id", "Child", "process identifier"),
@@ -628,7 +627,7 @@ fn require_metadata_signature(functions: &[serde_json::Value], name: &str, recei
     assert_eq!(function["returnType"].as_str().unwrap_or_default(), expected_return, "{name} metadata return type is wrong: {function}");
 }
 
-/// Short names such as `run` and `exists` can live in a namespace instead of the global one.
+/// Short names such as `run` and `rename` can live in a namespace instead of the global one.
 #[cfg(not(any(feature = "no_module", feature = "no_index")))]
 #[test]
 fn package_works_as_a_namespace() {
@@ -645,18 +644,15 @@ fn package_works_as_a_namespace() {
         sys::write_file("a.txt", "hello");
         let file = sys::open_file("a.txt", "r");
         let text = file.read_string();
-        let temporary = sys::temp_file();
-        let removed = sys::exists(temporary.path);
-        temporary.remove();
-        removed = removed && !sys::exists(temporary.path);
+        let usable = path("a.txt").exists && (sys::cwd() + "a.txt").is_file;
         let kind = "";
         try { sys::read_file("missing"); } catch (e) { kind = e.kind; }
         let child = sys::start("hostname");
         let ok = child.id > 0 && child.wait().success && sys::run("hostname").success;
-        text == "hello" && kind == "Io" && removed && ok
+        text == "hello" && kind == "Io" && usable && ok
     "#;
     assert!(engine.eval::<bool>(script).unwrap());
-    assert!(engine.compile(r#"exists("a.txt")"#).and_then(|ast| Ok(engine.run_ast(&ast).is_err())).unwrap());
+    assert!(engine.compile(r#"read_file("a.txt")"#).and_then(|ast| Ok(engine.run_ast(&ast).is_err())).unwrap());
 }
 
 // A host that does not inspect the payload still sees the reason.

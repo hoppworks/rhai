@@ -246,6 +246,9 @@ fn too_much_output_stops_the_program_and_keeps_the_beginning() {
             let SysError::Process { report, .. } = error else { panic!("no report") };
             assert!(report.stdout_bytes().len().max(report.stderr_bytes().len()) == 2000, "{script}");
         }
+        let caught = f.map(r#"let p = (); try { run(program, args + ["fill", "1000000"]); } catch (e) { p = e.process; } p"#);
+        assert!(!caught["success"].as_bool().unwrap());
+        assert_eq!(caught["stdout"].clone().into_string().unwrap().len(), 2000);
         // Exactly the limit is fine, one byte more is not.
         let output = r#"let text = ""; text.pad(100, "x"); run(program, args + ["stderr", text], #{max_output: LIMIT}).stderr.bytes"#;
         assert_eq!(f.eval::<INT>(&output.replace("LIMIT", "100")).unwrap(), 100);
@@ -297,7 +300,7 @@ fn killed_child_ends_and_can_be_killed_again() {
         let result = f.map(
             r#"
                 let child = start(program, args + ["beat", beat]);
-                while !exists(beat) { sleep(0.01); }
+                while !path(beat).exists { sleep(0.01); }
                 let running = child.try_wait() == () && child.wait(0.05) == ();
                 child.kill();
                 child.kill();
@@ -323,7 +326,7 @@ fn dropped_child_is_stopped_only_if_the_host_wants_it() {
             let f = Fixture::new(SysConfig::default().process_scope(scope).kill_on_drop(kill));
             // The script ends with an error, which drops the handle as well.
             let _ = f
-                .eval::<Dynamic>(r#"let child = start(program, args + ["beat", beat]); while !exists(beat) { sleep(0.01); } throw 1;"#)
+                .eval::<Dynamic>(r#"let child = start(program, args + ["beat", beat]); while !path(beat).exists { sleep(0.01); } throw 1;"#)
                 .unwrap_err();
             if kill {
                 wait_for(|| !is_beating(&f.file("beat")));
@@ -340,7 +343,7 @@ fn managed_scope_stops_descendants_together_with_the_program() {
         r#"run(program, args + ["parent", "closed", beat, "leave"])"#,
         r#"run(program, args + ["parent", "open", beat, "leave"])"#,
         r#"run(program, args + ["parent", "open", beat, "stay"], #{timeout: 3})"#,
-        r#"let c = start(program, args + ["parent", "open", beat, "stay"]); while !exists(beat) { sleep(0.01); } c.kill(); c.wait()"#,
+        r#"let c = start(program, args + ["parent", "open", beat, "stay"]); while !path(beat).exists { sleep(0.01); } c.kill(); c.wait()"#,
     ] {
         let f = Fixture::scoped(ProcessScope::Managed);
         let result = f.map(script);

@@ -136,7 +136,7 @@ pub struct SysConfig {
     pub(crate) max_timeout: Option<f64>,
     pub(crate) max_output: usize,
     pub(crate) max_file_read: usize,
-    pub(crate) max_walk_entries: usize,
+    pub(crate) max_open_files: usize,
     pub(crate) kill_on_drop: bool,
     pub(crate) allow_batch_files: bool,
     pub(crate) process_scope: ProcessScope,
@@ -154,7 +154,7 @@ impl Default for SysConfig {
             max_timeout: Some(300.0),
             max_output: 8 * 1024 * 1024,
             max_file_read: 8 * 1024 * 1024,
-            max_walk_entries: 100_000,
+            max_open_files: 64,
             kill_on_drop: true,
             allow_batch_files: false,
             process_scope: ProcessScope::DirectChild,
@@ -314,12 +314,11 @@ impl SysConfig {
         self
     }
 
-    /// Maximum number of entries `walk_dir` may return; a larger tree raises
-    /// [`SysError::OutputLimit`][super::SysError::OutputLimit]. The default is 100,000.
-    /// In checked builds, a nonzero Engine array limit may lower this further.
+    /// Maximum number of files that scripts may keep open with `open_file` at the same time,
+    /// counted for all engines that share the package. The default is 64.
     #[must_use]
-    pub const fn max_walk_entries(mut self, entries: usize) -> Self {
-        self.max_walk_entries = entries;
+    pub const fn max_open_files(mut self, files: usize) -> Self {
+        self.max_open_files = files;
         self
     }
 
