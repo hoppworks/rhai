@@ -2,7 +2,7 @@
 //! connections, as far as the host allows. Without a configuration, everything is denied.
 //!
 //! Each part has a feature, `fs`, `env`, `process` and `net`, and all are enabled by default. Each is
-//! also a package of its own, and [`SysPackage`] combines the first three.
+//! also a package of its own, and `SysPackage` combines the first three.
 //!
 //! ```no_run
 //! # #[cfg(all(feature = "fs", feature = "env"))]
@@ -24,7 +24,7 @@
 //! # fn main() {}
 //! ```
 
-#[cfg(not(any(unix, windows)))]
+#[cfg(any(target_family = "wasm", not(any(unix, windows))))]
 compile_error!("only Unix and Windows are supported");
 
 #[cfg(all(
