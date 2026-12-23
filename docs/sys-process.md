@@ -31,14 +31,14 @@ if result.success { print(result.stdout); }
 | `max_output` | 8 MiB | Bytes captured from each output stream. |
 | `process_scope` | `DirectChild` | What is stopped together with the program. |
 | `kill_on_drop` | `true` | Stop a started child when the script drops its handle. |
-| `allow_batch_files` | `false` | Allow `.bat` and `.cmd` files on Windows. |
 
 **An allowed program is not sandboxed.** It has all rights of the host process, and the filesystem
 roots of `SysConfig` do not apply to it.
 
 **Programs.** The script must use exactly the string in the list. Each entry is located once, when
 the package is created: a bare name through the host's `PATH`, a relative path against the current
-directory. Nothing a script does later changes which file runs. Keep allowed programs outside
+directory. Nothing a script does later changes which file runs. Windows batch files (`.bat`, `.cmd`) are
+always refused, because `cmd.exe` could take their arguments for commands. Keep allowed programs outside
 directories the script can write to.
 
 **Environment.** Variables such as `PATH`, `LD_PRELOAD` or `GIT_SSH_COMMAND` can make an allowed

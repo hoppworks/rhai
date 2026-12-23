@@ -486,25 +486,18 @@ mod windows {
     use super::*;
 
     #[test]
-    fn batch_files_need_permission_and_get_safe_arguments() {
+    fn batch_files_are_refused() {
         let dir = TempDir::new();
-        let batch = dir.path().join("echo.cmd");
-        std::fs::write(&batch, "@echo off\r\necho [%1]\r\n").unwrap();
-        let mut scope = Scope::new();
-        scope.push("batch", batch.to_str().unwrap().to_string());
-        scope.push("argument", format!("x&echo injected>{}", dir.path().join("injected").display()));
-        let script = "run(batch, [argument])";
-
-        let config = SysConfig::default().programs(ProgramPolicy::Any).child_env(EnvPolicy::All);
-        let denied = engine(config.clone()).eval_with_scope::<Map>(&mut scope, script).unwrap_err();
-        let EvalAltResult::ErrorRuntime(denied, _) = *denied else { panic!("expected a SysError") };
-        assert!(matches!(denied.cast::<SysError>(), SysError::Denied(_)));
-        for supervision in SCOPES {
-            let engine = engine(config.clone().process_scope(supervision).allow_batch_files(true));
-            let result = engine.eval_with_scope::<Map>(&mut scope, script).unwrap();
-            assert!(result["success"].as_bool().unwrap(), "{result:?}");
-            assert!(result["stdout"].clone().into_string().unwrap().contains("[\"x&echo injected>"), "{result:?}");
-            assert!(!dir.exists("injected"));
+        for name in ["echo.cmd", "echo.BAT"] {
+            let batch = dir.path().join(name);
+            std::fs::write(&batch, "@echo off\r\n").unwrap();
+            let mut scope = Scope::new();
+            scope.push("batch", batch.to_str().unwrap().to_string());
+            for call in ["run(batch)", "run(batch + \" .\")", "start(batch)"] {
+                let error = engine(SysConfig::permissive()).eval_with_scope::<Dynamic>(&mut scope, call).unwrap_err();
+                let EvalAltResult::ErrorRuntime(error, _) = *error else { panic!("expected a SysError") };
+                assert!(matches!(error.cast::<SysError>(), SysError::Denied(_)), "{call}");
+            }
         }
     }
 

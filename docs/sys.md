@@ -4,7 +4,8 @@ The optional `sys` feature adds [`SysPackage`](../src/packages/sys/mod.rs), whic
 to files, environment variables and programs. The host decides what a script gets. Without
 configuration, everything is denied.
 
-The feature needs Rust 1.77.2 and works on Unix and Windows. It cannot be combined with `no_std`,
+The feature works on Unix with the same Rust version as Rhai itself, and on Windows with Rust 1.74 or
+later, which [`cap-std`](https://crates.io/crates/cap-std) needs there. It cannot be combined with `no_std`,
 `no_object` or WASM.
 
 ```rust
