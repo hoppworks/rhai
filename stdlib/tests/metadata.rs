@@ -5,7 +5,8 @@ use rhai::packages::Package;
 use rhai::{Engine, Module, Shared};
 
 /// Every function that a package adds has a description and shows the names of its parameters.
-fn check(package: Shared<Module>, expected: &[&str]) {
+/// `expected` lists them all, so no change to what scripts can call goes unnoticed.
+fn check(package: Shared<Module>, expected: &str) {
     let mut engine = Engine::new_raw();
     engine.register_global_module(package);
     let json = engine.gen_fn_metadata_to_json(false).unwrap();
@@ -32,12 +33,14 @@ fn check(package: Shared<Module>, expected: &[&str]) {
         }
         signatures.push(signature);
     }
-    for signature in expected {
-        assert!(
-            signatures.contains(signature),
-            "`{signature}` is not in {signatures:#?}"
-        );
+    let mut expected: Vec<_> = expected.lines().collect();
+    if cfg!(feature = "no_index") {
+        expected.retain(|line| !line.contains("Blob") && !line.contains("Array"));
+        expected.retain(|line| !line.starts_with("run_raw"));
     }
+    signatures.sort_unstable();
+    expected.sort_unstable();
+    assert_eq!(signatures, expected);
 }
 
 #[cfg(all(feature = "fs", feature = "env", feature = "process"))]
@@ -46,18 +49,7 @@ fn files_environment_variables_and_programs() {
     let package = rhai_stdlib::SysPackage::new(&rhai_stdlib::SysConfig::default()).unwrap();
     check(
         package.as_shared_module(),
-        &[
-            "get$exists(path: &mut PathBuf) -> Result<bool, Box<EvalAltResult>>",
-            "env_var(name: &str) -> Dynamic",
-            "read_file(path: Dynamic) -> Result<String, Box<EvalAltResult>>",
-            "run(program: &str, options: Map) -> Result<Map, Box<EvalAltResult>>",
-            "get$id(child: &mut Child) -> i64",
-            "get$process(err: &mut SysError) -> Dynamic",
-            "kill(child: &mut Child)",
-            "try_wait(child: &mut Child) -> Result<Dynamic, Box<EvalAltResult>>",
-            "wait(child: &mut Child) -> Result<Map, Box<EvalAltResult>>",
-            "wait(child: &mut Child, seconds: Dynamic) -> Result<Dynamic, Box<EvalAltResult>>",
-        ],
+        include_str!("signatures/sys.txt"),
     );
 }
 
@@ -67,18 +59,6 @@ fn tcp_connections() {
     let package = rhai_stdlib::NetPackage::new(&rhai_stdlib::NetConfig::default()).unwrap();
     check(
         package.as_shared_module(),
-        &[
-            "accept(listener: &mut NetListener, seconds: Dynamic) -> Result<NetStream, Box<EvalAltResult>>",
-            "close(listener: &mut NetListener)",
-            "close(stream: &mut NetStream)",
-            "closed(listener: &mut NetListener) -> bool",
-            "closed(stream: &mut NetStream) -> bool",
-            "local_addr(listener: &mut NetListener) -> String",
-            "peer_addr(stream: &mut NetStream) -> String",
-            "shutdown_read(stream: &mut NetStream) -> Result<(), Box<EvalAltResult>>",
-            "shutdown_write(stream: &mut NetStream) -> Result<(), Box<EvalAltResult>>",
-            "get$partial_bytes(err: &mut NetError) -> i64",
-            "connect(address: &str, port: i64) -> Result<NetStream, Box<EvalAltResult>>",
-        ],
+        include_str!("signatures/net.txt"),
     );
 }

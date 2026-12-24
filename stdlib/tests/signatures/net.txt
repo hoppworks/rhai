@@ -1,0 +1,46 @@
+accept(listener: &mut NetListener) -> Result<NetStream, Box<EvalAltResult>>
+accept(listener: &mut NetListener, seconds: Dynamic) -> Result<NetStream, Box<EvalAltResult>>
+close(listener: &mut NetListener)
+close(stream: &mut NetStream)
+closed(listener: &mut NetListener) -> bool
+closed(stream: &mut NetStream) -> bool
+connect(address: &str, port: i64) -> Result<NetStream, Box<EvalAltResult>>
+get$closed(listener: &mut NetListener) -> bool
+get$closed(stream: &mut NetStream) -> bool
+get$io_kind(err: &mut NetError) -> Dynamic
+get$kind(err: &mut NetError) -> ImmutableString
+get$local_addr(listener: &mut NetListener) -> String
+get$message(err: &mut NetError) -> ImmutableString
+get$op(err: &mut NetError) -> ImmutableString
+get$partial_bytes(err: &mut NetError) -> i64
+get$peer_addr(stream: &mut NetStream) -> String
+get$target(err: &mut NetError) -> ImmutableString
+io_kind(err: &mut NetError) -> Dynamic
+kind(err: &mut NetError) -> ImmutableString
+listen(address: &str, port: i64) -> Result<NetListener, Box<EvalAltResult>>
+local_addr(listener: &mut NetListener) -> String
+message(err: &mut NetError) -> ImmutableString
+op(err: &mut NetError) -> ImmutableString
+partial_bytes(err: &mut NetError) -> i64
+peer_addr(stream: &mut NetStream) -> String
+read_blob(stream: &mut NetStream, len: i64) -> Result<Blob, Box<EvalAltResult>>
+read_blob(stream: &mut NetStream, len: i64, seconds: Dynamic) -> Result<Blob, Box<EvalAltResult>>
+read_string(stream: &mut NetStream, len: i64) -> Result<String, Box<EvalAltResult>>
+read_string(stream: &mut NetStream, len: i64, seconds: Dynamic) -> Result<String, Box<EvalAltResult>>
+read_to_end_blob(stream: &mut NetStream, max: i64) -> Result<Blob, Box<EvalAltResult>>
+read_to_end_blob(stream: &mut NetStream, max: i64, seconds: Dynamic) -> Result<Blob, Box<EvalAltResult>>
+read_to_end_string(stream: &mut NetStream, max: i64) -> Result<String, Box<EvalAltResult>>
+read_to_end_string(stream: &mut NetStream, max: i64, seconds: Dynamic) -> Result<String, Box<EvalAltResult>>
+shutdown_read(stream: &mut NetStream) -> Result<(), Box<EvalAltResult>>
+shutdown_write(stream: &mut NetStream) -> Result<(), Box<EvalAltResult>>
+target(err: &mut NetError) -> ImmutableString
+to_debug(err: &mut NetError) -> ImmutableString
+to_string(err: &mut NetError) -> ImmutableString
+write_all_blob(stream: &mut NetStream, data: Blob) -> Result<i64, Box<EvalAltResult>>
+write_all_blob(stream: &mut NetStream, data: Blob, seconds: Dynamic) -> Result<i64, Box<EvalAltResult>>
+write_all_string(stream: &mut NetStream, text: &str) -> Result<i64, Box<EvalAltResult>>
+write_all_string(stream: &mut NetStream, text: &str, seconds: Dynamic) -> Result<i64, Box<EvalAltResult>>
+write_blob(stream: &mut NetStream, data: Blob) -> Result<i64, Box<EvalAltResult>>
+write_blob(stream: &mut NetStream, data: Blob, seconds: Dynamic) -> Result<i64, Box<EvalAltResult>>
+write_string(stream: &mut NetStream, text: &str) -> Result<i64, Box<EvalAltResult>>
+write_string(stream: &mut NetStream, text: &str, seconds: Dynamic) -> Result<i64, Box<EvalAltResult>>

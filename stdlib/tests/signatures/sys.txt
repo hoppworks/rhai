@@ -1,0 +1,75 @@
++(path1: &mut PathBuf, path2: &str) -> Result<PathBuf, Box<EvalAltResult>>
++(path1: &mut PathBuf, path2: PathBuf) -> Result<PathBuf, Box<EvalAltResult>>
++=(path1: &mut PathBuf, path2: &str) -> Result<(), Box<EvalAltResult>>
++=(path1: &mut PathBuf, path2: PathBuf) -> Result<(), Box<EvalAltResult>>
+append(path1: &mut PathBuf, path2: &str) -> Result<(), Box<EvalAltResult>>
+append(path1: &mut PathBuf, path2: PathBuf) -> Result<(), Box<EvalAltResult>>
+append_file(path: Dynamic, data: &str) -> Result<(), Box<EvalAltResult>>
+append_file(path: Dynamic, data: Blob) -> Result<(), Box<EvalAltResult>>
+bytes(file: &mut FileHandle) -> Result<i64, Box<EvalAltResult>>
+canonicalize(path: &mut PathBuf) -> Result<PathBuf, Box<EvalAltResult>>
+copy_file(from: Dynamic, to: Dynamic) -> Result<(), Box<EvalAltResult>>
+create_dir(path: Dynamic) -> Result<(), Box<EvalAltResult>>
+cwd() -> Result<PathBuf, Box<EvalAltResult>>
+env_var(name: &str) -> Dynamic
+env_vars() -> Map
+get$exists(path: &mut PathBuf) -> Result<bool, Box<EvalAltResult>>
+get$id(child: &mut Child) -> i64
+get$io_kind(err: &mut SysError) -> Dynamic
+get$is_absolute(path: &mut PathBuf) -> bool
+get$is_dir(path: &mut PathBuf) -> Result<bool, Box<EvalAltResult>>
+get$is_file(path: &mut PathBuf) -> Result<bool, Box<EvalAltResult>>
+get$is_relative(path: &mut PathBuf) -> bool
+get$is_symlink(path: &mut PathBuf) -> Result<bool, Box<EvalAltResult>>
+get$kind(err: &mut SysError) -> ImmutableString
+get$message(err: &mut SysError) -> ImmutableString
+get$op(err: &mut SysError) -> Dynamic
+get$process(err: &mut SysError) -> Dynamic
+get$target(err: &mut SysError) -> Dynamic
+kill(child: &mut Child)
+metadata(path: Dynamic) -> Result<Map, Box<EvalAltResult>>
+open_dir(path: Dynamic) -> Result<Array, Box<EvalAltResult>>
+open_file(path: Dynamic) -> Result<FileHandle, Box<EvalAltResult>>
+open_file(path: Dynamic, mode: &str) -> Result<FileHandle, Box<EvalAltResult>>
+path(path: &str) -> Result<PathBuf, Box<EvalAltResult>>
+position(file: &mut FileHandle) -> Result<i64, Box<EvalAltResult>>
+push(path1: &mut PathBuf, path2: &str) -> Result<(), Box<EvalAltResult>>
+push(path1: &mut PathBuf, path2: PathBuf) -> Result<(), Box<EvalAltResult>>
+read_blob(file: FileHandle) -> Result<Blob, Box<EvalAltResult>>
+read_blob(file: FileHandle, len: i64) -> Result<Blob, Box<EvalAltResult>>
+read_file(path: Dynamic) -> Result<String, Box<EvalAltResult>>
+read_file_blob(path: Dynamic) -> Result<Blob, Box<EvalAltResult>>
+read_from_file(blob: &mut Blob, file: FileHandle) -> Result<i64, Box<EvalAltResult>>
+read_string(file: FileHandle) -> Result<String, Box<EvalAltResult>>
+read_string(file: FileHandle, len: i64) -> Result<String, Box<EvalAltResult>>
+remove_dir(path: Dynamic) -> Result<(), Box<EvalAltResult>>
+remove_dir_all(path: Dynamic) -> Result<(), Box<EvalAltResult>>
+remove_file(path: Dynamic) -> Result<(), Box<EvalAltResult>>
+rename(from: Dynamic, to: Dynamic) -> Result<(), Box<EvalAltResult>>
+run(program: &str) -> Result<Map, Box<EvalAltResult>>
+run(program: &str, args: Array) -> Result<Map, Box<EvalAltResult>>
+run(program: &str, args: Array, options: Map) -> Result<Map, Box<EvalAltResult>>
+run(program: &str, options: Map) -> Result<Map, Box<EvalAltResult>>
+run_raw(program: &str) -> Result<Map, Box<EvalAltResult>>
+run_raw(program: &str, args: Array) -> Result<Map, Box<EvalAltResult>>
+run_raw(program: &str, args: Array, options: Map) -> Result<Map, Box<EvalAltResult>>
+run_raw(program: &str, options: Map) -> Result<Map, Box<EvalAltResult>>
+seek(file: &mut FileHandle, pos: i64) -> Result<i64, Box<EvalAltResult>>
+set_file_len(file: &mut FileHandle, len: i64) -> Result<i64, Box<EvalAltResult>>
+start(program: &str) -> Result<Child, Box<EvalAltResult>>
+start(program: &str, args: Array) -> Result<Child, Box<EvalAltResult>>
+start(program: &str, args: Array, options: Map) -> Result<Child, Box<EvalAltResult>>
+start(program: &str, options: Map) -> Result<Child, Box<EvalAltResult>>
+to_debug(err: &mut SysError) -> ImmutableString
+to_debug(path: &mut PathBuf) -> ImmutableString
+to_string(err: &mut SysError) -> ImmutableString
+to_string(path: &mut PathBuf) -> ImmutableString
+truncate_file(file: &mut FileHandle) -> Result<i64, Box<EvalAltResult>>
+try_wait(child: &mut Child) -> Result<Dynamic, Box<EvalAltResult>>
+wait(child: &mut Child) -> Result<Map, Box<EvalAltResult>>
+wait(child: &mut Child, seconds: Dynamic) -> Result<Dynamic, Box<EvalAltResult>>
+write(file: &mut FileHandle, data: &str) -> Result<i64, Box<EvalAltResult>>
+write(file: &mut FileHandle, data: Blob) -> Result<i64, Box<EvalAltResult>>
+write_file(path: Dynamic, data: &str) -> Result<(), Box<EvalAltResult>>
+write_file(path: Dynamic, data: Blob) -> Result<(), Box<EvalAltResult>>
+write_to_file(blob: &mut Blob, file: FileHandle) -> Result<i64, Box<EvalAltResult>>
