@@ -286,6 +286,9 @@ fn a_short_read_uses_little_memory() {
 fn the_host_limits_every_read() {
     let config = NetConfig::default().max_read_bytes(2);
     let (mut script, peer) = connected(config.clone());
+    // A looser limit of the engine changes nothing.
+    #[cfg(not(feature = "unchecked"))]
+    script.engine.set_max_string_size(100);
     let (mut other, address) = listening(config);
     let client = TcpStream::connect(address).unwrap();
     other.eval::<()>("let s = accept(l);");
@@ -329,6 +332,26 @@ fn the_host_limits_every_write() {
         script.eval::<()>("close(s)");
         assert_eq!(read_to_end(peer), b"abc");
     }
+}
+
+/// One write does not wait until everything fits.
+#[cfg(unix)]
+#[test]
+fn one_write_may_take_less_than_given() {
+    let (mut script, peer) = connected(NetConfig::default());
+    let data = "x".repeat(1024 * 1024);
+    script.scope.push("data", data.clone());
+    // The peer does not read, so the buffers of the system fill up.
+    let mut sent = 0;
+    loop {
+        let count = script.eval::<INT>("write_string(s, data)") as usize;
+        sent += count;
+        if count < data.len() {
+            break;
+        }
+    }
+    script.eval::<()>("close(s)");
+    assert_eq!(read_to_end(&peer).len(), sent);
 }
 
 #[test]
@@ -398,6 +421,16 @@ fn each_direction_can_be_shut_down_alone_and_twice() {
     assert_eq!(read_to_end(&peer), b"still here");
 }
 
+/// A script that only wants to say goodbye does not care that the peer has already gone.
+#[cfg(unix)]
+#[test]
+fn shutting_down_after_the_peer_broke_off_is_no_error() {
+    let (mut script, peer) = connected(NetConfig::default());
+    reset(peer);
+    assert_eq!(script.error("read_string(s, 9)").kind(), "Io");
+    script.eval::<()>("shutdown_write(s); shutdown_read(s); close(s);");
+}
+
 /// The address stays known, for example for a log, after either side has closed the connection.
 #[test]
 fn the_address_of_a_peer_stays_known() {
@@ -428,30 +461,35 @@ fn listener_accepts_one_peer_after_the_other() {
     }
 }
 
+/// Break off a connection without the usual goodbye.
+#[cfg(unix)]
+fn reset(peer: TcpStream) {
+    use std::os::unix::io::AsRawFd;
+
+    let linger = libc::linger {
+        l_onoff: 1,
+        l_linger: 0,
+    };
+    // SAFETY: the socket is open and `linger` is readable for the given size.
+    let result = unsafe {
+        libc::setsockopt(
+            peer.as_raw_fd(),
+            libc::SOL_SOCKET,
+            libc::SO_LINGER,
+            std::ptr::addr_of!(linger).cast(),
+            std::mem::size_of_val(&linger) as libc::socklen_t,
+        )
+    };
+    assert_eq!(result, 0);
+}
+
 /// Anybody who may connect can also break off, and that must not end a script that serves others.
 #[cfg(unix)]
 #[test]
 fn a_peer_that_breaks_off_does_not_disturb_the_listener() {
-    use std::os::unix::io::AsRawFd;
-
     let (mut script, address) = listening(NetConfig::default());
     for _ in 0..3 {
-        let peer = TcpStream::connect(address).unwrap();
-        let reset = libc::linger {
-            l_onoff: 1,
-            l_linger: 0,
-        };
-        // SAFETY: the socket is open and `reset` is readable for the given size.
-        let result = unsafe {
-            libc::setsockopt(
-                peer.as_raw_fd(),
-                libc::SOL_SOCKET,
-                libc::SO_LINGER,
-                std::ptr::addr_of!(reset).cast(),
-                std::mem::size_of_val(&reset) as libc::socklen_t,
-            )
-        };
-        assert_eq!(result, 0);
+        reset(TcpStream::connect(address).unwrap());
     }
     let mut peer = TcpStream::connect(address).unwrap();
     peer.write_all(b"hi").unwrap();
@@ -521,6 +559,8 @@ fn waiting_ends_at_the_time_limit() {
     }
     peer.write_all(b"abc").unwrap();
     let error = script.error("read_to_end_string(s, 9)");
+    script.scope.push("error", error.clone());
+    assert_eq!(script.eval::<INT>("partial_bytes(error)"), 3);
     assert_eq!(
         (error.op(), error.partial_bytes()),
         ("read_to_end_string", 3)
@@ -533,6 +573,28 @@ fn waiting_ends_at_the_time_limit() {
     }
     let elapsed = started.elapsed();
     assert!(elapsed >= 5 * limit && elapsed < Duration::from_secs(20));
+}
+
+/// Waiting for a slow peer must not keep the processor busy.
+#[cfg(unix)]
+#[test]
+fn waiting_costs_little() {
+    fn busy() -> Duration {
+        let mut time = std::mem::MaybeUninit::<libc::timespec>::uninit();
+        // SAFETY: `time` is writable.
+        let result =
+            unsafe { libc::clock_gettime(libc::CLOCK_THREAD_CPUTIME_ID, time.as_mut_ptr()) };
+        assert_eq!(result, 0);
+        // SAFETY: the call has succeeded and filled it.
+        let time = unsafe { time.assume_init() };
+        Duration::new(time.tv_sec as u64, time.tv_nsec as u32)
+    }
+    let (mut script, _peer) =
+        connected(NetConfig::default().read_timeout(Duration::from_millis(500)));
+    let before = busy();
+    assert_eq!(script.error("read_string(s, 9)").kind(), "Timeout");
+    let used = busy() - before;
+    assert!(used < Duration::from_millis(100), "{used:?}");
 }
 
 #[cfg(not(feature = "no_float"))]
@@ -629,18 +691,22 @@ fn limits_of_the_engine_apply_as_well() {
     // Replacing invalid UTF-8 makes the text longer than what was read.
     let error = script.error("read_to_end_string(s, 9)");
     assert_eq!((error.kind(), error.partial_bytes()), ("ResourceLimit", 3));
-    assert!(script
-        .engine
-        .run_with_scope(&mut script.scope, "write_string(s, data)")
-        .is_err());
+    for call in ["write_string(s, data)", "write_all_string(s, data)"] {
+        assert_eq!(script.error(call).kind(), "ResourceLimit", "{call}");
+    }
 
     #[cfg(not(feature = "no_index"))]
     {
         script.engine.set_max_array_size(2);
-        peer.write_all(b"xyz").unwrap();
+        peer.write_all(b"xyzab").unwrap();
         // One byte is left from above.
         let blob = script.eval::<rhai::Blob>("read_to_end_blob(s, 9)");
         assert_eq!(blob, b"\xffx");
+        assert_eq!(script.eval::<rhai::Blob>("read_blob(s, 9)"), b"yz");
+        script.scope.push("bytes", vec![0_u8; 3]);
+        for call in ["write_blob(s, bytes)", "write_all_blob(s, bytes)"] {
+            assert_eq!(script.error(call).kind(), "ResourceLimit", "{call}");
+        }
     }
 }
 
@@ -655,23 +721,22 @@ fn closing_ends_a_call_in_another_thread() {
         .accept_timeout(minute);
     let (streaming, mut peer) = connected(config.clone());
     peer.write_all(b"a").unwrap();
-    let (listening, _) = listening(config);
+    let (listening, _) = listening(config.clone());
+    let (sending, receiver) = connected(config);
     for (script, handle, call) in [
         (&listening, "l", "accept(h)"),
         (&streaming, "s", "read_to_end_string(h, 9)"),
-        (
-            &connected(NetConfig::default().write_timeout(minute)).0,
-            "s",
-            "loop { write_all_string(h, data); }",
-        ),
+        // The receiver does not read, so the buffers of the system fill up.
+        (&sending, "s", "loop { sent += write_all_string(h, data); }"),
     ] {
         let mut scope = Scope::new();
         scope.push_dynamic("h", script.scope.get(handle).unwrap().clone());
         scope.push("data", "x".repeat(1024 * 1024));
+        scope.push("sent", INT::from(0));
         let mut waiting = scope.clone();
         let started = Instant::now();
         let error = std::thread::scope(|threads| {
-            let call = threads.spawn(move || script.engine.run_with_scope(&mut waiting, call));
+            let call = threads.spawn(|| script.engine.run_with_scope(&mut waiting, call));
             std::thread::sleep(Duration::from_millis(200));
             script
                 .engine
@@ -682,6 +747,10 @@ fn closing_ends_a_call_in_another_thread() {
         assert_eq!(error.kind(), "Io", "{call}: {error}");
         if call.contains("read") {
             assert_eq!(error.partial_bytes(), 1);
+        }
+        if call.contains("write") {
+            let sent = waiting.get_value::<INT>("sent").unwrap() as usize;
+            assert_eq!(read_to_end(&receiver).len(), sent + error.partial_bytes());
         }
         assert!(started.elapsed() < minute / 2, "{call}");
     }
@@ -700,6 +769,8 @@ fn errors_can_be_inspected() {
     assert!(inspected);
     let expected = "Denied: cannot connect `127.0.0.1:9`: the host does not allow this endpoint";
     assert_eq!(script.eval::<String>("message(e)"), expected);
+    let debug = script.eval::<String>("to_debug(e)");
+    assert!(debug.starts_with("NetError {"), "{debug}");
 
     // A host that does not inspect the error still sees the reason.
     let error = script.engine.run(r#"connect("127.0.0.1", 9)"#).unwrap_err();
@@ -710,6 +781,7 @@ fn errors_can_be_inspected() {
     let script = r#"let a = "ab"; for i in 0..16 { a += a; } connect(a, 9)"#;
     let error = net_error(Engine::run(&engine(&NetConfig::default()), script).unwrap_err());
     assert!(error.to_string().len() < 5000);
+    assert!(error.target().starts_with("abab") && error.target().ends_with("...:9"));
 }
 
 /// The names `connect` and `listen` can live in a namespace instead of the global one.
