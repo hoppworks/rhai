@@ -1,6 +1,5 @@
 //! Windows parts of process execution: program lookup and Job objects.
 
-use crate::sys::report::ProcessExit;
 use std::ffi::OsString;
 use std::io;
 use std::mem::{size_of, zeroed};
@@ -11,6 +10,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus};
 use std::ptr::{null, null_mut};
 use windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE;
+use windows_sys::Win32::System::Console::GetConsoleWindow;
 use windows_sys::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, Thread32First, Thread32Next, TH32CS_SNAPTHREAD, THREADENTRY32,
 };
@@ -22,7 +22,7 @@ use windows_sys::Win32::System::JobObjects::{
 };
 use windows_sys::Win32::System::SystemInformation::{GetSystemDirectoryW, GetWindowsDirectoryW};
 use windows_sys::Win32::System::Threading::{
-    OpenThread, ResumeThread, CREATE_SUSPENDED, THREAD_SUSPEND_RESUME,
+    OpenThread, ResumeThread, CREATE_NO_WINDOW, CREATE_SUSPENDED, THREAD_SUSPEND_RESUME,
 };
 
 fn system_directory(query: unsafe extern "system" fn(*mut u16, u32) -> u32) -> Option<PathBuf> {
@@ -38,9 +38,10 @@ fn system_directory(query: unsafe extern "system" fn(*mut u16, u32) -> u32) -> O
 ///
 /// Neither the script's environment nor the current directory takes part in the search,
 /// because a script may be able to influence both.
-pub(crate) fn locate_program(name: &str, _fixed: bool) -> io::Result<PathBuf> {
+pub(crate) fn locate_program(name: &str) -> io::Result<PathBuf> {
     let invalid = |message| io::Error::new(io::ErrorKind::InvalidInput, message);
-    if name.is_empty() || name.contains('\0') || name.ends_with(['\\', '/']) {
+    let has_name = Path::new(name).file_name().is_some() && !name.ends_with(['\\', '/']);
+    if !has_name || name.contains('\0') {
         return Err(invalid("the program has no valid file name"));
     }
     let has_extension = Path::new(name).extension().is_some();
@@ -81,13 +82,6 @@ pub(crate) fn locate_program(name: &str, _fixed: bool) -> io::Result<PathBuf> {
         })
 }
 
-/// Windows programs get the path they were started with.
-pub(crate) fn set_name(_command: &mut Command, _program: &str) {}
-
-pub(crate) fn exit_of(status: ExitStatus) -> ProcessExit {
-    ProcessExit::Code(status.code().unwrap_or_default())
-}
-
 /// Windows keeps nothing of a process once its handles are closed.
 pub(crate) fn reap_later(_child: &mut Child) {}
 
@@ -98,12 +92,17 @@ pub(crate) struct Scope {
 
 impl Scope {
     pub(crate) fn spawn(command: &mut Command, managed: bool) -> io::Result<(Child, Self)> {
+        // For a host without a console, Windows would open one for every program.
+        // SAFETY: the function has no requirements.
+        let has_console = !unsafe { GetConsoleWindow() }.is_null();
+        let flags = if has_console { 0 } else { CREATE_NO_WINDOW };
         if !managed {
-            return Ok((command.spawn()?, Self { job: None }));
+            let child = command.creation_flags(flags).spawn()?;
+            return Ok((child, Self { job: None }));
         }
         let job = create_job()?;
         // The child must not start other processes before it belongs to the job.
-        let mut child = command.creation_flags(CREATE_SUSPENDED).spawn()?;
+        let mut child = command.creation_flags(flags | CREATE_SUSPENDED).spawn()?;
         // SAFETY: both handles are open.
         let assigned =
             check(unsafe { AssignProcessToJobObject(job.as_raw_handle(), child.as_raw_handle()) });

@@ -15,7 +15,7 @@ pub fn reg(name: &str, comments: &[&str], params: &[&str]) -> FuncRegistration {
 
 /// Start a registration for a method that does not change its object, only what the object stands
 /// for. Methods work without a namespace even if the package is registered as a static module.
-#[cfg(any(feature = "fs", feature = "process", feature = "net"))]
+#[cfg(feature = "fs")]
 #[must_use]
 pub fn method(name: &str, comments: &[&str], params: &[&str]) -> FuncRegistration {
     reg(name, comments, params)
@@ -23,25 +23,33 @@ pub fn method(name: &str, comments: &[&str], params: &[&str]) -> FuncRegistratio
         .with_purity(true)
 }
 
-/// The engine's limit for strings, where 0 means none.
-#[cfg(any(feature = "fs", feature = "process", feature = "net"))]
-#[allow(unused_variables)]
-pub fn max_string(ctx: &rhai::NativeCallContext) -> usize {
-    #[cfg(not(feature = "unchecked"))]
-    return ctx.engine().max_string_size();
-    #[cfg(feature = "unchecked")]
-    0
+/// Start a registration for a property that is read from the object.
+#[cfg(feature = "fs")]
+#[must_use]
+pub fn property(name: &str, comments: &[&str], params: &[&str]) -> FuncRegistration {
+    method(&format!("get${name}"), comments, params)
 }
 
-/// The engine's limit for arrays and BLOBs, where 0 means none.
-#[cfg(all(
-    any(feature = "fs", feature = "process", feature = "net"),
-    not(feature = "no_index")
-))]
-#[allow(unused_variables)]
-pub fn max_array(ctx: &rhai::NativeCallContext) -> usize {
-    #[cfg(not(feature = "unchecked"))]
-    return ctx.engine().max_array_size();
-    #[cfg(feature = "unchecked")]
-    0
+/// Register functions that use the state of their package. They are written like ordinary functions,
+/// and their names, parameters and comments become the metadata. `name[ctx](...)` also gives a
+/// function the context of its call.
+#[cfg(any(feature = "fs", feature = "env", feature = "net"))]
+macro_rules! functions {
+    ($register:ident, $module:ident, $state:ident; $(
+        $(#[doc = $doc:literal])*
+        fn $name:ident $([$ctx:ident])? ($($arg:ident: $ty:ty),*) -> $ret:ty $body:block
+    )*) => {$({
+        let shared = $state.clone();
+        let comments = &[$(concat!("///", $doc)),*];
+        let params = &[$(concat!(stringify!($arg), ": ", stringify!($ty)),)* stringify!($ret)];
+        $register(stringify!($name), comments, params).set_into_module(
+            $module,
+            move |$($ctx: rhai::NativeCallContext,)? $($arg: $ty),*| -> $ret {
+                let $state = &shared;
+                $body
+            },
+        );
+    })*};
 }
+#[cfg(any(feature = "fs", feature = "env", feature = "net"))]
+pub(crate) use functions;

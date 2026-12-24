@@ -57,7 +57,8 @@ pub enum ProgramPolicy {
     /// program string the script passes, so a list entry may be a bare name or a path.
     ///
     /// Each entry is located once, when the package is created: a bare name through the
-    /// host's `PATH`, a relative path against the current directory. Nothing a script does
+    /// host's `PATH`, on Windows first next to the host program and in the system directories, a
+    /// relative path against the current directory. Nothing a script does
     /// later changes which file runs. Keep the located files outside directories the script
     /// may write to.
     AllowList(Vec<String>),
@@ -65,27 +66,15 @@ pub enum ProgramPolicy {
     Any,
 }
 
-/// Process lifetime policy selected by the host.
+/// What is stopped together with a program.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 #[non_exhaustive]
 pub enum ProcessScope {
-    /// The supervisor owns only the direct child process.
+    /// Only the program itself.
     #[default]
     DirectChild,
-    /// The supervisor owns the child and its managed worker scope.
+    /// Also the processes it has started, except those that leave its process group on Unix.
     Managed,
-}
-
-impl ProgramPolicy {
-    /// May the program be run under this policy?
-    #[must_use]
-    pub fn allows(&self, program: &str) -> bool {
-        match self {
-            Self::None => false,
-            Self::AllowList(list) => list.iter().any(|p| p == program),
-            Self::Any => true,
-        }
-    }
 }
 
 /// One filesystem root a script may access.
@@ -167,13 +156,6 @@ impl Default for SysConfig {
 }
 
 impl SysConfig {
-    /// Select the host-owned process lifetime scope. Defaults to [`ProcessScope::DirectChild`].
-    #[must_use]
-    pub const fn process_scope(mut self, scope: ProcessScope) -> Self {
-        self.process_scope = scope;
-        self
-    }
-
     /// A configuration that allows everything: the whole filesystem with
     /// [`FsAccess::ReadWriteDelete`], every environment variable and every program, without
     /// a time limit.
@@ -263,9 +245,10 @@ impl SysConfig {
         self
     }
 
-    /// Longest time a script can block in one `run` or `wait` call. The default is
+    /// Longest time a program runs in one `run` call, or one `wait` call waits. The default is
     /// 300 seconds. `None` removes the ceiling. It also bounds
-    /// [`default_timeout`][Self::default_timeout].
+    /// [`default_timeout`][Self::default_timeout]. Stopping a program can take up to two seconds
+    /// more.
     ///
     /// A script that asks `run` for more, or for no limit with `timeout: ()`, gets this
     /// ceiling. [`Engine::on_progress`][rhai::Engine::on_progress] cannot interrupt a call
@@ -297,9 +280,9 @@ impl SysConfig {
     }
 
     /// Maximum number of bytes one read may take from a file. The default is 8 MiB. `read_file` and
-    /// `read_file_blob` raise an `OutputLimit` error for a larger file; a file-handle read
-    /// returns at most this many bytes. For file handles in checked builds,
-    /// a nonzero Engine string or array limit may lower this cap further.
+    /// `read_file_blob` raise an `OutputLimit` error for a larger file, and so does a file handle
+    /// that reads to the end. A read with a length stops at this many bytes. For file handles, the
+    /// engine's limit for strings or arrays may lower it further.
     #[must_use]
     pub const fn max_file_read(mut self, bytes: usize) -> Self {
         self.max_file_read = bytes;
@@ -318,6 +301,13 @@ impl SysConfig {
     #[must_use]
     pub const fn kill_on_drop(mut self, kill: bool) -> Self {
         self.kill_on_drop = kill;
+        self
+    }
+
+    /// Set what is stopped together with a program. The default is [`ProcessScope::DirectChild`].
+    #[must_use]
+    pub const fn process_scope(mut self, scope: ProcessScope) -> Self {
+        self.process_scope = scope;
         self
     }
 }

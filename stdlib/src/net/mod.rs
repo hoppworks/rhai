@@ -7,18 +7,18 @@ mod stream;
 
 pub use config::NetConfig;
 pub use error::NetError;
-pub use listener::NetListener;
-pub use stream::NetStream;
 
-use crate::limit::{shorten, Slot, Slots};
-use crate::register::reg;
+use crate::limit::{seconds, shorten, Slot, Slots};
+use crate::register::{functions, reg};
 use crate::RhaiResultOf;
+use listener::NetListener;
 use rhai::packages::Package;
 use rhai::{Dynamic, Module, Shared, INT};
 use std::io;
 use std::net::{IpAddr, SocketAddr, TcpListener, TcpStream};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
+use stream::NetStream;
 
 /// Gives scripts access to TCP connections.
 ///
@@ -34,7 +34,7 @@ use std::time::{Duration, Instant};
 /// NetPackage::new(&config)?.register_into_engine(&mut engine);
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
-#[derive(Clone)]
+#[derive(Debug, Clone)]
 pub struct NetPackage(Shared<Module>);
 
 impl NetPackage {
@@ -78,7 +78,7 @@ impl State {
 }
 
 fn register(module: &mut Module, config: &NetConfig) {
-    let state = Arc::new(State {
+    let state = &Arc::new(State {
         config: config.clone(),
         handles: Slots::default(),
     });
@@ -86,53 +86,38 @@ fn register(module: &mut Module, config: &NetConfig) {
     stream::register(module);
     listener::register(module);
 
-    let st = state.clone();
-    reg(
-        "connect",
-        &[
-            "/// Connect to a numeric IP address and port that the host allows.",
-            "///",
-            "/// # Example",
-            "///",
-            "/// ```rhai",
-            "/// let stream = connect(\"127.0.0.1\", 7000);",
-            "/// ```",
-        ],
-        &["address: &str", "port: INT", "RhaiResultOf<NetStream>"],
-    )
-    .set_into_module(
-        module,
-        move |address: &str, port: INT| -> RhaiResultOf<NetStream> {
-            let endpoint = granted("connect", address, port, &st.config.connect)?;
-            let slot = st.reserve("connect", endpoint)?;
-            let socket = TcpStream::connect_timeout(&endpoint, st.config.connect_timeout)
+    functions! { reg, module, state;
+        /// Connect to a numeric IP address and port that the host allows.
+        ///
+        /// # Example
+        ///
+        /// ```rhai
+        /// let stream = connect("127.0.0.1", 7000);
+        /// ```
+        fn connect(address: &str, port: INT) -> RhaiResultOf<NetStream> {
+            let endpoint = granted("connect", address, port, &state.config.connect)?;
+            let slot = state.reserve("connect", endpoint)?;
+            let socket = TcpStream::connect_timeout(&endpoint, state.config.connect_timeout)
                 .map_err(|e| NetError::io("connect", endpoint.to_string(), &e))?;
-            Ok(NetStream::new(socket, endpoint, slot, &st, "connect")?)
-        },
-    );
-
-    reg(
-        "listen",
-        &[
-            "/// Listen on a numeric IP address and port that the host allows. Port 0 lets the operating",
-            "/// system select a port, which `local_addr` then shows.",
-            "///",
-            "/// # Example",
-            "///",
-            "/// ```rhai",
-            "/// let listener = listen(\"127.0.0.1\", 0);",
-            "/// print(listener.local_addr);",
-            "/// ```",
-        ],
-        &["address: &str", "port: INT", "RhaiResultOf<NetListener>"],
-    )
-    .set_into_module(module, move |address: &str, port: INT| -> RhaiResultOf<NetListener> {
-        let endpoint = granted("listen", address, port, &state.config.listen)?;
-        let slot = state.reserve("listen", endpoint)?;
-        TcpListener::bind(endpoint)
-            .and_then(|socket| NetListener::new(socket, slot, &state))
-            .map_err(|e| NetError::io("listen", endpoint.to_string(), &e).into())
-    });
+            Ok(NetStream::new(socket, endpoint, slot, state, "connect")?)
+        }
+        /// Listen on a numeric IP address and port that the host allows. Port 0 lets the operating
+        /// system select a port, which `local_addr` then shows.
+        ///
+        /// # Example
+        ///
+        /// ```rhai
+        /// let listener = listen("127.0.0.1", 0);
+        /// print(listener.local_addr);
+        /// ```
+        fn listen(address: &str, port: INT) -> RhaiResultOf<NetListener> {
+            let endpoint = granted("listen", address, port, &state.config.listen)?;
+            let slot = state.reserve("listen", endpoint)?;
+            TcpListener::bind(endpoint)
+                .and_then(|socket| NetListener::new(socket, slot, state))
+                .map_err(|e| NetError::io("listen", endpoint.to_string(), &e).into())
+        }
+    }
 }
 
 /// Turn a script's address and port into an endpoint, if the host allows it.
@@ -166,20 +151,13 @@ fn deadline(
 ) -> Result<Instant, NetError> {
     let limit = match timeout {
         None => host_limit,
-        Some(value) => {
-            let seconds = value.as_int().map(|n| n as f64);
-            #[cfg(not(feature = "no_float"))]
-            let seconds = seconds.or_else(|_| value.as_float().map(|n| n as f64));
-            seconds
-                .ok()
-                .and_then(|n| Duration::try_from_secs_f64(n).ok())
-                .filter(|timeout| !timeout.is_zero())
-                .ok_or_else(|| {
-                    let message = "the timeout must be a positive number of seconds";
-                    NetError::invalid(op, target.to_string(), message)
-                })?
-                .min(host_limit)
-        }
+        Some(value) => seconds(&value)
+            .filter(|timeout| !timeout.is_zero())
+            .ok_or_else(|| {
+                let message = "the timeout must be a positive number of seconds";
+                NetError::invalid(op, target.to_string(), message)
+            })?
+            .min(host_limit),
     };
     let now = Instant::now();
     Ok(now.checked_add(limit).unwrap_or(now))
@@ -202,16 +180,12 @@ fn retry<T>(deadline: Instant, mut attempt: impl FnMut() -> io::Result<T>) -> io
         match attempt() {
             Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
                 std::thread::sleep(pause.min(remaining));
-                pause = (pause * 2).min(Duration::from_millis(2));
+                pause = (pause * 5 / 4).min(Duration::from_millis(2));
             }
             Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
             result => return result,
         }
     }
-}
-
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 fn closed() -> io::Error {

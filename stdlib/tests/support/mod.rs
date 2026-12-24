@@ -18,8 +18,9 @@ pub fn engine(config: SysConfig) -> Engine {
     engine
 }
 
-/// Run one test again in a process that sees only `vars`. Returns `true` in that process, which
-/// then does the actual checks, and `false` in the original one once they have passed.
+/// Run one test again in a process that sees only `vars` and has something to read as its input.
+/// Returns `true` in that process, which then does the actual checks, and `false` in the original
+/// one once they have passed.
 pub fn run_env_fixture(test_name: &str, vars: &[(&str, OsString)]) -> bool {
     const MARKER: &str = "RHAI_SYS_ENV_FIXTURE";
     if std::env::var_os(MARKER).is_some() {
@@ -30,6 +31,7 @@ pub fn run_env_fixture(test_name: &str, vars: &[(&str, OsString)]) -> bool {
         .env_clear()
         .env(MARKER, "1")
         .envs(vars.iter().map(|(name, value)| (name, value)))
+        .stdin(std::fs::File::open("Cargo.toml").unwrap())
         .output()
         .unwrap();
     let stdout = String::from_utf8_lossy(&output.stdout);

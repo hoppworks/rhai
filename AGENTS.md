@@ -61,6 +61,8 @@ them in the Grain VM. See the [Grain `AGENTS.md`](src/grain/AGENTS.md).
   `cargo test --features bin-features` also enables the CLI/debugging-related features used by the documented test suite.
 * For changes to procedural macros, test both codegen crates:
   `cd codegen && cargo test --features metadata`.
+* `cargo test` leaves out `stdlib`. For changes to it, or to anything it uses:
+  `cargo test -p rhai-stdlib --tests`.
 * For `no-std` changes, use the nightly compiler to build and test the sample:
   `cd no_std/no_std_test && cargo +nightly run`.
 * Cargo may fetch the optional `no-std-compat` GitLab dependency even when `no_std` is disabled.

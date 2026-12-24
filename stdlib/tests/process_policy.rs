@@ -6,22 +6,16 @@ mod support;
 #[cfg(all(unix, feature = "fs"))]
 use {rhai_stdlib::FsAccess, support::TempDir};
 
-use rhai::{Engine, EvalAltResult};
 #[cfg(unix)]
 use rhai_stdlib::EnvPolicy;
-use rhai_stdlib::{ProgramPolicy, SysConfig, SysError};
-use support::engine;
+#[cfg(unix)]
+use rhai_stdlib::SysError;
+use rhai_stdlib::{ProgramPolicy, SysConfig};
+use support::{engine, sys_err as error};
 
 /// Cargo sets this variable for every test process, so it stands for a host secret.
 #[cfg(unix)]
 const HOST_VAR: &str = "CARGO_PKG_NAME";
-
-fn error(engine: &Engine, script: &str) -> SysError {
-    match engine.run(script).expect_err(script).unwrap_inner() {
-        EvalAltResult::ErrorRuntime(value, _) => value.clone().try_cast().expect("a SysError"),
-        other => panic!("`{script}` raised {other:?}"),
-    }
-}
 
 #[cfg(unix)]
 fn allow(names: &[&str]) -> SysConfig {
@@ -117,6 +111,97 @@ fn script_cannot_replace_an_allowed_program() {
     }
 }
 
+/// The host's `PATH` and directory count when the package is created, and nothing after that.
+#[cfg(all(unix, feature = "fs"))]
+#[test]
+fn programs_are_located_once_and_only_by_the_host() {
+    use std::os::unix::fs::PermissionsExt;
+
+    if !support::run_env_fixture("programs_are_located_once_and_only_by_the_host", &[]) {
+        return;
+    }
+    let root = TempDir::new();
+    root.write("echo", "#!/bin/sh\necho hijacked\n");
+    root.write("bin/echo", "#!/bin/sh\necho hijacked\n");
+    root.write("cat/file", "");
+    // From here, `echo` is the real one. From the directory `deep` in `root`, it is `bin/echo`.
+    let depth = std::env::current_dir().unwrap().components().count();
+    let echo = "../".repeat(depth) + "bin/echo";
+    let deep = "deep/".repeat(depth);
+    std::fs::create_dir_all(root.path().join(&deep)).unwrap();
+    // `PATH` has no program for `cat` and `echo`: only a directory, a file that is not executable,
+    // and a relative entry. This process runs nothing else, so it may change its environment.
+    let relative = "../".repeat(depth) + "bin";
+    std::env::set_var("PATH", format!("{}:{relative}", root.as_script_path()));
+    let engine = engine(allow(&["cat", "echo", &echo]).fs_root(root.path(), FsAccess::ReadWrite));
+
+    for planted in ["echo", "bin/echo"] {
+        let mode = std::fs::Permissions::from_mode(0o755);
+        std::fs::set_permissions(root.path().join(planted), mode).unwrap();
+    }
+    let script = format!(r#"run("{echo}", ["ok"], #{{cwd: "{deep}"}}).stdout"#);
+    assert_eq!(engine.eval::<String>(&script).unwrap(), "ok\n");
+    for script in [r#"run("cat")"#, r#"run("echo")"#] {
+        let message = error(&engine, script).to_string();
+        assert!(message.contains("no such program"), "{message}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn child_does_not_get_the_input_of_the_host() {
+    if support::run_env_fixture("child_does_not_get_the_input_of_the_host", &[]) {
+        let output = engine(allow(&["cat"])).eval::<String>(r#"run("cat").stdout"#);
+        assert_eq!(output.unwrap(), "");
+    }
+}
+
+/// Some programs look for their files next to it, and `cwd` can change where they start.
+#[cfg(unix)]
+#[test]
+fn child_has_an_absolute_path_and_the_expected_id() {
+    let script = r#"
+        let child = start("sh", ["-c", "echo $0 $$"]);
+        let output = child.wait().stdout;
+        output.starts_with("/") && output.ends_with("/sh " + child.id + "\n")
+    "#;
+    assert!(engine(allow(&["sh"])).eval::<bool>(script).unwrap());
+}
+
+/// Text can get longer when it is decoded, because U+FFFD takes three bytes.
+#[cfg(all(unix, not(feature = "unchecked")))]
+#[test]
+fn limits_of_the_engine_apply_to_the_output() {
+    let mut engine = engine(allow(&["sh"]));
+    engine.set_max_string_size(12);
+    engine.set_max_array_size(20);
+    for (call, command, kind) in [
+        ("run", "seq 6", ""), // 12 bytes
+        ("run", "seq 7", "OutputLimit"),
+        ("run", "cat", "OutputLimit"), // 5 bytes, 15 as text
+        ("run", "cat >&2", "OutputLimit"),
+        ("start", "cat", "OutputLimit"),
+        ("run_raw", "cat", ""),
+        ("run_raw", "seq 9", ""),             // 18 bytes
+        ("run_raw", "seq 10", "OutputLimit"), // 21 bytes
+    ] {
+        let wait = if call == "start" { ".wait()" } else { "" };
+        let script = format!(
+            r#"
+                let kind = "";
+                let input = blob(5, 255);
+                try {{ {call}("sh", ["-c", "{command}"], #{{stdin: input}}){wait}; }} catch (e) {{ kind = e.kind; }}
+                kind
+            "#
+        );
+        assert_eq!(
+            engine.eval::<String>(&script).unwrap(),
+            kind,
+            "{call} {command}"
+        );
+    }
+}
+
 #[cfg(unix)]
 #[test]
 fn allowed_program_that_does_not_exist_is_an_io_error() {
@@ -141,6 +226,11 @@ fn script_cannot_exceed_the_time_ceiling() {
     for (script, at_least) in [
         (r#"run("sleep", ["20"]).timed_out"#, 0.2),
         (r#"run("sleep", ["20"], #{timeout: ()}).timed_out"#, 0.4),
+        // It does not read its input.
+        (
+            r#"run("sleep", ["20"], #{stdin: blob(1_000_000, 1)}).timed_out"#,
+            0.2,
+        ),
         (r#"run("sleep", ["20"], #{timeout: 60}).timed_out"#, 0.4),
         (
             r#"let out = false; try { start("sleep", ["20"]).wait(); } catch (e) { out = e.kind == "Timeout"; } out"#,
@@ -162,7 +252,7 @@ fn script_cannot_exceed_the_time_ceiling() {
         .unwrap());
 }
 
-#[cfg(all(unix, not(feature = "no_index")))]
+#[cfg(unix)]
 #[test]
 fn the_longest_time_also_bounds_the_default() {
     let engine = engine(allow(&["sleep"]).max_timeout(Some(std::time::Duration::from_millis(200))));
@@ -171,7 +261,7 @@ fn the_longest_time_also_bounds_the_default() {
         .unwrap());
 }
 
-#[cfg(all(unix, not(feature = "no_index")))]
+#[cfg(unix)]
 #[test]
 fn a_time_limit_beyond_the_clock_means_no_limit() {
     let engine = engine(allow(&["true"]).max_timeout(Some(std::time::Duration::MAX)));
@@ -186,9 +276,8 @@ fn a_time_limit_beyond_the_clock_means_no_limit() {
 #[test]
 fn mistakes_in_options_are_not_reported_as_denied() {
     let engine = engine(SysConfig::default().programs(ProgramPolicy::Any));
-    let program = std::env::current_exe().unwrap();
     let mut scope = rhai::Scope::new();
-    scope.push("p", program.to_str().unwrap().to_string());
+    scope.push("p", "hostname");
     for call in [
         r#"run(p, #{tiemout: 1})"#,
         r#"run(p, #{timeout: "1"})"#,
@@ -197,6 +286,10 @@ fn mistakes_in_options_are_not_reported_as_denied() {
         r#"run(p, #{env: 1})"#,
         r#"run(p, #{env: #{A: 1}})"#,
         r#"run(p, #{env: #{"A=B": "1"}})"#,
+        r#"run(p, #{env: #{"": "1"}})"#,
+        r#"run(p, #{env: #{"A\x00": "1"}})"#,
+        r#"run(p, #{env: #{A: "1\x00"}})"#,
+        r#"run(p, #{env_remove: ["A=B"]})"#,
         r#"run(p, #{env_clear: 1})"#,
         r#"run(p, #{env_remove: "A"})"#,
         r#"run(p, #{stdin: 1})"#,
@@ -235,7 +328,7 @@ fn errors_are_short() {
             r#"let env = #{}; env[long] = "1"; run("x", #{env: env})"#,
         ),
     ] {
-        let script = format!(r#"let long = "ab"; for i in 0..16 {{ long += long; }} {call}"#);
+        let script = format!(r#"let long = "€"; for i in 0..16 {{ long += long; }} {call}"#);
         let length = error(engine, &script).to_string().len();
         assert!(length < 5000, "{call}: {length}");
     }

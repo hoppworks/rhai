@@ -1,7 +1,13 @@
+!=(path1: &mut PathBuf, path2: &str) -> bool
+!=(path1: &mut PathBuf, path2: PathBuf) -> bool
+!=(path1: &str, path2: PathBuf) -> bool
 +(path1: &mut PathBuf, path2: &str) -> Result<PathBuf, Box<EvalAltResult>>
 +(path1: &mut PathBuf, path2: PathBuf) -> Result<PathBuf, Box<EvalAltResult>>
 +=(path1: &mut PathBuf, path2: &str) -> Result<(), Box<EvalAltResult>>
 +=(path1: &mut PathBuf, path2: PathBuf) -> Result<(), Box<EvalAltResult>>
+==(path1: &mut PathBuf, path2: &str) -> bool
+==(path1: &mut PathBuf, path2: PathBuf) -> bool
+==(path1: &str, path2: PathBuf) -> bool
 append(path1: &mut PathBuf, path2: &str) -> Result<(), Box<EvalAltResult>>
 append(path1: &mut PathBuf, path2: PathBuf) -> Result<(), Box<EvalAltResult>>
 append_file(path: Dynamic, data: &str) -> Result<(), Box<EvalAltResult>>
@@ -14,6 +20,7 @@ cwd() -> Result<PathBuf, Box<EvalAltResult>>
 env_var(name: &str) -> Dynamic
 env_vars() -> Map
 get$exists(path: &mut PathBuf) -> Result<bool, Box<EvalAltResult>>
+get$file_name(path: &mut PathBuf) -> ImmutableString
 get$id(child: &mut Child) -> i64
 get$io_kind(err: &mut SysError) -> Dynamic
 get$is_absolute(path: &mut PathBuf) -> bool
@@ -35,13 +42,13 @@ path(path: &str) -> Result<PathBuf, Box<EvalAltResult>>
 position(file: &mut FileHandle) -> Result<i64, Box<EvalAltResult>>
 push(path1: &mut PathBuf, path2: &str) -> Result<(), Box<EvalAltResult>>
 push(path1: &mut PathBuf, path2: PathBuf) -> Result<(), Box<EvalAltResult>>
-read_blob(file: FileHandle) -> Result<Blob, Box<EvalAltResult>>
-read_blob(file: FileHandle, len: i64) -> Result<Blob, Box<EvalAltResult>>
+read_blob(file: &mut FileHandle) -> Result<Blob, Box<EvalAltResult>>
+read_blob(file: &mut FileHandle, len: i64) -> Result<Blob, Box<EvalAltResult>>
 read_file(path: Dynamic) -> Result<String, Box<EvalAltResult>>
 read_file_blob(path: Dynamic) -> Result<Blob, Box<EvalAltResult>>
 read_from_file(blob: &mut Blob, file: FileHandle) -> Result<i64, Box<EvalAltResult>>
-read_string(file: FileHandle) -> Result<String, Box<EvalAltResult>>
-read_string(file: FileHandle, len: i64) -> Result<String, Box<EvalAltResult>>
+read_string(file: &mut FileHandle) -> Result<String, Box<EvalAltResult>>
+read_string(file: &mut FileHandle, len: i64) -> Result<String, Box<EvalAltResult>>
 remove_dir(path: Dynamic) -> Result<(), Box<EvalAltResult>>
 remove_dir_all(path: Dynamic) -> Result<(), Box<EvalAltResult>>
 remove_file(path: Dynamic) -> Result<(), Box<EvalAltResult>>

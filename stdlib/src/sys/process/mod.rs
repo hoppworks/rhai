@@ -12,7 +12,6 @@ mod supervisor;
 
 use crate::limit::Slots;
 use crate::{SysConfig, SysError};
-pub use child::Child;
 use rhai::packages::Package;
 use rhai::{Module, Shared};
 
@@ -42,7 +41,7 @@ struct State {
 /// engine.run(r#"print(run("git", ["--version"]).stdout)"#)?;
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
-#[derive(Clone)]
+#[derive(Debug, Clone)]
 pub struct ProcessPackage(Shared<Module>);
 
 impl ProcessPackage {

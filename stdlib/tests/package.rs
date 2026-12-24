@@ -28,7 +28,7 @@ fn package_works_as_a_namespace() {
         let text = file.read_string();
         let usable = path("a.txt").exists && (sys::cwd() + "a.txt").is_file;
         let kind = "";
-        try { sys::read_file("missing"); } catch (e) { kind = e.kind; }
+        try { sys::read_file("missing"); } catch (e) { if `${e}` == e.message { kind = e.kind; } }
         let child = sys::start("hostname");
         let ok = child.id > 0 && child.wait().success && sys::run("hostname").success;
         text == "hello" && kind == "Io" && usable && ok
@@ -49,6 +49,7 @@ fn each_package_works_alone() {
 
     let config = SysConfig::permissive();
     let calls = [r#"cwd()"#, r#"env_vars()"#, r#"run("hostname")"#];
+    let failing = [r#"read_file("/missing")"#, "()", r#"run("/missing")"#];
     let packages = [
         FsPackage::new(&config).unwrap().as_shared_module(),
         EnvPackage::new(&config).unwrap().as_shared_module(),
@@ -60,6 +61,12 @@ fn each_package_works_alone() {
         for (m, call) in calls.into_iter().enumerate() {
             assert_eq!(engine.run(call).is_ok(), n == m, "package {n}: {call}");
         }
+        // Scripts can also look at the errors of the package.
+        let script = format!(
+            r#"let kind = "Io"; try {{ {}; }} catch (e) {{ kind = e.kind; }} kind"#,
+            failing[n]
+        );
+        assert_eq!(engine.eval::<String>(&script).unwrap(), "Io", "package {n}");
     }
 }
 

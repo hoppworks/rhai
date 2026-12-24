@@ -6,6 +6,7 @@ on:
       - 'releases/**'
     paths:
       - '**.rs'
+      - '!stdlib/**'
 
 permissions: {}
 jobs:

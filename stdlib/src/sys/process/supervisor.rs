@@ -2,13 +2,10 @@
 //! limits. Everything specific to an operating system is in the `platform` module.
 
 use super::platform::Scope;
-
 use crate::{ProcessReport, SysError};
 use std::io::{self, Read, Write};
 use std::process::{Child, Command, ExitStatus, Stdio};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{sync_channel, Receiver, RecvTimeoutError, SyncSender};
-use std::sync::Arc;
+use std::sync::mpsc::{sync_channel, Receiver, SyncSender};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -17,7 +14,7 @@ const CHUNK: usize = 64 * 1024;
 /// Chunks waiting between the stream threads and the supervisor. A child that writes faster
 /// than that is slowed down by its full pipe.
 const QUEUE: usize = 16;
-/// Longest pause between two looks at the child's exit status, which has no event.
+/// Longest pause between two looks at the clock and the child's exit status, which has no event.
 const MAX_PAUSE: Duration = Duration::from_millis(20);
 /// Time for output that is already in the pipes to arrive after the child was stopped. A
 /// process that inherited a pipe can keep it open for longer.
@@ -25,15 +22,15 @@ const DRAIN_GRACE: Duration = Duration::from_millis(200);
 /// Time for stopped processes to disappear.
 const CLEANUP_GRACE: Duration = Duration::from_secs(1);
 
-/// The result of a child process: a report, or the reason why there is no regular result.
-pub(crate) type Outcome = Result<ProcessReport, (Box<SysError>, Box<ProcessReport>)>;
+/// The result of a child process: a report, or a [`SysError::Process`] that carries it.
+pub(crate) type Outcome = Result<ProcessReport, SysError>;
 
 enum Event {
     Output(Stream, Vec<u8>),
     Eof(Stream),
     Failed(&'static str, io::Error),
-    /// Nothing but a reason to look at the cancellation flag.
-    Wake,
+    /// Stop the child. The sender is dropped once that is done.
+    Stop(SyncSender<()>),
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -51,15 +48,17 @@ struct Capture {
 /// Asks a running supervisor to stop its child.
 #[derive(Clone)]
 pub(crate) struct Canceller {
-    requested: Arc<AtomicBool>,
     events: SyncSender<Event>,
 }
 
 impl Canceller {
+    /// Return only when the child was told to stop, because the host may end right after that.
     pub(crate) fn cancel(&self) {
-        self.requested.store(true, Ordering::Release);
-        // A full queue means the supervisor is awake anyway.
-        let _ = self.events.try_send(Event::Wake);
+        let (done, stopped) = sync_channel(0);
+        // Sending fails once the supervisor has finished.
+        if self.events.send(Event::Stop(done)).is_ok() {
+            let _ = stopped.recv_timeout(CLEANUP_GRACE);
+        }
     }
 }
 
@@ -69,6 +68,7 @@ pub(crate) struct Supervisor {
     program: String,
     limit: usize,
     canceller: Canceller,
+    cancelled: bool,
     events: Receiver<Event>,
     stdout: Capture,
     stderr: Capture,
@@ -105,9 +105,9 @@ impl Supervisor {
             program: program.to_owned(),
             limit,
             canceller: Canceller {
-                requested: Arc::new(AtomicBool::new(false)),
                 events: sender.clone(),
             },
+            cancelled: false,
             events,
             stdout: Capture::default(),
             stderr: Capture::default(),
@@ -143,13 +143,7 @@ impl Supervisor {
         let mut pause = Duration::from_millis(1);
 
         loop {
-            let wait = match deadline {
-                Some(at) if stopped_at.is_none() => {
-                    pause.min(at.saturating_duration_since(Instant::now()))
-                }
-                _ => pause,
-            };
-            match self.events.recv_timeout(wait) {
+            match self.events.recv_timeout(pause) {
                 Ok(event) => {
                     self.handle(event);
                     pause = Duration::from_millis(1);
@@ -159,9 +153,8 @@ impl Supervisor {
                         self.handle(event);
                     }
                 }
-                Err(RecvTimeoutError::Timeout) => pause = (pause * 2).min(MAX_PAUSE),
-                // Not reachable while `self.canceller` holds a sender.
-                Err(RecvTimeoutError::Disconnected) => thread::sleep(wait),
+                // Always a timeout, because `self.canceller` keeps a sender.
+                Err(_) => pause = (pause * 2).min(MAX_PAUSE),
             }
 
             if self.exit.is_none() {
@@ -185,16 +178,12 @@ impl Supervisor {
             }
 
             if stopped_at.is_none() && !(captured && self.exit.is_some()) {
-                if self.cause.is_none() && !self.cancelled() {
+                if self.cause.is_none() && !self.cancelled {
                     timed_out = deadline.map_or(false, |at| now >= at);
                 }
-                if timed_out || self.cause.is_some() || self.cancelled() {
+                if timed_out || self.cause.is_some() || self.cancelled {
                     stopped_at = Some(now);
-                    if self.exit.is_none() {
-                        if self.scope.kill(&mut self.child).is_err() {
-                            self.cleanup_complete = false;
-                        }
-                    }
+                    self.stop();
                 }
             }
 
@@ -220,8 +209,10 @@ impl Supervisor {
         self.outcome(timed_out)
     }
 
-    fn cancelled(&self) -> bool {
-        self.canceller.requested.load(Ordering::Acquire)
+    fn stop(&mut self) {
+        if self.exit.is_none() && self.scope.kill(&mut self.child).is_err() {
+            self.cleanup_complete = false;
+        }
     }
 
     fn fail(&mut self, op: &'static str, error: &io::Error) {
@@ -237,7 +228,10 @@ impl Supervisor {
             Event::Eof(Stream::Stdout) => return self.stdout.complete = true,
             Event::Eof(Stream::Stderr) => return self.stderr.complete = true,
             Event::Failed(op, error) => return self.fail(op, &error),
-            Event::Wake => return,
+            Event::Stop(_done) => {
+                self.cancelled = true;
+                return self.stop();
+            }
         };
         let capture = match stream {
             Stream::Stdout => &mut self.stdout,
@@ -268,18 +262,17 @@ impl Supervisor {
     }
 
     fn outcome(mut self, timed_out: bool) -> Outcome {
-        let exit = self.exit.flatten().map(super::platform::exit_of);
         let report = ProcessReport {
             stdout: std::mem::take(&mut self.stdout.bytes),
             stderr: std::mem::take(&mut self.stderr.bytes),
             stdout_complete: self.stdout.complete,
             stderr_complete: self.stderr.complete,
-            exit,
+            status: self.exit.flatten(),
             timed_out,
             cleanup_complete: self.cleanup_complete,
         };
         match self.cause.take() {
-            Some(cause) => Err((cause.into(), report.into())),
+            Some(cause) => Err(report.into_error(cause)),
             None => Ok(report),
         }
     }
@@ -287,7 +280,7 @@ impl Supervisor {
 
 impl Drop for Supervisor {
     /// Stop a child that is still running, because setting up its supervision failed or
-    /// because it was abandoned, and collect its exit status without blocking.
+    /// because it was abandoned, and collect its exit status without waiting for long.
     fn drop(&mut self) {
         if self.exit.is_none() {
             let _ = self.scope.kill(&mut self.child);

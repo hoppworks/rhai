@@ -1,6 +1,6 @@
 //! Lets scripts read the environment variables that the host allows.
 
-use crate::register::reg;
+use crate::register::{functions, reg};
 use crate::{SysConfig, SysError};
 use rhai::packages::Package;
 use rhai::{Dynamic, Map, Module, Shared};
@@ -21,7 +21,7 @@ use rhai::{Dynamic, Map, Module, Shared};
 /// engine.run(r#"print(env_var("PATH"))"#)?;
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
-#[derive(Clone)]
+#[derive(Debug, Clone)]
 pub struct EnvPackage(Shared<Module>);
 
 impl EnvPackage {
@@ -48,62 +48,38 @@ impl Package for EnvPackage {
 
 /// Add the functions to a module, for a package that combines several.
 pub(crate) fn register(module: &mut Module, config: &SysConfig) -> Result<(), SysError> {
-    let policy = config.env.clone();
-    reg(
-        "env_var",
-        &[
-            "/// Return the value of an environment variable, or `()` when it is unset or not",
-            "/// visible under the host policy.",
-            "///",
-            "/// # Example",
-            "///",
-            "/// ```rhai",
-            "/// let home = env_var(\"HOME\");",
-            "///",
-            "/// if home == () { print(\"HOME is not set or not allowed\"); }",
-            "/// ```",
-        ],
-        &["name: &str", "Dynamic"],
-    )
-    .set_into_module(module, move |name: &str| -> Dynamic {
-        if !policy.allows(name) {
-            return Dynamic::UNIT;
+    let policy = &Shared::new(config.env.clone());
+    functions! { reg, module, policy;
+        /// Return the value of an environment variable, or `()` when it is unset or not
+        /// visible under the host policy.
+        ///
+        /// # Example
+        ///
+        /// ```rhai
+        /// let home = env_var("HOME");
+        ///
+        /// if home == () { print("HOME is not set or not allowed"); }
+        /// ```
+        fn env_var(name: &str) -> Dynamic {
+            let visible = policy.allows(name);
+            let value = visible.then(|| std::env::var(name).ok()).flatten();
+            value.map_or(Dynamic::UNIT, Into::into)
         }
-        match std::env::var(name) {
-            Ok(value) => value.into(),
-            Err(..) => Dynamic::UNIT,
+        /// Return every environment variable visible under the host policy as an object map.
+        ///
+        /// # Example
+        ///
+        /// ```rhai
+        /// for name in env_vars().keys() { print(name); }
+        /// ```
+        fn env_vars() -> Map {
+            std::env::vars_os()
+                .filter_map(|(name, value)| Some((name.into_string().ok()?, value.into_string().ok()?)))
+                // Windows keeps the current directory of each drive in variables such as `=C:`.
+                .filter(|(name, _)| !name.starts_with('=') && policy.allows(name))
+                .map(|(name, value)| (name.into(), value.into()))
+                .collect()
         }
-    });
-
-    let policy = config.env.clone();
-    reg(
-        "env_vars",
-        &[
-            "/// Return every environment variable visible under the host policy as an object map.",
-            "///",
-            "/// # Example",
-            "///",
-            "/// ```rhai",
-            "/// for name in env_vars().keys() { print(name); }",
-            "/// ```",
-        ],
-        &["Map"],
-    )
-    .set_into_module(module, move || -> Map {
-        let mut map = Map::new();
-        for (name, value) in std::env::vars_os() {
-            let Ok(name) = name.into_string() else {
-                continue;
-            };
-            if !policy.allows(&name) {
-                continue;
-            }
-            let Ok(value) = value.into_string() else {
-                continue;
-            };
-            map.insert(name.into(), value.into());
-        }
-        map
-    });
+    }
     Ok(())
 }

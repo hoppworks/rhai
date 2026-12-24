@@ -64,7 +64,21 @@ fn child() {
         }
         "stderr" => write!(stderr, "{}", args[0]).unwrap(),
         "beat" => beat(Path::new(&args[0])),
-        // Starts a grandchild that keeps running, and possibly keeps the pipes open.
+        "stay" => {
+            while Path::new(&args[0]).exists() {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        }
+        #[cfg(unix)]
+        "move" => {
+            // SAFETY: neither function touches memory.
+            assert_eq!(
+                unsafe { libc::setpgid(0, libc::getpgid(libc::getppid())) },
+                0
+            );
+            beat(Path::new(&args[0]));
+        }
+        // Starts a grandchild that keeps running, and possibly keeps `stdout` open.
         "parent" => {
             let mut grandchild = Command::new(std::env::current_exe().unwrap());
             grandchild.args(["--exact", "child", "--nocapture", "--", "beat", &args[1]]);
@@ -72,11 +86,9 @@ fn child() {
             if args[0] == "escaped" {
                 std::os::unix::process::CommandExt::process_group(&mut grandchild, 0);
             }
+            grandchild.stdin(Stdio::null()).stderr(Stdio::null());
             if args[0] == "closed" {
-                grandchild
-                    .stdin(Stdio::null())
-                    .stdout(Stdio::null())
-                    .stderr(Stdio::null());
+                grandchild.stdout(Stdio::null());
             }
             grandchild.spawn().unwrap();
             wait_for(|| Path::new(&args[1]).exists());
@@ -91,11 +103,14 @@ fn child() {
     std::process::exit(0);
 }
 
-/// Show in a file that this process is alive, for at most half a minute.
-fn beat(file: &Path) {
+/// Show in a file that this process is alive, until the test removes it, for at most half a minute.
+fn beat(path: &Path) {
     // Replacing the file instead of adding to it can block for long while the disk is busy.
-    let mut file = std::fs::File::create(file).unwrap();
+    let mut file = std::fs::File::create(path).unwrap();
     for _ in 0..3000 {
+        if !path.exists() {
+            return;
+        }
         file.write_all(b".").unwrap();
         std::thread::sleep(Duration::from_millis(10));
     }
@@ -134,6 +149,9 @@ struct Fixture {
 
 impl Fixture {
     fn new(config: SysConfig) -> Self {
+        // This binary is also the program. Without its arguments it would run all tests, which
+        // start it again, and so on. On Unix, it can be told by its lack of variables.
+        assert!(std::env::vars_os().next().is_some());
         let dir = TempDir::new();
         let program = std::env::current_exe()
             .unwrap()
@@ -338,7 +356,7 @@ fn too_much_output_stops_the_program_and_keeps_the_beginning() {
                 panic!("no report")
             };
             assert!(
-                report.stdout_bytes().len().max(report.stderr_bytes().len()) == 2000,
+                report.stdout.len().max(report.stderr.len()) == 2000,
                 "{script}"
             );
         }
@@ -348,11 +366,21 @@ fn too_much_output_stops_the_program_and_keeps_the_beginning() {
         // Exactly the limit is fine, one byte more is not.
         let output = r#"let text = ""; text.pad(100, "x"); run(program, args + ["stderr", text], #{max_output: LIMIT}).stderr.bytes"#;
         assert_eq!(f.eval::<INT>(&output.replace("LIMIT", "100")).unwrap(), 100);
-        assert_eq!(
-            f.error(&output.replace("LIMIT", "99")).kind(),
-            "OutputLimit"
-        );
+        let error = f.error(&output.replace("LIMIT", "99")).to_string();
+        assert!(error.starts_with("OutputLimit: stderr of"), "{error}");
     }
+}
+
+/// Rhai does not count the memory of an error, and a script may keep many.
+#[test]
+fn errors_keep_only_the_beginning_of_the_output() {
+    let f = Fixture::new(SysConfig::default().max_output(100_000));
+    let SysError::Process { report, .. } = f.error(r#"run(program, args + ["fill", "200"])"#)
+    else {
+        panic!("no report")
+    };
+    assert_eq!(report.stdout.len(), 4096);
+    assert_eq!(report.stderr, [b'x'; 4096]);
 }
 
 #[test]
@@ -442,24 +470,74 @@ fn dropped_child_is_stopped_only_if_the_host_wants_it() {
     }
 }
 
+/// The host is this test, run once more: it ends as soon as the script's handle is dropped.
+#[test]
+fn nothing_is_left_when_the_host_ends_after_the_script() {
+    const ROLE: &str = "RHAI_TEST_HOST";
+    if let Ok(role) = std::env::var(ROLE) {
+        let (scope, file) = role.split_once(' ').unwrap();
+        let scope = SCOPES[scope.parse::<usize>().unwrap()];
+        let f = Fixture::scoped(scope);
+        // A managed scope also contains what the program has started.
+        let mode = match scope {
+            ProcessScope::Managed => r#""parent", "closed""#,
+            _ => r#""beat""#,
+        };
+        let child = f.eval::<Dynamic>(&format!(
+            r##"start(program, args + [{mode}, #"{file}"#, "stay"])"##
+        ));
+        wait_for(|| Path::new(file).exists());
+        drop(f);
+        drop(child);
+        std::process::exit(0);
+    }
+    let dir = TempDir::new();
+    for scope in 0..SCOPES.len() {
+        let file = dir.path().join(format!("beat{scope}"));
+        let status = Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "nothing_is_left_when_the_host_ends_after_the_script",
+            ])
+            .env(ROLE, format!("{scope} {}", file.display()))
+            .status();
+        assert!(status.unwrap().success());
+        assert!(!is_beating(&file), "{:?}", SCOPES[scope]);
+    }
+}
+
+#[cfg(feature = "fs")]
+fn assert_managed_scope_leaves_nothing(script: &str, success: bool) {
+    let f = Fixture::scoped(ProcessScope::Managed);
+    let result = f.map(script);
+    assert_eq!(result["success"].as_bool().unwrap(), success, "{script}");
+    assert!(!is_beating(&f.file("beat")), "{script}");
+}
+
+// Three tests, because each of them takes seconds and they can run at the same time.
 #[cfg(feature = "fs")]
 #[test]
-fn managed_scope_stops_descendants_together_with_the_program() {
+fn managed_scope_stops_descendants_when_the_program_ends() {
     for script in [
         r#"run(program, args + ["parent", "closed", beat, "leave"])"#,
         r#"run(program, args + ["parent", "open", beat, "leave"])"#,
-        r#"run(program, args + ["parent", "open", beat, "stay"], #{timeout: 3})"#,
-        r#"let c = start(program, args + ["parent", "open", beat, "stay"]); while !path(beat).exists { sleep(0.01); } c.kill(); c.wait()"#,
     ] {
-        let f = Fixture::scoped(ProcessScope::Managed);
-        let result = f.map(script);
-        assert_eq!(
-            result["success"].as_bool().unwrap(),
-            script.contains("leave"),
-            "{script}"
-        );
-        assert!(!is_beating(&f.file("beat")), "{script}");
+        assert_managed_scope_leaves_nothing(script, true);
     }
+}
+
+#[cfg(feature = "fs")]
+#[test]
+fn managed_scope_stops_descendants_at_the_deadline() {
+    let script = r#"run(program, args + ["parent", "open", beat, "stay"], #{timeout: 3})"#;
+    assert_managed_scope_leaves_nothing(script, false);
+}
+
+#[cfg(feature = "fs")]
+#[test]
+fn managed_scope_stops_descendants_of_a_killed_child() {
+    let script = r#"let c = start(program, args + ["parent", "open", beat, "stay"]); while !path(beat).exists { sleep(0.01); } c.kill(); c.wait()"#;
+    assert_managed_scope_leaves_nothing(script, false);
 }
 
 #[test]
@@ -477,6 +555,9 @@ fn direct_child_leaves_descendants_alone_but_does_not_wait_for_them_forever() {
     let result = f.map(r#"run(program, args + ["parent", "open", beat, "leave"], #{timeout: 3})"#);
     assert!(result["timed_out"].as_bool().unwrap());
     assert!(!result["stdout_complete"].as_bool().unwrap());
+    if cfg!(unix) {
+        assert!(result["stderr_complete"].as_bool().unwrap());
+    }
     assert!(started.elapsed() < Duration::from_secs(10));
 }
 
@@ -510,6 +591,15 @@ fn number_of_running_children_is_limited() {
         "#,
     );
     assert_eq!(count.unwrap(), 64);
+}
+
+/// A script cannot start more by dropping the handles of children that go on running.
+#[test]
+fn dropped_children_count_until_they_have_ended() {
+    let f = Fixture::new(SysConfig::default().kill_on_drop(false));
+    // They run until the directory is gone.
+    let error = f.error(r#"for i in 0..100 { start(program, args + ["stay", dir]); }"#);
+    assert_eq!(error.kind(), "ResourceLimit", "{error}");
 }
 
 /// The output of a child that has ended takes memory as long as the script keeps the child.
@@ -590,6 +680,27 @@ mod unix {
         }
     }
 
+    /// Otherwise it would take one of the processes that the system allows the host, forever.
+    #[cfg(all(target_os = "linux", target_pointer_width = "64"))]
+    #[test]
+    fn child_is_collected_even_if_no_thread_can_be_started() {
+        let name = "unix::child_is_collected_even_if_no_thread_can_be_started";
+        // There is no memory for the stack of a thread. The test itself then runs without one.
+        if !support::run_env_fixture(
+            name,
+            &[("RUST_MIN_STACK", (1_u64 << 60).to_string().into())],
+        ) {
+            return;
+        }
+        let engine = engine(SysConfig::default().programs(ProgramPolicy::Any));
+        let error = support::sys_err(&engine, r#"run("/bin/sleep", ["20"])"#);
+        assert_eq!(error.kind(), "Io", "{error}");
+        // SAFETY: a null pointer is allowed here.
+        let left = unsafe { libc::waitpid(-1, std::ptr::null_mut(), libc::WNOHANG) };
+        let error = std::io::Error::last_os_error().raw_os_error();
+        assert_eq!((left, error), (-1, Some(libc::ECHILD)));
+    }
+
     #[test]
     fn signal_is_reported_instead_of_a_code() {
         let engine = engine(SysConfig::default().programs(ProgramPolicy::Any));
@@ -598,6 +709,54 @@ mod unix {
             .unwrap();
         assert!(result["code"].is_unit());
         assert_eq!(result["signal"].as_int().unwrap(), 15);
+    }
+
+    /// Rhai counts all strings of the result map together, and its own error cannot be caught.
+    #[cfg(not(feature = "unchecked"))]
+    #[test]
+    fn both_streams_together_obey_the_limit_of_the_engine() {
+        let mut engine = engine(SysConfig::default().programs(ProgramPolicy::Any));
+        engine.set_max_string_size(200);
+        engine.set_max_array_size(200);
+        for call in ["run", "run_raw"] {
+            for (bytes, fits) in [(100, true), (101, false)] {
+                let result = engine.eval::<Map>(&format!(
+                    r#"
+                        let result = #{{kind: ""}};
+                        try {{
+                            {call}("/bin/sh", ["-c", "printf %0{bytes}d 0; printf %0100d 0 >&2"]);
+                        }} catch (e) {{
+                            result = #{{kind: e.kind}};
+                            if e.process.stdout.len == 0 {{ throw "no output"; }}
+                        }}
+                        result
+                    "#
+                ));
+                let kind = result.unwrap()["kind"].to_string();
+                assert_eq!(kind.is_empty(), fits, "{call} {bytes}: {kind}");
+                assert!(fits || kind == "OutputLimit", "{call} {bytes}: {kind}");
+            }
+        }
+    }
+
+    #[test]
+    fn host_gets_the_report_with_the_error() {
+        let engine = engine(SysConfig::default().programs(ProgramPolicy::Any));
+        let error = support::sys_err(
+            &engine,
+            r#"run("/bin/sh", ["-c", "printf a; printf bcd >&2; kill -9 $$"], #{max_output: 2})"#,
+        );
+        let SysError::Process { report, .. } = &error else {
+            panic!("{error}")
+        };
+        assert_eq!(
+            (report.stdout.as_slice(), report.stderr.as_slice()),
+            (&b"a"[..], &b"bc"[..])
+        );
+        let signal = std::os::unix::process::ExitStatusExt::signal(&report.status.unwrap());
+        assert_eq!(signal, Some(9));
+        assert!(report.stdout_complete && report.stderr_complete);
+        assert!(report.cleanup_complete && !report.timed_out);
     }
 
     /// A process that leaves the group escapes a managed scope, but cannot block the script.
@@ -610,6 +769,44 @@ mod unix {
         assert!(started.elapsed() < Duration::from_secs(10));
         assert!(result["timed_out"].as_bool().unwrap());
         assert_beating(&f.file("beat"));
+    }
+
+    /// The program itself is stopped even if it has left its group.
+    #[test]
+    fn program_cannot_escape_the_time_limit() {
+        let f = Fixture::scoped(ProcessScope::Managed);
+        let result = f.map(r#"run(program, args + ["move", beat], #{timeout: 1})"#);
+        assert!(result["timed_out"].as_bool().unwrap());
+        assert!(!is_beating(&f.file("beat")));
+    }
+
+    /// Processes stay visible after they were stopped until their new parent collects their exit
+    /// status. That is the host itself if it is the first process of a container.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn processes_that_remain_are_collected_or_reported() {
+        const HOST: &str = "RHAI_TEST_PARENT_COLLECTS_NOTHING";
+        let name = "unix::processes_that_remain_are_collected_or_reported";
+        if !support::run_env_fixture(name, &[]) {
+            return;
+        }
+        let config = SysConfig::default().process_scope(ProcessScope::Managed);
+        let engine = engine(config.programs(ProgramPolicy::Any));
+        let script = r#"run("/bin/sh", ["-c", "sleep 20 &"]).cleanup_complete"#;
+        if std::env::var_os(HOST).is_some() {
+            assert!(!engine.eval::<bool>(script).unwrap());
+            return;
+        }
+        // SAFETY: orphans become children of this process, which runs only this test.
+        unsafe { libc::prctl(libc::PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0) };
+        assert!(engine.eval::<bool>(script).unwrap());
+        // SAFETY: a null pointer is allowed here.
+        let left = unsafe { libc::waitpid(-1, std::ptr::null_mut(), libc::WNOHANG) };
+        assert_eq!(left, -1);
+
+        let mut host = Command::new(std::env::current_exe().unwrap());
+        let status = host.args(["--exact", name]).env(HOST, "1").status();
+        assert!(status.unwrap().success());
     }
 
     /// A host that ignores `SIGCHLD` never gets exit statuses. That must not look like success.
@@ -641,8 +838,14 @@ mod unix {
                     panic!("{error}")
                 };
                 assert!(matches!(**cause, SysError::Io { .. }));
-                assert_eq!(report.stdout(), "hi\n");
-                assert_eq!(report.exit_code(), None);
+                assert_eq!(report.stdout, b"hi\n");
+                assert_eq!(report.status, None);
+                assert!(!report.cleanup_complete);
+
+                let seen = engine.eval::<String>(&format!(
+                    r#"let e = (); try {{ {script}; }} catch (caught) {{ e = caught; }} `${{e.op}} ${{e.target}} ${{e.process.cleanup_complete}} ${{e.io_kind != ()}}`"#
+                ));
+                assert_eq!(seen.unwrap(), "wait for process /bin/echo false true");
             }
         }
     }
@@ -660,7 +863,12 @@ mod windows {
             std::fs::write(&batch, "@echo off\r\n").unwrap();
             let mut scope = Scope::new();
             scope.push("batch", batch.to_str().unwrap().to_string());
-            for call in ["run(batch)", "run(batch + \" .\")", "start(batch)"] {
+            for call in [
+                r#"run(batch)"#,
+                r#"run(batch + " .")"#,
+                r#"run(batch + "/.")"#,
+                r#"start(batch)"#,
+            ] {
                 let error = engine(SysConfig::permissive())
                     .eval_with_scope::<Dynamic>(&mut scope, call)
                     .unwrap_err();
