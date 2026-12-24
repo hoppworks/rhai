@@ -17,6 +17,15 @@ SysPackage::new(&config)?.register_into_engine(&mut engine);
 engine.run(r#"write_file("hello.txt", "hi from " + env_var("HOME"))"#)?;
 ```
 
+**`import` does not know these limits.** It is part of Rhai. With `Engine::new`, a script can import
+every `.rhai` file that the host can read, also outside the granted directories. A base path of
+`FileModuleResolver` does not prevent that. For scripts you do not trust, offer modules with a
+`StaticModuleResolver`, or switch `import` off:
+
+```rust
+engine.set_module_resolver(rhai::module_resolvers::DummyModuleResolver::new());
+```
+
 ## Pick what you need
 
 | Feature | Package | Gives scripts | Set up with |

@@ -92,8 +92,11 @@ pub(super) fn read_up_to(file: &mut File, limit: usize) -> io::Result<Vec<u8>> {
     // Without any room, `read_to_end` starts with 32 bytes at a time.
     let mut bytes = Vec::with_capacity(limit.min(64 * 1024));
     file.take(limit as u64).read_to_end(&mut bytes)?;
-    // A script may keep many short reads, and the engine counts only their length.
-    bytes.shrink_to_fit();
+    // A script may keep many short reads, and the engine counts only their length. Always giving
+    // back the rest would make large reads several times slower.
+    if bytes.len() < bytes.capacity() / 2 {
+        bytes.shrink_to_fit();
+    }
     Ok(bytes)
 }
 

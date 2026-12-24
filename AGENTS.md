@@ -62,7 +62,7 @@ them in the Grain VM. See the [Grain `AGENTS.md`](src/grain/AGENTS.md).
 * For changes to procedural macros, test both codegen crates:
   `cd codegen && cargo test --features metadata`.
 * `cargo test` leaves out `stdlib`. For changes to it, or to anything it uses:
-  `cargo test -p rhai-stdlib --tests`.
+  `cargo test -p rhai-stdlib --tests --features sync,metadata`.
 * For `no-std` changes, use the nightly compiler to build and test the sample:
   `cd no_std/no_std_test && cargo +nightly run`.
 * Cargo may fetch the optional `no-std-compat` GitLab dependency even when `no_std` is disabled.

@@ -62,8 +62,10 @@ bounds them. Stopping a program can take up to two seconds more.
 **Scope.** With `DirectChild`, processes started by the program are left alone. If one of them keeps
 the output open, `run` waits for it until the time limit. With `Managed`, they are stopped when the
 program ends or is stopped. This uses a process group on Unix and a Job object on Windows. On Unix,
-a process that moves to another group escapes. Use `Managed` for scripts you do not trust, because a
-process that is left alone also keeps memory and threads of the host busy.
+a process that moves to another group escapes, and the group is cut off from the terminal of the
+host: Ctrl-C ends only the host, and a program that asks something on the terminal waits until the
+time limit. Use `Managed` for scripts you do not trust, because a process that is left alone also
+keeps memory and threads of the host busy.
 
 **Children.** A package allows 64 children from `start` at once. Each one counts until it has ended
 and the script has dropped it. Until then it can take twice `max_output` and a copy of its `stdin`
