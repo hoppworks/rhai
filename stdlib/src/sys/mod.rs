@@ -20,7 +20,7 @@ pub use error::SysError;
 #[cfg(feature = "fs")]
 pub use fs::FsPackage;
 #[cfg(feature = "process")]
-pub use process::{Child, ProcessPackage};
+pub use process::ProcessPackage;
 pub use report::ProcessReport;
 
 use rhai::packages::Package;
@@ -30,7 +30,7 @@ use rhai::{Module, Shared};
 ///
 /// It is created from a [`SysConfig`], so there is no `Default`. For TCP connections, register
 /// `NetPackage` as well.
-#[derive(Clone)]
+#[derive(Debug, Clone)]
 pub struct SysPackage(Shared<Module>);
 
 impl SysPackage {

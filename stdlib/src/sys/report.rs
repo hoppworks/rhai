@@ -1,97 +1,75 @@
-//! What is known about a child process. It is not part of `process`, because [`SysError`][crate::SysError]
-//! carries it.
+//! What is known about a child process. It is not part of `process`, because `SysError` carries it.
 
+use crate::into_text;
+#[cfg(feature = "process")]
+use crate::SysError;
 use rhai::{Dynamic, Map, INT};
+use std::process::ExitStatus;
 
-/// Final status of a process when one is available.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ProcessExit {
-    /// The process exited with this numeric status.
-    Code(i32),
-    /// On Unix, the process was terminated by this signal number.
-    #[cfg_attr(windows, allow(dead_code))]
-    Signal(i32),
-}
-
-/// Owned snapshot of captured process output and completion state.
+/// What is known about a child process.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct ProcessReport {
-    pub(crate) stdout: Vec<u8>,
-    pub(crate) stderr: Vec<u8>,
-    pub(crate) stdout_complete: bool,
-    pub(crate) stderr_complete: bool,
-    pub(crate) exit: Option<ProcessExit>,
-    pub(crate) timed_out: bool,
-    pub(crate) cleanup_complete: bool,
+    /// What the program has written to its standard output.
+    pub stdout: Vec<u8>,
+    /// What the program has written to its standard error output.
+    pub stderr: Vec<u8>,
+    /// `false` if the output was still open when the call ended, so there may be more.
+    pub stdout_complete: bool,
+    /// `false` if the output was still open when the call ended, so there may be more.
+    pub stderr_complete: bool,
+    /// How the program ended, if that is known.
+    pub status: Option<ExitStatus>,
+    /// Whether the time limit was reached.
+    pub timed_out: bool,
+    /// `false` if stopped processes had not disappeared in time.
+    pub cleanup_complete: bool,
 }
 
 impl ProcessReport {
-    /// Captured stdout bytes.
-    pub fn stdout_bytes(&self) -> &[u8] {
-        &self.stdout
-    }
-    /// Captured stderr bytes.
-    pub fn stderr_bytes(&self) -> &[u8] {
-        &self.stderr
-    }
-    /// Captured stdout decoded lossily as UTF-8.
-    pub fn stdout(&self) -> String {
-        String::from_utf8_lossy(&self.stdout).into_owned()
-    }
-    /// Captured stderr decoded lossily as UTF-8.
-    pub fn stderr(&self) -> String {
-        String::from_utf8_lossy(&self.stderr).into_owned()
-    }
-    /// Whether stdout capture reached EOF.
-    pub const fn stdout_complete(&self) -> bool {
-        self.stdout_complete
-    }
-    /// Whether stderr capture reached EOF.
-    pub const fn stderr_complete(&self) -> bool {
-        self.stderr_complete
-    }
-    /// Exit code, if the process exited normally.
-    pub fn exit_code(&self) -> Option<i32> {
-        match self.exit {
-            Some(ProcessExit::Code(c)) => Some(c),
-            _ => None,
+    /// Make an error of it, with only the beginning of the output. Rhai does not see how much memory
+    /// an error takes, so a script could otherwise collect errors until the host runs out of it.
+    #[cfg(feature = "process")]
+    pub(crate) fn into_error(mut self, cause: SysError) -> SysError {
+        for bytes in [&mut self.stdout, &mut self.stderr] {
+            bytes.truncate(4096);
+            bytes.shrink_to_fit();
         }
-    }
-    /// Unix signal number, if the process was signaled.
-    pub fn exit_signal(&self) -> Option<i32> {
-        match self.exit {
-            Some(ProcessExit::Signal(s)) => Some(s),
-            _ => None,
+        SysError::Process {
+            cause: cause.into(),
+            report: self.into(),
         }
-    }
-    /// Whether the configured deadline expired.
-    pub const fn timed_out(&self) -> bool {
-        self.timed_out
-    }
-    /// `false` if stopped processes had not disappeared in time.
-    pub const fn cleanup_complete(&self) -> bool {
-        self.cleanup_complete
     }
 
     /// The map that scripts get. With `raw`, the output is in BLOBs.
     #[must_use]
-    pub(crate) fn to_map(&self, raw: bool) -> Map {
+    pub(crate) fn into_map(self, raw: bool) -> Map {
+        let code = self.status.and_then(|status| status.code());
+        #[cfg(unix)]
+        let signal = self
+            .status
+            .and_then(|status| std::os::unix::process::ExitStatusExt::signal(&status));
+        #[cfg(not(unix))]
+        let signal = None;
+
         let number = |n: Option<i32>| n.map_or(Dynamic::UNIT, |n| Dynamic::from_int(n as INT));
-        let output = |bytes: &[u8]| -> Dynamic {
+        let output = |mut bytes: Vec<u8>| -> Dynamic {
+            // A script may keep many results, and the engine counts only their length.
+            bytes.shrink_to_fit();
             #[cfg(not(feature = "no_index"))]
             if raw {
-                return Dynamic::from_blob(bytes.to_vec());
+                return Dynamic::from_blob(bytes);
             }
             let _ = raw;
-            String::from_utf8_lossy(bytes).into_owned().into()
+            into_text(bytes).into()
         };
         let mut map = Map::new();
-        map.insert("success".into(), (self.exit_code() == Some(0)).into());
-        map.insert("code".into(), number(self.exit_code()));
-        map.insert("signal".into(), number(self.exit_signal()));
+        map.insert("success".into(), (code == Some(0)).into());
+        map.insert("code".into(), number(code));
+        map.insert("signal".into(), number(signal));
         map.insert("timed_out".into(), self.timed_out.into());
-        map.insert("stdout".into(), output(&self.stdout));
-        map.insert("stderr".into(), output(&self.stderr));
+        map.insert("stdout".into(), output(self.stdout));
+        map.insert("stderr".into(), output(self.stderr));
         map.insert("stdout_complete".into(), self.stdout_complete.into());
         map.insert("stderr_complete".into(), self.stderr_complete.into());
         map.insert("cleanup_complete".into(), self.cleanup_complete.into());

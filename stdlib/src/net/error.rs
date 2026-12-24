@@ -10,7 +10,7 @@ use std::io;
 ///
 /// Scripts catch it with `try`/`catch` and read its properties. Hosts get the
 /// [`EvalAltResult::ErrorRuntime`] with [`EvalAltResult::unwrap_inner`] and recover the value with
-/// `Dynamic::try_cast::<NetError>()` on its payload.
+/// `value.clone().try_cast::<NetError>()`, where `value` is its payload.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NetError {
     kind: &'static str,

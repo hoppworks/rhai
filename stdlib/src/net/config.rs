@@ -80,8 +80,8 @@ impl NetConfig {
         self
     }
 
-    /// Maximum number of bytes one read may take from the connection. The default is 1 MiB. The engine's limit for
-    /// strings or arrays may lower it further.
+    /// Maximum number of bytes one read may take from the connection. The default is 1 MiB. The
+    /// engine's limit for strings or arrays may lower it further.
     #[must_use]
     pub const fn max_read_bytes(mut self, bytes: usize) -> Self {
         self.max_read_bytes = bytes;

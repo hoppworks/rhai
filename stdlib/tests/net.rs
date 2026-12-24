@@ -506,19 +506,24 @@ fn a_peer_that_breaks_off_does_not_disturb_the_listener() {
 
 #[test]
 fn closing_or_dropping_a_listener_frees_the_address() {
-    let (mut script, address) = listening(NetConfig::default());
-    script.eval::<()>("let copy = l; close(copy);");
-    assert!(script.eval::<bool>("closed(l) && closed(copy)"));
-    assert_eq!(
-        script.error("accept(l)").io_kind(),
-        Some(ErrorKind::NotConnected)
-    );
-    drop(TcpListener::bind(address).unwrap());
-
-    let (script, address) = listening(NetConfig::default());
-    assert!(TcpListener::bind(address).is_err());
-    drop(script);
-    drop(TcpListener::bind(address).unwrap());
+    // Another program may take a port as soon as it is free.
+    const TRIES: usize = 5;
+    assert!((0..TRIES).any(|_| {
+        let (mut script, address) = listening(NetConfig::default());
+        script.eval::<()>("let copy = l; close(copy);");
+        assert!(script.eval::<bool>("closed(l) && closed(copy)"));
+        assert_eq!(
+            script.error("accept(l)").io_kind(),
+            Some(ErrorKind::NotConnected)
+        );
+        TcpListener::bind(address).is_ok()
+    }));
+    assert!((0..TRIES).any(|_| {
+        let (script, address) = listening(NetConfig::default());
+        assert!(TcpListener::bind(address).is_err());
+        drop(script);
+        TcpListener::bind(address).is_ok()
+    }));
 }
 
 // Limits of time and number
@@ -573,6 +578,37 @@ fn waiting_ends_at_the_time_limit() {
     }
     let elapsed = started.elapsed();
     assert!(elapsed >= 5 * limit && elapsed < Duration::from_secs(20));
+}
+
+/// The time limit is for the whole call, also if the peer sends or takes a little again and again.
+#[test]
+fn a_slow_peer_cannot_extend_the_time_limit() {
+    let limit = Duration::from_millis(200);
+    let config = NetConfig::default()
+        .read_timeout(limit)
+        .write_timeout(limit);
+    for call in [
+        "read_to_end_string(s, 1000)",
+        "loop { write_all_string(s, data); }",
+    ] {
+        let (mut script, mut peer) = connected(config.clone());
+        script.scope.push("data", "x".repeat(1024 * 1024));
+        peer.set_nonblocking(true).unwrap();
+        std::thread::scope(|threads| {
+            let slow = threads.spawn(move || {
+                for _ in 0..300 {
+                    let _ = peer.read(&mut [0; 16 * 1024]);
+                    if peer.write(b"x").is_err() {
+                        break;
+                    }
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+            });
+            assert_eq!(script.error(call).kind(), "Timeout", "{call}");
+            assert!(!slow.is_finished(), "{call}");
+            script.eval::<()>("close(s)");
+        });
+    }
 }
 
 /// Waiting for a slow peer must not keep the processor busy.
@@ -634,10 +670,9 @@ fn time_limits_must_be_positive_numbers() {
 fn number_of_open_handles_is_limited() {
     let listener = TcpListener::bind(LOCAL).unwrap();
     let endpoint = listener.local_addr().unwrap();
-    let (occupied, refused) = {
-        let free = TcpListener::bind(LOCAL).unwrap();
-        (endpoint, free.local_addr().unwrap())
-    };
+    // Nobody listens on the port of a connection, and nobody else can take it.
+    let busy = TcpStream::connect(endpoint).unwrap();
+    let (occupied, refused) = (endpoint, busy.local_addr().unwrap());
     let config = NetConfig::default()
         .allow_connect(endpoint)
         .allow_connect(refused)
@@ -683,14 +718,19 @@ fn number_of_open_handles_is_limited() {
 #[test]
 fn limits_of_the_engine_apply_as_well() {
     let (mut script, mut peer) = connected(NetConfig::default());
-    script.scope.push("data", "four".to_string());
-    script.engine.set_max_string_size(3);
-    peer.write_all(b"xyzabcde\xff\xff").unwrap();
-    assert_eq!(script.eval::<String>("read_string(s, 9)"), "xyz");
-    assert_eq!(script.eval::<String>("read_to_end_string(s, 9)"), "abc");
-    // Replacing invalid UTF-8 makes the text longer than what was read.
-    let error = script.error("read_to_end_string(s, 9)");
-    assert_eq!((error.kind(), error.partial_bytes()), ("ResourceLimit", 3));
+    script.scope.push("data", "x".repeat(15));
+    script.engine.set_max_string_size(14);
+    // Each read cuts a character in two, and the text still fits.
+    peer.write_all("a😀😀😀abc".as_bytes()).unwrap();
+    assert_eq!(script.eval::<String>("read_string(s, 99)"), "a😀\u{fffd}");
+    let rest = script.eval::<String>("read_to_end_string(s, 99)");
+    assert_eq!(rest, "\u{fffd}".repeat(4));
+    assert_eq!(script.eval::<String>("read_string(s, 1)"), "\u{fffd}");
+    assert_eq!(script.eval::<String>("read_string(s, 3)"), "abc");
+    // Text that is invalid throughout gets too long.
+    peer.write_all(&[0xff; 7]).unwrap();
+    let error = script.error("read_to_end_string(s, 99)");
+    assert_eq!((error.kind(), error.partial_bytes()), ("ResourceLimit", 6));
     for call in ["write_string(s, data)", "write_all_string(s, data)"] {
         assert_eq!(script.error(call).kind(), "ResourceLimit", "{call}");
     }

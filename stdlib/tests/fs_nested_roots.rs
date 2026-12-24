@@ -97,6 +97,7 @@ fn the_rest_of_the_outer_directory_stays_usable() {
         r#"
             write_file("a/free.txt", "changed");
             copy_file("a/secret/s.txt", "copy.txt");
+            create_dir("a");
             create_dir("c/d");
             write_file("c/d/../e.txt", "e");
             rename("c", "a/c");
@@ -112,7 +113,13 @@ fn the_rest_of_the_outer_directory_stays_usable() {
     assert_eq!(t.read("e.txt"), b"e");
     assert!(!t.exists("b") && !t.exists("a/c"));
     assert_eq!(std::fs::read_dir(t.path().join("a")).unwrap().count(), 2);
-    assert_eq!(err_kind(&e, r#"write_file("missing/../x.txt", "x")"#), "Io");
+    // As everywhere on Unix, `..` works only after a directory.
+    for script in [
+        r#"write_file("missing/../x.txt", "x")"#,
+        r#"write_file("a/free.txt/../x.txt", "x")"#,
+    ] {
+        assert_eq!(err_kind(&e, script), "Io", "{script}");
+    }
     assert_eq!(
         err_kind(&e, r#"write_file("a/../../x.txt", "x")"#),
         "Denied"
@@ -164,7 +171,10 @@ fn symbolic_links_do_not_lead_around_the_inner_grant() {
         r#"write_file("b/file", "x")"#,
         r#"append_file("b/file", "x")"#,
         r#"copy_file("a/free.txt", "b/file")"#,
+        r#"open_file("b/file", "w")"#,
         r#"write_file("dangling", "x")"#,
+        r#"open_file("dangling")"#,
+        r#"create_dir("dangling")"#,
         r#"write_file("dir/sub/../s.txt", "x")"#,
         r#"remove_dir_all("chain/sub")"#,
         r#"rename("dir/s.txt", "stolen")"#,
@@ -175,40 +185,139 @@ fn symbolic_links_do_not_lead_around_the_inner_grant() {
     }
     assert_eq!(err_kind(&e, r#"write_file("loop", "x")"#), "Io");
     // The links themselves belong to the outer directory.
+    symlink("gone.txt", t.path().join("a/new")).unwrap();
+    for script in [r#"remove_dir("dir")"#, r#"open_file("a/new", "wx")"#] {
+        assert_eq!(err_kind(&e, script), "Io", "{script}");
+    }
     e.run(r#"rename("dir", "renamed"); remove_file("renamed"); remove_file("b/file");"#)
         .unwrap();
+    symlink("b", t.path().join("to_b")).unwrap();
+    e.run(r#"remove_dir_all("to_b")"#).unwrap();
+    assert!(!t.exists("to_b") && t.exists("b/other.txt"));
     assert_untouched(&t, "links");
 }
 
-/// Two scripts at once: one writes to a path, the other one keeps exchanging what it leads to.
+/// Two scripts at once: one changes files below a path, the other one keeps moving a link to the
+/// inner directory there and away again. The other one may use the same package or one with a single
+/// directory. A deep path takes longer to check and to open, which gives it more time in between.
 #[cfg(all(unix, feature = "sync"))]
 #[test]
 fn another_script_cannot_exchange_a_checked_path() {
+    let (t, e) = fixture();
+    let deep = "d/".repeat(50);
+    t.write(&format!("a/secret/sub/{deep}s.txt"), "original");
+    t.write(&format!("a/secret/sub/{deep}sub/s.txt"), "original");
+    std::os::unix::fs::symlink("a/secret/sub", t.path().join("link")).unwrap();
+    let scripts = [
+        format!(r#"write_file("path/{deep}s.txt", "x")"#),
+        format!(r#"copy_file("a/free.txt", "path/{deep}s.txt")"#),
+        format!(r#"open_file("path/{deep}s.txt", "w").write("x")"#),
+        format!(r#"rename("path/{deep}s.txt", "stolen")"#),
+        format!(r#"remove_file("path/{deep}s.txt")"#),
+        format!(r#"remove_dir_all("path/{deep}sub")"#),
+    ];
+    let single = engine(SysConfig::default().fs_root(t.path(), FsAccess::ReadWrite));
+    for other in [&e, &single] {
+        assert_eq!(broken_by(&scripts, &e, other), None);
+    }
+    for file in ["s.txt", "sub/s.txt"] {
+        assert_eq!(t.read(&format!("a/secret/sub/{deep}{file}")), b"original");
+    }
+}
+
+/// Run `scripts` again and again until one of them succeeds, and return that one.
+#[cfg(all(unix, feature = "sync"))]
+fn broken_by<'a>(scripts: &'a [String], e: &Engine, other: &Engine) -> Option<&'a String> {
     use std::sync::atomic::{AtomicBool, Ordering};
 
-    let (t, e) = fixture();
-    std::os::unix::fs::symlink("a/secret", t.path().join("link")).unwrap();
+    let mut broken = None;
     let done = AtomicBool::new(false);
     std::thread::scope(|threads| {
         threads.spawn(|| {
             while !done.load(Ordering::Relaxed) {
-                e.run(
-                    r#"
-                        rename("b", "aside"); rename("link", "b");
-                        rename("b", "link"); rename("aside", "b");
-                    "#,
-                )
-                .unwrap();
+                other
+                    .run(r#"rename("link", "path"); rename("path", "link");"#)
+                    .unwrap();
             }
         });
         let started = std::time::Instant::now();
-        while started.elapsed() < std::time::Duration::from_secs(1) {
-            let _ = e.run(r#"write_file("b/s.txt", "x")"#);
-            let _ = e.run(r#"copy_file("a/free.txt", "b/s.txt")"#);
-            let _ = e.run(r#"open_file("b/s.txt", "w").write("x")"#);
-            let _ = e.run(r#"remove_dir_all("b/sub")"#);
+        while broken.is_none() && started.elapsed() < std::time::Duration::from_secs(1) {
+            broken = scripts.iter().find(|script| e.run(script).is_ok());
         }
         done.store(true, Ordering::Relaxed);
     });
-    assert_untouched(&t, "exchanged");
+    broken
+}
+
+/// Changes in one package wait for those in others, but not for the content of a large directory.
+#[cfg(all(unix, feature = "sync"))]
+#[test]
+fn work_on_a_large_directory_does_not_stop_other_scripts() {
+    use std::time::{Duration, Instant};
+
+    let t = TempDir::new();
+    for dir in ["a/nested/large", "a/deeper", "b/nested"] {
+        std::fs::create_dir_all(t.path().join(dir)).unwrap();
+    }
+    std::os::unix::fs::symlink("nested", t.path().join("a/link")).unwrap();
+    let tenant = |name| {
+        let dir = t.path().join(name);
+        engine(
+            SysConfig::default()
+                .fs_root(&dir, FsAccess::ReadWriteDelete)
+                .fs_root(dir.join("nested"), FsAccess::Read),
+        )
+    };
+    let (a, b) = (tenant("a"), tenant("b"));
+    let write = || b.run(r#"write_file("f", "x")"#).unwrap();
+    let left = |dir| std::fs::read_dir(t.path().join(dir)).map_or(0, |entries| entries.count());
+
+    // On a busy machine, the work may end before the other script gets its turn.
+    let removed_meanwhile = || {
+        for i in 0..5_000 {
+            std::fs::create_dir_all(t.path().join(format!("a/dir/large/sub/{i}"))).unwrap();
+        }
+        let in_time = std::thread::scope(|threads| {
+            let removal = threads.spawn(|| a.run(r#"remove_dir_all("dir/large")"#).unwrap());
+            while left("a/dir/large/sub") == 5_000 {
+                std::hint::spin_loop();
+            }
+            write();
+            // The path leads somewhere else now.
+            a.run(r#"rename("dir", "old"); rename("link", "dir")"#)
+                .unwrap();
+            let in_time = left("a/old/large/sub") > 0;
+            removal.join().unwrap();
+            in_time
+        });
+        assert!(t.exists("a/nested/large") && !t.exists("a/old/large"));
+        a.run(r#"rename("dir", "link"); remove_dir("old")"#)
+            .unwrap();
+        in_time
+    };
+    assert!((0..5).any(|_| removed_meanwhile()));
+
+    for i in 0..5_000 {
+        std::fs::create_dir_all(t.path().join(format!("a/large/{i}"))).unwrap();
+    }
+    let there_and_back = || {
+        let started = Instant::now();
+        a.run(r#"rename("large", "deeper/large"); rename("deeper/large", "large")"#)
+            .unwrap();
+        started.elapsed()
+    };
+    let calm = there_and_back().min(there_and_back());
+    let longest_write = || {
+        std::thread::scope(|threads| {
+            let moving = threads.spawn(there_and_back);
+            let mut longest = Duration::ZERO;
+            while !moving.is_finished() {
+                let started = Instant::now();
+                write();
+                longest = longest.max(started.elapsed());
+            }
+            longest
+        })
+    };
+    assert!((0..5).any(|_| longest_write() < calm / 2));
 }

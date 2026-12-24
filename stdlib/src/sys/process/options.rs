@@ -1,50 +1,53 @@
 //! Process options shared by every platform: what a script may ask for, and what the host's
 //! configuration turns that into.
 
-use crate::limit::shorten;
+use crate::limit::{seconds, shorten};
 use crate::{EnvPolicy, ProgramPolicy, RhaiResultOf, SysConfig, SysError};
 #[cfg(not(feature = "no_index"))]
 use rhai::{Array, Blob};
 use rhai::{Dynamic, ImmutableString, Map, INT};
+use std::collections::HashMap;
 use std::ffi::{OsStr, OsString};
 use std::path::PathBuf;
 use std::time::Duration;
 
-/// The programs of a [`ProgramPolicy`], located once with the host's own search path.
-///
-/// Looking a name up when a script calls `run` would let the script influence the result,
-/// for example by placing a file of the same name in a directory it may write to.
-pub(crate) struct Programs(Vec<(String, Result<PathBuf, SysError>)>);
+/// The programs that a script may run.
+pub(crate) enum Programs {
+    /// The files of an allow-list by name, located once with the host's own search path.
+    ///
+    /// Looking a name up when a script calls `run` would let the script influence the result,
+    /// for example by placing a file of the same name in a directory it may write to.
+    Listed(HashMap<String, Result<PathBuf, SysError>>),
+    Any,
+}
 
 impl Programs {
     pub(crate) fn new(policy: &ProgramPolicy) -> Self {
-        Self(match policy {
-            ProgramPolicy::AllowList(list) => list
-                .iter()
-                .map(|name| (name.clone(), Self::locate(name, true)))
-                .collect(),
-            ProgramPolicy::None | ProgramPolicy::Any => Vec::new(),
-        })
-    }
-
-    fn locate(name: &str, fixed: bool) -> Result<PathBuf, SysError> {
-        super::platform::locate_program(name, fixed)
-            .map_err(|e| SysError::io("find program", name, &e))
+        match policy {
+            ProgramPolicy::None => Self::Listed(HashMap::new()),
+            ProgramPolicy::AllowList(list) => Self::Listed(
+                list.iter()
+                    .map(|name| (name.clone(), locate(name)))
+                    .collect(),
+            ),
+            ProgramPolicy::Any => Self::Any,
+        }
     }
 
     /// Return the file to execute, or refuse a program the policy does not allow.
-    pub(crate) fn find(&self, policy: &ProgramPolicy, name: &str) -> Result<PathBuf, SysError> {
-        if !policy.allows(name) {
-            return Err(SysError::Denied(format!(
-                "program `{}` is not allowed",
-                shorten(name)
-            )));
-        }
-        match self.0.iter().find(|(entry, _)| entry == name) {
-            Some((_, path)) => path.clone(),
-            None => Self::locate(name, false),
+    pub(crate) fn find(&self, name: &str) -> Result<PathBuf, SysError> {
+        match self {
+            Self::Listed(files) => files.get(name).cloned().unwrap_or_else(|| {
+                let name = shorten(name);
+                Err(SysError::Denied(format!("program `{name}` is not allowed")))
+            }),
+            Self::Any => locate(name),
         }
     }
+}
+
+fn locate(name: &str) -> Result<PathBuf, SysError> {
+    super::platform::locate_program(name).map_err(|e| SysError::io("find program", name, &e))
 }
 
 /// Validated options of one `run` or `start` call.
@@ -153,32 +156,16 @@ fn parse_environment(
                 ))
                 .into());
             }
-            env.retain(|(key, _)| !same_variable(key, &name));
+            // `Command` takes the last value of a variable.
             env.push((name.as_str().into(), value.as_str().into()));
         }
     }
     Ok(env)
 }
 
-/// Read a duration in seconds.
-pub(crate) fn parse_seconds(value: Dynamic, what: &str) -> Result<Duration, SysError> {
-    let seconds = if let Ok(n) = value.as_int() {
-        n as f64
-    } else {
-        #[cfg(not(feature = "no_float"))]
-        {
-            value
-                .as_float()
-                .map_err(|_| invalid(format!("{what} must be numeric")))? as f64
-        }
-        #[cfg(feature = "no_float")]
-        return Err(invalid(format!("{what} must be numeric")));
-    };
-    Duration::try_from_secs_f64(seconds).map_err(|_| {
-        invalid(format!(
-            "{what} must be a finite, non-negative number in range"
-        ))
-    })
+pub(crate) fn parse_seconds(value: &Dynamic, what: &str) -> Result<Duration, SysError> {
+    seconds(value)
+        .ok_or_else(|| invalid(format!("{what} must be a non-negative number of seconds")))
 }
 
 fn parse_stdin(value: Dynamic) -> Result<Vec<u8>, SysError> {
@@ -233,7 +220,7 @@ pub(crate) fn parse_options(
     let requested = match options.remove("timeout") {
         None => config.default_timeout,
         Some(value) if value.is_unit() => None,
-        Some(value) => Some(parse_seconds(value, "process option `timeout`")?),
+        Some(value) => Some(parse_seconds(&value, "process option `timeout`")?),
     };
     let timeout = capped(requested, config.max_timeout);
     let requested = match options.remove("max_output") {
@@ -244,16 +231,12 @@ pub(crate) fn parse_options(
             .and_then(|n: INT| usize::try_from(n).ok())
             .ok_or_else(|| invalid("process option `max_output` must be a non-negative integer"))?,
     };
-    let mut limit = requested.min(config.max_output);
-    if engine_limit > 0 {
-        limit = limit.min(engine_limit);
-    }
     Ok(Options {
         #[cfg(all(unix, feature = "fs"))]
         cwd,
         env,
         stdin,
         timeout,
-        limit,
+        limit: requested.min(config.max_output).min(engine_limit),
     })
 }

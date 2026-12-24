@@ -15,11 +15,11 @@ publish = false # until the name and the layout are settled
 default = ["fs", "env", "process", "net"]
 
 ## Files.
-fs = ["dep:cap-std", "dep:windows-sys", "windows-sys?/Win32_Storage_FileSystem"]
+fs = ["dep:cap-std", "dep:rustix", "rustix?/fs", "dep:windows-sys", "windows-sys?/Win32_Storage_FileSystem"]
 ## Environment variables.
 env = []
 ## Programs. Together with `fs`, they can start in a granted directory on Unix.
-process = ["dep:rustix", "dep:windows-sys", "windows-sys?/Win32_Security", "windows-sys?/Win32_System_Diagnostics_ToolHelp", "windows-sys?/Win32_System_JobObjects", "windows-sys?/Win32_System_SystemInformation", "windows-sys?/Win32_System_Threading"]
+process = ["dep:rustix", "rustix?/process", "dep:windows-sys", "windows-sys?/Win32_Security", "windows-sys?/Win32_System_Console", "windows-sys?/Win32_System_Diagnostics_ToolHelp", "windows-sys?/Win32_System_JobObjects", "windows-sys?/Win32_System_SystemInformation", "windows-sys?/Win32_System_Threading"]
 ## TCP connections.
 net = []
 
@@ -41,7 +41,7 @@ rhai = { path = "..", version = "1.27.0", default-features = false, features = [
 cap-std = { version = "3.4.6", optional = true }
 
 [target.'cfg(unix)'.dependencies]
-rustix = { version = "1.0", features = ["process"], optional = true }
+rustix = { version = "1.0", optional = true }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.59", features = ["Win32_Foundation"], optional = true }

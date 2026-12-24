@@ -34,13 +34,23 @@ fn test_read_only_root() {
     let e = engine(SysConfig::default().fs_root(t.path(), FsAccess::Read));
 
     assert_eq!(e.eval::<String>(r#"read_file("a.txt")"#).unwrap(), "hello");
-    assert_eq!(err_kind(&e, r#"write_file("b.txt", "x")"#), "Denied");
+    let error = sys_err(&e, r#"write_file("b.txt", "x")"#).to_string();
+    assert!(
+        error.ends_with("is Read, `b.txt` needs ReadWrite"),
+        "{error}"
+    );
     assert_eq!(err_kind(&e, r#"append_file("a.txt", "x")"#), "Denied");
     assert_eq!(err_kind(&e, r#"create_dir("d")"#), "Denied");
     assert_eq!(err_kind(&e, r#"remove_file("a.txt")"#), "Denied");
     assert_eq!(err_kind(&e, r#"rename("a.txt", "b.txt")"#), "Denied");
     assert!(!t.exists("b.txt"));
     assert_eq!(t.read("a.txt"), b"hello");
+
+    // What the system refuses is not `Denied`. Not even root may write to this file.
+    if cfg!(target_os = "linux") {
+        let e = engine(SysConfig::default().fs_root("/proc/sys/kernel", FsAccess::ReadWrite));
+        assert_eq!(err_kind(&e, r#"write_file("ostype", "x")"#), "Io");
+    }
 }
 
 // Recursive deletion needs ReadWriteDelete.
@@ -52,6 +62,10 @@ fn test_remove_dir_all_needs_delete_access() {
     let e = engine(SysConfig::default().fs_root(t.path(), FsAccess::ReadWrite));
     assert_eq!(err_kind(&e, r#"remove_dir_all("d")"#), "Denied");
     assert!(t.exists("d/inner.txt"));
+    // Everything else does not.
+    e.run(r#"create_dir("e"); rename("e", "f"); remove_dir("f"); remove_file("d/inner.txt")"#)
+        .unwrap();
+    assert!(!t.exists("f") && !t.exists("d/inner.txt"));
 
     let e = engine(SysConfig::default().fs_root(t.path(), FsAccess::ReadWriteDelete));
     e.run(r#"remove_dir_all("d")"#).unwrap();
@@ -97,6 +111,7 @@ fn test_symlink_escape_is_denied() {
     std::os::unix::fs::symlink(outer.path(), root.join("dirlink")).unwrap();
 
     let e = engine(SysConfig::default().fs_root(&root, FsAccess::ReadWrite));
+    assert_eq!(err_kind(&e, r#"path("link").exists"#), "Denied");
     assert_eq!(err_kind(&e, r#"read_file("link")"#), "Denied");
     assert_eq!(err_kind(&e, r#"read_file("dirlink/secret.txt")"#), "Denied");
     assert_eq!(
@@ -137,7 +152,9 @@ fn test_multiple_roots() {
     let e = engine(
         SysConfig::default()
             .fs_root(a.path(), FsAccess::Read)
-            .fs_root(b.path(), FsAccess::ReadWrite),
+            .fs_root(b.path(), FsAccess::ReadWrite)
+            // The first grant for a directory counts.
+            .fs_root(a.path(), FsAccess::ReadWrite),
     );
     assert_eq!(e.eval::<String>(r#"read_file("in_a.txt")"#).unwrap(), "A");
     assert_eq!(err_kind(&e, r#"read_file("in_b.txt")"#), "Io");
@@ -147,6 +164,9 @@ fn test_multiple_roots() {
             .unwrap(),
         "B"
     );
+    let real = e.eval::<std::path::PathBuf>(&format!(r#"path("{b_file}").canonicalize()"#));
+    assert_eq!(std::fs::read(real.unwrap()).unwrap(), b"B");
+    assert_eq!(e.eval::<std::path::PathBuf>("cwd()").unwrap(), a.path());
     let new_in_b = format!("{}/new.txt", b.as_script_path());
     e.run(&format!(r#"write_file("{new_in_b}", "x")"#)).unwrap();
     assert!(b.exists("new.txt"));
@@ -155,10 +175,14 @@ fn test_multiple_roots() {
         err_kind(&e, &format!(r#"write_file("{new_in_a}", "x")"#)),
         "Denied"
     );
-    // Rename across roots.
-    let from = format!("{}/in_b.txt", b.as_script_path());
+    // Rename across roots, although the script may write to both.
+    let e = engine(
+        SysConfig::default()
+            .fs_root(a.path(), FsAccess::ReadWrite)
+            .fs_root(b.path(), FsAccess::ReadWrite),
+    );
     assert_eq!(
-        err_kind(&e, &format!(r#"rename("{from}", "moved.txt")"#)),
+        err_kind(&e, &format!(r#"rename("{b_file}", "moved.txt")"#)),
         "Denied"
     );
 }
@@ -248,24 +272,6 @@ fn test_plain_engine_has_no_sys_functions() {
     let e = Engine::new();
     let err = e.run(r#"read_file("x")"#).unwrap_err();
     assert!(matches!(*err, EvalAltResult::ErrorFunctionNotFound(..)));
-}
-
-// Hosts can downcast the boxed error to `SysError`.
-#[test]
-fn test_host_can_downcast() {
-    let t = TempDir::new();
-    let e = engine(SysConfig::default().fs_root(t.path(), FsAccess::Read));
-    let err = sys_err(&e, r#"read_file("missing.txt")"#);
-    match err {
-        SysError::Io {
-            op, target, kind, ..
-        } => {
-            assert_eq!(op, "read file");
-            assert_eq!(target, "missing.txt");
-            assert_eq!(kind, std::io::ErrorKind::NotFound);
-        }
-        other => panic!("{other}"),
-    }
 }
 
 // Nested roots: the longest matching root decides the access level.
@@ -388,25 +394,9 @@ fn test_absolute_path_through_symlinked_root_ancestor() {
 
 #[cfg(target_os = "macos")]
 fn macos_system_prefix_spellings(path: &std::path::Path) -> (String, String) {
-    let canonical = path.canonicalize().unwrap();
-    let suffix = canonical.strip_prefix("/").unwrap().to_str().unwrap();
-    let var_path = format!("/var/../../{suffix}");
-    let private_var_path = format!("/private/var/../../{suffix}");
-    assert_ne!(
-        var_path, private_var_path,
-        "system-prefix spellings must differ"
-    );
-    assert_eq!(
-        std::path::Path::new(&var_path).canonicalize().unwrap(),
-        canonical
-    );
-    assert_eq!(
-        std::path::Path::new(&private_var_path)
-            .canonicalize()
-            .unwrap(),
-        canonical
-    );
-    (var_path, private_var_path)
+    let private_path = path.canonicalize().unwrap().to_str().unwrap().to_owned();
+    let var_path = private_path.strip_prefix("/private").unwrap().to_owned();
+    (var_path, private_path)
 }
 
 #[cfg(target_os = "macos")]
@@ -586,6 +576,18 @@ fn test_static_module_and_sharing() {
     let mut e2 = Engine::new();
     pkg.clone().register_into_engine(&mut e2);
     assert_eq!(e2.eval::<String>(r#"read_file("a.txt")"#).unwrap(), "a");
+}
+
+// Rhai may call other functions with constant arguments when it compiles a script.
+#[test]
+fn test_compiling_a_script_does_not_run_it() {
+    let t = TempDir::new();
+    let mut e = engine(SysConfig::default().fs_root(t.path(), FsAccess::ReadWrite));
+    e.set_optimization_level(rhai::OptimizationLevel::Full);
+    let ast = e.compile(r#"write_file("a.txt", "x")"#).unwrap();
+    assert!(!t.exists("a.txt"));
+    e.run_ast(&ast).unwrap();
+    assert!(t.exists("a.txt"));
 }
 
 // Errors carry the position of the failing call.

@@ -3,168 +3,57 @@
 
 mod support;
 
+use rhai::Map;
 use rhai_stdlib::{EnvPolicy, SysConfig};
 use support::{engine, run_env_fixture};
 
-// Set and unset variables under `All`.
-#[test]
-fn test_env_var_set_and_unset() {
-    if !run_env_fixture(
-        "test_env_var_set_and_unset",
-        &[("RHAI_SYS_TEST_SET", "value".into())],
-    ) {
-        return;
-    }
-    let e = engine(SysConfig::default().env(EnvPolicy::All));
-    assert_eq!(
-        e.eval::<String>(r#"env_var("RHAI_SYS_TEST_SET")"#).unwrap(),
-        "value"
-    );
-    assert_eq!(
-        e.eval::<()>(r#"env_var("RHAI_SYS_TEST_DEFINITELY_UNSET")"#)
-            .unwrap(),
-        ()
-    );
-    assert!(e
-        .eval::<bool>(r#"env_var("RHAI_SYS_TEST_DEFINITELY_UNSET") == ()"#)
-        .unwrap());
+/// What a script sees of the variables `SET`, `HIDDEN` and `UNSET`, first one by one and then together.
+fn seen(policy: EnvPolicy) -> (String, Map) {
+    let engine = engine(SysConfig::default().env(policy));
+    let single = r#"`${env_var("SET")},${env_var("HIDDEN")},${env_var("UNSET")}`"#;
+    (
+        engine.eval(single).unwrap(),
+        engine.eval("env_vars()").unwrap(),
+    )
 }
 
-// Default policy hides everything.
-#[test]
-fn test_env_default_policy_hides_all() {
-    if !run_env_fixture(
-        "test_env_default_policy_hides_all",
-        &[("RHAI_SYS_TEST_HIDDEN", "value".into())],
-    ) {
-        return;
-    }
-    let e = engine(SysConfig::default());
-    assert_eq!(
-        e.eval::<()>(r#"env_var("RHAI_SYS_TEST_HIDDEN")"#).unwrap(),
-        ()
-    );
-    assert!(e.eval::<rhai::Map>("env_vars()").unwrap().is_empty());
+fn names(map: &Map) -> Vec<&str> {
+    map.keys().map(|name| name.as_str()).collect()
 }
 
-// `env_vars` under `All` contains a known variable.
 #[test]
-fn test_env_vars_all() {
-    if !run_env_fixture(
-        "test_env_vars_all",
-        &[("RHAI_SYS_TEST_KNOWN", "three".into())],
-    ) {
+fn scripts_see_the_variables_that_the_host_allows() {
+    let vars = [("SET", "value".into()), ("HIDDEN", "secret".into())];
+    if !run_env_fixture("scripts_see_the_variables_that_the_host_allows", &vars) {
         return;
     }
-    let e = engine(SysConfig::default().env(EnvPolicy::All));
-    let value = e.eval::<String>("env_vars().RHAI_SYS_TEST_KNOWN").unwrap();
-    assert_eq!(value, "three");
+    let (single, all) = seen(EnvPolicy::None);
+    assert_eq!((single.as_str(), all.len()), (",,", 0));
+
+    let (single, all) = seen(EnvPolicy::AllowList(vec!["SET".into(), "UNSET".into()]));
+    assert_eq!((single.as_str(), names(&all)), ("value,,", vec!["SET"]));
+    assert_eq!(all["SET"].clone().into_string().unwrap(), "value");
+
+    let (single, all) = seen(EnvPolicy::All);
+    assert_eq!(single, "value,secret,");
+    assert!(all.contains_key("SET") && all.contains_key("HIDDEN"));
+    assert_eq!(all.len(), std::env::vars().count());
+
+    // Not set is `()`, not an empty string.
+    let engine = engine(SysConfig::default().env(EnvPolicy::All));
+    assert!(engine.eval::<bool>(r#"env_var("UNSET") == ()"#).unwrap());
 }
 
-// An explicitly allowed value is visible through both public environment functions.
-#[test]
-fn test_env_allow_list_value() {
-    if !run_env_fixture(
-        "test_env_allow_list_value",
-        &[("RHAI_SYS_TEST_ALLOW_LISTED", "allowed".into())],
-    ) {
-        return;
-    }
-    let e = engine(SysConfig::default().env(EnvPolicy::AllowList(vec![
-        "RHAI_SYS_TEST_ALLOW_LISTED".into(),
-    ])));
-    assert_eq!(
-        e.eval::<String>(r#"env_var("RHAI_SYS_TEST_ALLOW_LISTED")"#)
-            .unwrap(),
-        "allowed"
-    );
-    let vars = e.eval::<rhai::Map>("env_vars()").unwrap();
-    assert_eq!(
-        vars.get("RHAI_SYS_TEST_ALLOW_LISTED")
-            .unwrap()
-            .clone()
-            .try_cast::<String>()
-            .unwrap(),
-        "allowed"
-    );
-    assert_eq!(vars.len(), 1);
-}
-
-// A listed but unset variable is `()` and absent from `env_vars`.
-#[test]
-fn test_env_allow_list_unset_variable() {
-    if !run_env_fixture("test_env_allow_list_unset_variable", &[]) {
-        return;
-    }
-    let e = engine(SysConfig::default().env(EnvPolicy::AllowList(vec![
-        "RHAI_SYS_TEST_UNSET_LISTED".into(),
-    ])));
-    assert_eq!(
-        e.eval::<()>(r#"env_var("RHAI_SYS_TEST_UNSET_LISTED")"#)
-            .unwrap(),
-        ()
-    );
-    assert!(e.eval::<rhai::Map>("env_vars()").unwrap().is_empty());
-}
-
-// A non-UTF-8 value reads as `()` and is skipped by `env_vars`.
+/// Such a value reads as `()` and is left out of `env_vars`.
 #[cfg(unix)]
 #[test]
-fn test_env_var_non_utf8() {
+fn values_that_are_not_utf8_are_not_seen() {
     use std::os::unix::ffi::OsStringExt;
-    if !run_env_fixture(
-        "test_env_var_non_utf8",
-        &[(
-            "RHAI_SYS_TEST_NOT_UTF8",
-            std::ffi::OsString::from_vec(vec![0x66, 0xFF, 0x6F]),
-        )],
-    ) {
+    let vars = [("SET", std::ffi::OsString::from_vec(b"f\xffo".to_vec()))];
+    if !run_env_fixture("values_that_are_not_utf8_are_not_seen", &vars) {
         return;
     }
-    let raw = std::env::var_os("RHAI_SYS_TEST_NOT_UTF8")
-        .expect("isolated OS environment must contain the invalid UTF-8 value")
-        .into_vec();
-    assert_eq!(
-        raw.as_slice(),
-        b"f\xFFo",
-        "independent OS environment readback"
-    );
-    let e = engine(SysConfig::default().env(EnvPolicy::All));
-    assert_eq!(
-        e.eval::<()>(r#"env_var("RHAI_SYS_TEST_NOT_UTF8")"#)
-            .unwrap(),
-        ()
-    );
-    let vars = e.eval::<rhai::Map>("env_vars()").unwrap();
-    assert!(!vars.contains_key("RHAI_SYS_TEST_NOT_UTF8"));
-    assert!(!vars.is_empty());
-}
-
-// Allow-list for environment variables.
-#[test]
-fn test_env_allow_list() {
-    if !run_env_fixture(
-        "test_env_allow_list",
-        &[
-            ("RHAI_SYS_TEST_ALLOWED", "yes".into()),
-            ("RHAI_SYS_TEST_HIDDEN", "no".into()),
-        ],
-    ) {
-        return;
-    }
-    let e = engine(
-        SysConfig::default().env(EnvPolicy::AllowList(vec!["RHAI_SYS_TEST_ALLOWED".into()])),
-    );
-    assert_eq!(
-        e.eval::<String>(r#"env_var("RHAI_SYS_TEST_ALLOWED")"#)
-            .unwrap(),
-        "yes"
-    );
-    assert_eq!(
-        e.eval::<()>(r#"env_var("RHAI_SYS_TEST_HIDDEN")"#).unwrap(),
-        ()
-    );
-    let vars = e.eval::<rhai::Map>("env_vars()").unwrap();
-    assert!(vars.contains_key("RHAI_SYS_TEST_ALLOWED"));
-    assert!(!vars.contains_key("RHAI_SYS_TEST_HIDDEN"));
+    let (single, all) = seen(EnvPolicy::All);
+    assert_eq!(single, ",,");
+    assert!(!all.contains_key("SET") && !all.is_empty());
 }

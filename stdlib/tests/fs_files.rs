@@ -5,6 +5,8 @@ mod support;
 
 use rhai::{Engine, Map, INT};
 use rhai_stdlib::{FsAccess, SysConfig, SysError};
+#[cfg(unix)]
+use support::run_env_fixture;
 use support::{engine, err_kind, sys_err, TempDir};
 
 fn rw() -> (TempDir, Engine) {
@@ -51,101 +53,44 @@ fn test_open_file_default_preserves_contents_and_shares_cursor() {
     assert_eq!(t.read("created.txt"), b"created");
 }
 
+/// What each mode does with a file that contains `base`, and with one that does not exist: the
+/// content after writing `+`, or `None` if that fails.
 #[test]
-fn test_open_file_modes_and_exclusive_create() {
+fn file_modes() {
     let (t, e) = rw();
-    for name in [
-        "r.txt",
-        "r-plus.txt",
-        "w.txt",
-        "wx.txt",
-        "w-plus.txt",
-        "a.txt",
-        "ax.txt",
-        "a-plus.txt",
-        "ax-plus.txt",
+    for (mode, readable, existing, missing) in [
+        ("r", true, None, None),
+        ("r+", true, Some("+ase"), None),
+        ("w", false, Some("+ase"), Some("+")),
+        ("w+", true, Some("+ase"), Some("+")),
+        ("a", false, Some("base+"), Some("+")),
+        ("a+", true, Some("base+"), Some("+")),
+        ("wx", false, None, Some("+")),
+        ("ax", false, None, Some("+")),
+        ("ax+", true, None, Some("+")),
     ] {
-        t.write(name, "base");
+        let write = format!(r#"open_file("f", "{mode}").write("+")"#);
+        for (before, after) in [(Some("base"), existing), (None, missing)] {
+            let _ = std::fs::remove_file(t.path().join("f"));
+            if let Some(text) = before {
+                t.write("f", text);
+            }
+            assert_eq!(e.run(&write).is_ok(), after.is_some(), "{mode} {before:?}");
+            let content = std::fs::read_to_string(t.path().join("f")).ok();
+            assert_eq!(content.as_deref(), after.or(before), "{mode} {before:?}");
+        }
+        t.write("g", "base");
+        if mode.contains('x') {
+            std::fs::remove_file(t.path().join("g")).unwrap();
+        }
+        let read = format!(r#"open_file("g", "{mode}").read_string()"#);
+        assert_eq!(e.run(&read).is_ok(), readable, "{mode}");
     }
-
-    assert_eq!(
-        e.eval::<INT>(r#"open_file("r.txt", "r").position()"#)
-            .unwrap(),
-        0
-    );
-    assert_eq!(
-        sys_err(&e, r#"open_file("r.txt", "r").write("x")"#).kind(),
-        "Io"
-    );
-
-    assert_eq!(
-        e.eval::<INT>(r#"let f = open_file("r-plus.txt", "r+"); f.seek(1); f.write("X")"#)
-            .unwrap(),
-        1
-    );
-    assert_eq!(t.read("r-plus.txt"), b"bXse");
-
-    assert_eq!(
-        e.eval::<INT>(r#"let f = open_file("w.txt", "w"); f.write("new")"#)
-            .unwrap(),
-        3
-    );
-    assert_eq!(t.read("w.txt"), b"newe");
-
-    assert_eq!(sys_err(&e, r#"open_file("wx.txt", "wx")"#).kind(), "Io");
-    assert_eq!(t.read("wx.txt"), b"base");
-    assert_eq!(
-        e.eval::<INT>(r#"open_file("wx-new.txt", "wx").write("new")"#)
-            .unwrap(),
-        3
-    );
-    assert_eq!(t.read("wx-new.txt"), b"new");
-
-    assert_eq!(
-        e.eval::<INT>(r#"open_file("w-plus.txt", "w+").write("new")"#)
-            .unwrap(),
-        3
-    );
-    assert_eq!(t.read("w-plus.txt"), b"newe");
-
-    assert_eq!(
-        e.eval::<INT>(r#"open_file("a.txt", "a").write("+")"#)
-            .unwrap(),
-        1
-    );
-    assert_eq!(t.read("a.txt"), b"base+");
-
-    assert_eq!(sys_err(&e, r#"open_file("ax.txt", "ax")"#).kind(), "Io");
-    assert_eq!(t.read("ax.txt"), b"base");
-    assert_eq!(
-        e.eval::<INT>(r#"open_file("ax-new.txt", "ax").write("new")"#)
-            .unwrap(),
-        3
-    );
-    assert_eq!(t.read("ax-new.txt"), b"new");
-
-    assert_eq!(
-        e.eval::<INT>(r#"open_file("a-plus.txt", "a+").write("+")"#)
-            .unwrap(),
-        1
-    );
-    assert_eq!(t.read("a-plus.txt"), b"base+");
-    assert_eq!(
-        sys_err(&e, r#"open_file("ax-plus.txt", "ax+")"#).kind(),
-        "Io"
-    );
-    assert_eq!(t.read("ax-plus.txt"), b"base");
-    assert_eq!(
-        e.eval::<INT>(r#"open_file("ax-plus-new.txt", "ax+").write("+")"#)
-            .unwrap(),
-        1
-    );
-    assert_eq!(t.read("ax-plus-new.txt"), b"+");
-
-    assert_eq!(
-        sys_err(&e, r#"open_file("invalid.txt", "invalid")"#).kind(),
-        "Io"
-    );
+    for mode in ["invalid", "rb", "rw", ""] {
+        let error = sys_err(&e, &format!(r#"open_file("invalid.txt", "{mode}")"#));
+        let expected = format!("InvalidInput: unknown file mode `{mode}`");
+        assert_eq!(error.to_string(), expected);
+    }
     assert!(!t.exists("invalid.txt"));
 }
 
@@ -230,7 +175,7 @@ fn test_file_handle_reads_obey_host_cap_and_reject_negative_lengths_without_movi
                 let second = file.read_string();
                 let before_negative = file.position();
                 let negative_rejected = false;
-                try { file.read_string(-1); } catch (err) { negative_rejected = err.io_kind == "InvalidInput"; }
+                try { file.read_string(-1); } catch (err) { negative_rejected = err.kind == "InvalidInput"; }
                 #{ first: first, after_first: after_first, second: second,
                    before_negative: before_negative, after_negative: file.position(), negative_rejected: negative_rejected }
             "#,
@@ -238,6 +183,12 @@ fn test_file_handle_reads_obey_host_cap_and_reject_negative_lengths_without_movi
     .concat();
     let result = e.eval::<Map>(&script).unwrap();
     assert_eq!(t.read("stream.txt"), b"abcdef");
+    #[cfg(not(feature = "no_index"))]
+    assert_eq!(
+        e.eval::<INT>(r#"let b = blob(9); b.read_from_file(open_file("stream.txt", "r"))"#)
+            .unwrap(),
+        3
+    );
 
     let expected_first = "abc";
     assert_eq!(
@@ -257,11 +208,14 @@ fn test_file_handle_reads_obey_host_cap_and_reject_negative_lengths_without_movi
             .unwrap(),
         "abc"
     );
-    assert_eq!(
-        e.eval::<String>(r#"open_file("stream.txt", "r").read_string(0)"#)
-            .unwrap(),
-        "abc"
-    );
+    // Without a length, the script would not notice that something is missing.
+    for call in ["read_string()", "read_string(0)", "read_blob()"] {
+        if cfg!(feature = "no_index") && call == "read_blob()" {
+            continue;
+        }
+        let script = format!(r#"open_file("stream.txt", "r").{call}"#);
+        assert_eq!(err_kind(&e, &script), "OutputLimit", "{call}");
+    }
     assert_eq!(t.read("stream.txt"), b"abcdef");
 
     let zero = engine(
@@ -270,7 +224,7 @@ fn test_file_handle_reads_obey_host_cap_and_reject_negative_lengths_without_movi
             .max_file_read(0),
     );
     let zero_result = zero
-        .eval::<Map>(r#"let file = open_file("stream.txt", "r"); let value = file.read_string(); #{ value: value, position: file.position() }"#)
+        .eval::<Map>(r#"let file = open_file("stream.txt", "r"); let value = file.read_string(9); #{ value: value, position: file.position() }"#)
         .unwrap();
     assert_eq!(
         zero_result["value"].clone().try_cast::<String>().unwrap(),
@@ -355,9 +309,9 @@ fn test_file_handle_read_blob_preserves_bytes_and_obeys_host_cap() {
             r#"
                 let file = open_file("blob.bin", "r");
                 let negative_rejected = false;
-                try { file.read_blob(-1); } catch (err) { negative_rejected = err.io_kind == "InvalidInput"; }
+                try { file.read_blob(-1); } catch (err) { negative_rejected = err.kind == "InvalidInput"; }
                 let after_negative = file.position();
-                let first = file.read_blob();
+                let first = file.read_blob(9);
                 let second = file.read_blob(9);
                 let eof = file.read_blob();
                 #{ first: first, second: second, eof: eof, position: file.position(), after_negative: after_negative, negative_rejected: negative_rejected }
@@ -380,6 +334,21 @@ fn test_file_handle_read_blob_preserves_bytes_and_obeys_host_cap() {
     assert_eq!(result["after_negative"].as_int().unwrap(), 0);
     assert!(result["negative_rejected"].as_bool().unwrap());
     assert_eq!(t.read("blob.bin"), [0xFF, 0x00, 0xFE, 0x01]);
+    // A script may keep many short reads, and the engine's limits see only their length. The host
+    // may also set no limit.
+    let e = engine(
+        SysConfig::default()
+            .fs_root(t.path(), FsAccess::Read)
+            .max_file_read(usize::MAX),
+    );
+    for script in [
+        r#"open_file("blob.bin", "r").read_blob()"#,
+        r#"read_file_blob("blob.bin")"#,
+    ] {
+        let blob = e.eval::<rhai::Blob>(script).unwrap();
+        assert_eq!(blob.len(), 4);
+        assert!(blob.capacity() < 1000, "{script}: {}", blob.capacity());
+    }
 }
 
 #[test]
@@ -544,6 +513,7 @@ fn test_predicates_and_metadata() {
     assert!(m["is_dir"].as_bool().unwrap());
 
     assert_eq!(err_kind(&e, r#"metadata("missing")"#), "Io");
+    assert_eq!(err_kind(&e, r#"metadata("f.txt/")"#), "Io");
 }
 
 // Directory listing.
@@ -602,6 +572,79 @@ fn test_remove_cases() {
     assert!(!t.exists("empty"));
 }
 
+/// `cap-std` would empty some of these directories and then fail to remove them.
+#[test]
+fn what_is_removed_does_not_depend_on_the_spelling() {
+    let t = TempDir::new();
+    let other = TempDir::new();
+    let one = SysConfig::default().fs_root(t.path(), FsAccess::ReadWriteDelete);
+    let two = one.clone().fs_root(other.path(), FsAccess::Read);
+    let base = t.as_script_path();
+    for e in [engine(one), engine(two)] {
+        t.write("d/sub/f", "f");
+        for dir in ["", ".", "./", "d/..", "d/sub/..", base.as_str()] {
+            for script in [
+                format!(r#"remove_dir_all("{dir}")"#),
+                format!(r#"rename("{dir}", "moved")"#),
+            ] {
+                assert_eq!(err_kind(&e, &script), "Denied", "{script}");
+                assert_eq!(t.read("d/sub/f"), b"f", "{script}");
+            }
+        }
+        e.run(
+            r#"
+                remove_dir_all("d/sub/");
+                rename("d/", "moved/");
+                remove_dir("moved/");
+                create_dir("d"); remove_dir_all("d/.");
+                create_dir("d/sub"); remove_dir_all("d/sub/../../d");
+            "#,
+        )
+        .unwrap();
+        assert_eq!(std::fs::read_dir(t.path()).unwrap().count(), 0);
+    }
+    // Without confinement, an empty path is nothing at all, as everywhere else.
+    let e = engine(SysConfig::permissive());
+    assert_eq!(sys_err(&e, r#"remove_dir_all("")"#).kind(), "Io");
+}
+
+/// Removing a tree of any depth would overflow the stack, also for the host.
+#[test]
+fn moving_directories_cannot_nest_them_without_limit() {
+    let (t, e) = rw();
+    let script = r#"
+        let chain = path("n");
+        for i in 0..60 { chain.push("d"); }
+        create_dir("top/a/b");
+        let levels = 3;
+        loop {
+            create_dir(chain);
+            rename("top", chain + "top");
+            rename("n", "top");
+            levels += 61;
+        }
+    "#;
+    let error = sys_err(&e, script).to_string();
+    assert!(error.contains("more than 100 levels deep"), "{error}");
+    // Everything else can still be moved, also down to the limit.
+    e.run(
+        r#"
+            create_dir("x/y"); create_dir("z"); write_file("x/y/f", "");
+            rename("x", "z/x"); rename("z/x/y", "y"); rename("y/f", "z/x/f");
+            let chain = path("m");
+            for i in 0..97 { chain.push("d"); }
+            create_dir(chain);
+            create_dir("leaf/a");
+            rename("leaf/a", chain + "leaf");
+            create_dir("w"); rename("m", "w/m"); rename("w/m", "m");
+        "#,
+    )
+    .unwrap();
+    assert!(t.exists("z/x/f"));
+    e.run(r#"remove_dir_all("m"); remove_dir_all("top"); remove_dir_all("n")"#)
+        .unwrap();
+}
+
 // Rename inside one root.
 #[test]
 fn test_rename_and_copy() {
@@ -617,7 +660,16 @@ fn test_rename_and_copy() {
     assert_eq!(t.read("sub/moved.txt"), b"payload");
 
     assert_eq!(err_kind(&e, r#"rename("missing.txt", "x.txt")"#), "Io");
-    assert_eq!(err_kind(&e, r#"copy_file("missing.txt", "x.txt")"#), "Io");
+    // The error names what it is about.
+    for (script, message) in [
+        (r#"copy_file("missing", "x")"#, "cannot copy `missing`"),
+        (r#"copy_file("src.txt", "no/x")"#, "cannot copy to `no/x`"),
+        (r#"rename("src.txt", "no/x")"#, "`src.txt -> no/x`"),
+        (r#"open_file("src.txt", "r").write("x")"#, "`src.txt`"),
+    ] {
+        let error = sys_err(&e, script).to_string();
+        assert!(error.contains(message), "{script}: {error}");
+    }
 }
 
 /// Copying replaces the target, also a longer one, whether or not the host confines the script.
@@ -689,6 +741,27 @@ fn copying_keeps_the_permissions() {
             .permissions();
         assert_eq!(mode.mode() & 0o777, 0o600, "{name}");
     }
+
+    // The copy belongs to the host, so it must not run with the rights of its owner.
+    std::fs::set_permissions(t.path().join("src"), Permissions::from_mode(0o6755)).unwrap();
+    e.run(r#"copy_file("src", "new")"#).unwrap();
+    let mode = std::fs::metadata(t.path().join("new"))
+        .unwrap()
+        .permissions();
+    assert_eq!(mode.mode() & 0o7777, 0o755);
+    // They change before the content does. Reading this file fails after it was opened.
+    if cfg!(target_os = "linux") {
+        std::fs::set_permissions(t.path().join("old"), Permissions::from_mode(0o644)).unwrap();
+        let script = format!(
+            r#"copy_file("/proc/self/mem", "{}/old")"#,
+            t.as_script_path()
+        );
+        assert_eq!(err_kind(&engine(SysConfig::permissive()), &script), "Io");
+        let mode = std::fs::metadata(t.path().join("old"))
+            .unwrap()
+            .permissions();
+        assert_eq!(mode.mode() & 0o777, 0o600);
+    }
 }
 
 /// On Unix, a sparse file uses no space, but copying it writes every byte.
@@ -710,6 +783,13 @@ fn copying_is_limited() {
     assert_eq!(err_kind(&e, r#"copy_file("a", "b")"#), "OutputLimit");
     assert_eq!(t.read("b"), b"abc");
     assert_eq!(t.read("target"), b"old");
+    // This file claims to be empty.
+    if cfg!(target_os = "linux") {
+        let e = engine(SysConfig::permissive().max_file_copy(3));
+        let script = format!(r#"copy_file("/proc/version", "{}/c")"#, t.as_script_path());
+        assert_eq!(err_kind(&e, &script), "OutputLimit");
+        assert_eq!(t.read("c").len(), 3);
+    }
 }
 
 #[test]
@@ -728,8 +808,17 @@ fn paths_have_a_limit() {
     ] {
         assert_eq!(err_kind(&e, script), "InvalidInput", "{script}");
     }
-    let deep = r#"let p = path("d"); for i in 0..200 { p.push("d"); } create_dir(p); p.is_dir"#;
-    assert!(e.eval::<bool>(deep).unwrap());
+    // 100 names, and 4096 bytes. One more is too much.
+    e.run(r#"let p = path("d"); for i in 0..99 { p.push("d"); } create_dir(p)"#)
+        .unwrap();
+    e.run(r#"let s = "x"; for i in 0..12 { s += s; } path(s)"#)
+        .unwrap();
+    for script in [
+        r#"let p = path("d"); for i in 0..100 { p.push("d"); }"#,
+        r#"let s = "x"; for i in 0..12 { s += s; } path(s + "x")"#,
+    ] {
+        assert_eq!(err_kind(&e, script), "InvalidInput", "{script}");
+    }
 }
 
 // Unicode file names.
@@ -865,113 +954,20 @@ fn test_unrestricted_symlink_then_parent_uses_host_resolution() {
 #[cfg(unix)]
 #[test]
 fn test_unrestricted_relative_paths_after_cwd_is_unlinked() {
-    use std::io::{Read, Write};
-    use std::path::PathBuf;
-    use std::process::{Child, Command, Output, Stdio};
-    use std::time::{Duration, Instant};
-
-    struct ChildGuard(Option<Child>);
-    impl ChildGuard {
-        fn child(&mut self) -> &mut Child {
-            self.0.as_mut().expect("child guard still owns child")
-        }
-        fn wait_with_output(mut self) -> std::io::Result<Output> {
-            self.0
-                .take()
-                .expect("child guard still owns child")
-                .wait_with_output()
-        }
-    }
-    impl Drop for ChildGuard {
-        fn drop(&mut self) {
-            if let Some(child) = self.0.as_mut() {
-                if !matches!(child.try_wait(), Ok(Some(_))) {
-                    let _ = child.kill();
-                }
-                let _ = child.wait();
-            }
-        }
-    }
-
-    struct ReadyMarker(PathBuf);
-    impl Drop for ReadyMarker {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_file(&self.0);
-        }
-    }
-
-    const CHILD: &str = "RHAI_SYS_UNLINKED_CWD_CHILD";
-    const READY_ENV: &str = "RHAI_SYS_UNLINKED_CWD_READY";
-    const WAIT_LIMIT: Duration = Duration::from_secs(5);
-
-    if std::env::var_os(CHILD).is_some() {
-        let e = engine(SysConfig::permissive());
-        let ready = std::env::var_os(READY_ENV).expect("parent supplies the ready marker path");
-        std::fs::write(ready, b"").unwrap();
-        let mut release = [0];
-        std::io::stdin().read_exact(&mut release).unwrap();
-
-        let host = std::fs::metadata(".").expect("std::fs should resolve current directory handle");
-        assert!(host.is_dir());
-        assert!(e.eval::<bool>(r#"path(".").exists"#).unwrap());
-        assert!(e.eval::<bool>(r#"path(".").is_dir"#).unwrap());
+    if !run_env_fixture(
+        "test_unrestricted_relative_paths_after_cwd_is_unlinked",
+        &[],
+    ) {
         return;
     }
-
+    // This process runs nothing else, so it may change its directory.
     let t = TempDir::new();
-    let ready = t.path().with_extension("ready");
-    let _ready_guard = ReadyMarker(ready.clone());
-    let mut child = ChildGuard(Some(
-        Command::new(std::env::current_exe().unwrap())
-            .args([
-                "--exact",
-                "test_unrestricted_relative_paths_after_cwd_is_unlinked",
-                "--nocapture",
-            ])
-            .env(CHILD, "1")
-            .env(READY_ENV, &ready)
-            .current_dir(t.path())
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .unwrap(),
-    ));
-
-    let start = Instant::now();
-    while !ready.exists() {
-        if start.elapsed() >= WAIT_LIMIT {
-            panic!("unlinked-cwd child did not become ready");
-        }
-        std::thread::sleep(Duration::from_millis(10));
-    }
-
-    std::fs::remove_file(&ready).unwrap();
-    if let Err(err) = std::fs::remove_dir(t.path()) {
-        panic!("could not unlink owned cwd fixture: {err}");
-    }
-    if let Err(err) = child.child().stdin.take().unwrap().write_all(&[1]) {
-        panic!("could not release unlinked-cwd child: {err}");
-    }
-
-    let start = Instant::now();
-    loop {
-        match child.child().try_wait().unwrap() {
-            Some(status) => {
-                let output = child.wait_with_output().unwrap();
-                assert!(
-                    status.success(),
-                    "child failed: {}",
-                    String::from_utf8_lossy(&output.stderr)
-                );
-                break;
-            }
-            None if start.elapsed() < WAIT_LIMIT => std::thread::sleep(Duration::from_millis(10)),
-            None => {
-                panic!("unlinked-cwd child did not finish before deadline");
-            }
-        }
-    }
+    std::env::set_current_dir(t.path()).unwrap();
+    std::fs::remove_dir(t.path()).unwrap();
+    let e = engine(SysConfig::permissive());
+    assert!(e
+        .eval::<bool>(r#"path(".").exists && path(".").is_dir"#)
+        .unwrap());
 }
 
 // Operations on the wrong kind of entry fail with an I/O error, not a panic.
@@ -986,7 +982,7 @@ fn test_wrong_entry_kind() {
     assert_eq!(err_kind(&e, r#"remove_file("d")"#), "Io");
     assert_eq!(err_kind(&e, r#"remove_dir("f.txt")"#), "Io");
     assert_eq!(err_kind(&e, r#"create_dir("f.txt")"#), "Io");
-    assert_eq!(err_kind(&e, r#"copy_file("d", "e")"#), "Io");
+    assert_eq!(err_kind(&e, r#"copy_file("d", "f.txt")"#), "Io");
     assert!(t.exists("d/inner.txt"));
     assert_eq!(t.read("f.txt"), b"x");
 }
@@ -1009,13 +1005,21 @@ fn test_metadata_symlink_and_readonly() {
     )
     .unwrap();
 
-    let m = e.eval::<Map>(r#"metadata("link")"#).unwrap();
-    assert!(m["is_symlink"].as_bool().unwrap());
-    assert!(m["is_file"].as_bool().unwrap());
-    assert_eq!(m["size"].as_int().unwrap(), 5);
-    assert!(m["readonly"].as_bool().unwrap());
-    let m = e.eval::<Map>(r#"metadata("target.txt")"#).unwrap();
-    assert!(!m["is_symlink"].as_bool().unwrap());
+    let base = t.as_script_path();
+    for e in [&e, &engine(SysConfig::permissive())] {
+        let m = e
+            .eval::<Map>(&format!(r#"metadata("{base}/link")"#))
+            .unwrap();
+        assert!(m["is_symlink"].as_bool().unwrap());
+        assert!(m["is_file"].as_bool().unwrap());
+        assert_eq!(m["size"].as_int().unwrap(), 5);
+        assert!(m["readonly"].as_bool().unwrap());
+        let script = format!(
+            r#"let p = path("{base}"); !metadata(p + "target.txt").is_symlink
+                && (p + "link").is_symlink && (p + "dangling").is_symlink && !(p + "target.txt").is_symlink"#
+        );
+        assert!(e.eval::<bool>(&script).unwrap());
+    }
 
     assert_eq!(err_kind(&e, r#"read_file("abs_link")"#), "Denied");
 
@@ -1223,6 +1227,19 @@ fn test_windows_paths() {
         e.eval::<String>(r#"read_file(".\\sub/a.txt")"#).unwrap(),
         "a"
     );
+    // Windows takes such names for something else than an entry with this name.
+    for name in ["sub/a.txt:stream", "sub/a.txt.", "sub/a.txt "] {
+        for script in [
+            format!(r#"read_file("{name}")"#),
+            format!(r#"write_file("{name}", "x")"#),
+            format!(r#"create_dir("{name}")"#),
+            format!(r#"remove_file("{name}")"#),
+            format!(r#"rename("{name}", "stolen")"#),
+            format!(r#"path("{name}").exists"#),
+        ] {
+            assert_eq!(err_kind(&e, &script), "Denied", "{script}");
+        }
+    }
     // Backslash traversal is refused like the forward-slash form.
     assert_eq!(err_kind(&e, r#"read_file("..\\x.txt")"#), "Denied");
     assert_eq!(err_kind(&e, r#"read_file("sub\\..\\..\\x.txt")"#), "Denied");
@@ -1239,6 +1256,10 @@ fn test_windows_paths() {
             .unwrap(),
         "a"
     );
+
+    // Not in the form `\\?\C:\`, which many programs do not understand.
+    let real = e.eval::<std::path::PathBuf>(r#"path("sub/a.txt").canonicalize()"#);
+    assert!(!real.unwrap().to_string_lossy().starts_with(r"\\"));
 
     // A rooted path without a drive (`\foo`) is not absolute and cannot escape.
     assert_eq!(err_kind(&e, r#"read_file("\\Windows\\win.ini")"#), "Denied");

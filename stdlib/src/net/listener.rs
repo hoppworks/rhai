@@ -1,9 +1,9 @@
 //! The listener that scripts get from `listen`.
 
-use super::{closed, deadline, lock, retry, NetError, NetStream, State};
-use crate::limit::Slot;
-use crate::register::method;
+use super::{closed, deadline, retry, NetError, NetStream, State};
+use crate::limit::{lock, Slot};
 use crate::RhaiResultOf;
+use rhai::plugin::*;
 use rhai::{Dynamic, Module};
 use std::io;
 use std::net::{SocketAddr, TcpListener};
@@ -55,57 +55,35 @@ impl NetListener {
 
 pub(super) fn register(module: &mut Module) {
     module.set_custom_type::<NetListener>("NetListener");
-    method(
-        "accept",
-        &["/// Wait for a connection, as long as the host allows, and return it."],
-        &["listener: &mut NetListener", "RhaiResultOf<NetStream>"],
-    )
-    .set_into_module(
-        module,
-        |listener: &mut NetListener| -> RhaiResultOf<NetStream> { Ok(listener.accept(None)?) },
-    );
-    method(
-        "accept",
-        &["/// Wait up to `seconds` for a connection and return it. The host may allow less."],
-        &[
-            "listener: &mut NetListener",
-            "seconds: Dynamic",
-            "RhaiResultOf<NetStream>",
-        ],
-    )
-    .set_into_module(
-        module,
-        |listener: &mut NetListener, seconds: Dynamic| -> RhaiResultOf<NetStream> {
-            Ok(listener.accept(Some(seconds))?)
-        },
-    );
-    method(
-        "close",
-        &["/// Close the listener and all its copies."],
-        &["listener: &mut NetListener"],
-    )
-    .set_into_module(module, |listener: &mut NetListener| {
-        lock(&listener.0.socket).take();
-    });
-    // The properties are functions as well, because `no_object` has no properties.
-    for name in ["closed", "get$closed"] {
-        method(
-            name,
-            &["/// Is the listener closed?"],
-            &["listener: &mut NetListener", "bool"],
-        )
-        .set_into_module(module, |listener: &mut NetListener| {
-            lock(&listener.0.socket).is_none()
-        });
+    combine_with_exported_module!(module, "net_listener", functions);
+}
+
+// The properties are functions as well, because `no_object` has no properties.
+#[export_module]
+mod functions {
+    /// Wait for a connection, as long as the host allows, and return it.
+    #[rhai_fn(global, volatile, pure, return_raw)]
+    pub fn accept(listener: &mut NetListener) -> RhaiResultOf<NetStream> {
+        Ok(listener.accept(None)?)
     }
-    for name in ["local_addr", "get$local_addr"] {
-        method(
-            name,
-            &["/// The address and port of the listener."],
-            &["listener: &mut NetListener", "String"],
-        )
-        .set_into_module(module, |listener: &mut NetListener| {
-            listener.0.address.to_string()
-        });
+    /// Wait up to `seconds` for a connection and return it. The host may allow less.
+    #[rhai_fn(global, volatile, pure, return_raw, name = "accept")]
+    pub fn accept_within(listener: &mut NetListener, seconds: Dynamic) -> RhaiResultOf<NetStream> {
+        Ok(listener.accept(Some(seconds))?)
+    }
+    /// Close the listener and all its copies.
+    #[rhai_fn(global, volatile, pure)]
+    pub fn close(listener: &mut NetListener) {
+        lock(&listener.0.socket).take();
+    }
+    /// Is the listener closed?
+    #[rhai_fn(global, volatile, pure, name = "closed", get = "closed")]
+    pub fn closed(listener: &mut NetListener) -> bool {
+        lock(&listener.0.socket).is_none()
+    }
+    /// The address and port of the listener.
+    #[rhai_fn(global, volatile, pure, name = "local_addr", get = "local_addr")]
+    pub fn local_addr(listener: &mut NetListener) -> String {
+        listener.0.address.to_string()
     }
 }

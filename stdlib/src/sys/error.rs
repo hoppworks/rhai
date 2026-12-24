@@ -1,6 +1,6 @@
 //! The error that scripts and the host get.
 
-use crate::limit::shorten;
+use crate::limit::{max_string, shorten};
 use crate::ProcessReport;
 use rhai::plugin::*;
 use rhai::{Dynamic, EvalAltResult, Module, Position};
@@ -24,7 +24,7 @@ use std::io;
 /// ```
 ///
 /// Hosts get the [`EvalAltResult::ErrorRuntime`] with [`EvalAltResult::unwrap_inner`] and recover
-/// the value with `Dynamic::try_cast::<SysError>()` on its payload.
+/// the value with `value.clone().try_cast::<SysError>()`, where `value` is its payload.
 ///
 /// A [`SysError::Io`] stores the [`io::ErrorKind`] and message rather than the
 /// [`io::Error`] itself so that the value is `Clone` and can live inside a [`Dynamic`].
@@ -118,8 +118,9 @@ mod sys_error_functions {
     pub fn message(err: &mut SysError) -> ImmutableString {
         err.to_string().into()
     }
-    /// For `Io` errors and process errors caused by I/O, the name of the underlying `std::io::ErrorKind` such as `NotFound`
-    /// or `PermissionDenied`. `()` when no I/O error kind is available.
+    /// For `Io` errors and process errors caused by I/O, the name of the underlying
+    /// `std::io::ErrorKind` such as `NotFound` or `PermissionDenied`. `()` when no I/O error kind is
+    /// available.
     ///
     /// # Example
     ///
@@ -138,8 +139,8 @@ mod sys_error_functions {
             _ => Dynamic::UNIT,
         }
     }
-    /// For `Io` errors and process errors caused by I/O, the operation that failed, e.g. `read file`.
-    /// `()` when no operation is available.
+    /// For `Io` errors and process errors caused by I/O, the operation that failed, e.g.
+    /// `read file`. `()` when no operation is available.
     #[rhai_fn(get = "op", pure)]
     pub fn op(err: &mut SysError) -> Dynamic {
         match err {
@@ -148,8 +149,8 @@ mod sys_error_functions {
             _ => Dynamic::UNIT,
         }
     }
-    /// For `Io` errors and process errors caused by I/O, the resource involved, such as a path or program.
-    /// `()` when no resource target is available.
+    /// For `Io` errors and process errors caused by I/O, the resource involved, such as a path or
+    /// program. `()` when no resource target is available.
     #[rhai_fn(get = "target", pure)]
     pub fn target(err: &mut SysError) -> Dynamic {
         match err {
@@ -159,22 +160,29 @@ mod sys_error_functions {
         }
     }
     /// Convert the error into its message.
-    #[rhai_fn(name = "to_string", pure)]
+    #[rhai_fn(global, name = "to_string", pure)]
     pub fn to_string(err: &mut SysError) -> ImmutableString {
         err.to_string().into()
     }
     /// Convert the error into its debug representation.
-    #[rhai_fn(name = "to_debug", pure)]
+    #[rhai_fn(global, name = "to_debug", pure)]
     pub fn to_debug(err: &mut SysError) -> ImmutableString {
         format!("{err:?}").into()
     }
-    /// What is known about a program that was already running, as the map that `run` returns; `()` for other errors.
+    /// What is known about a program that was already running, as the map that `run` returns. `()`
+    /// for other errors.
     #[rhai_fn(get = "process", pure)]
-    pub fn process(err: &mut SysError) -> Dynamic {
-        match err {
-            SysError::Process { report, .. } => report.to_map(false).into(),
-            _ => Dynamic::UNIT,
-        }
+    pub fn process(ctx: NativeCallContext, err: &mut SysError) -> Dynamic {
+        let SysError::Process { report, .. } = err else {
+            return Dynamic::UNIT;
+        };
+        let mut report = report.clone();
+        // Rhai counts both strings of the map together, U+FFFD takes three bytes for one, and a
+        // script cannot catch the error for too much.
+        let limit = max_string(&ctx) / 6;
+        report.stdout.truncate(limit);
+        report.stderr.truncate(limit);
+        report.into_map(false).into()
     }
 }
 

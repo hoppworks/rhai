@@ -1,28 +1,26 @@
 //! Unix parts of process execution: program lookup, working directory and process groups.
 
-use crate::sys::report::ProcessExit;
 use rustix::io::Errno;
 use rustix::process::{
-    kill_process_group, test_kill_process_group, waitid, waitpid, Pid, Signal, WaitId,
+    kill_process_group, test_kill_process_group, waitid, waitpgid, waitpid, Pid, Signal, WaitId,
     WaitIdOptions, WaitOptions,
 };
 use std::io;
 use std::os::unix::fs::PermissionsExt;
-use std::os::unix::process::{CommandExt, ExitStatusExt};
+use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
 use std::process::{Child, Command, ExitStatus};
+use std::time::Duration;
 
-/// Find the file an allowed program name stands for.
-///
-/// With `fixed`, a relative path is made absolute, so a later change of directory or a `cwd`
-/// option cannot redirect it.
-pub(crate) fn locate_program(name: &str, fixed: bool) -> io::Result<PathBuf> {
+/// Find the file an allowed program name stands for. The path is absolute, so a later change of
+/// directory or the `cwd` option cannot redirect it.
+pub(crate) fn locate_program(name: &str) -> io::Result<PathBuf> {
     if name.contains('/') {
         let path = PathBuf::from(name);
-        return if fixed && path.is_relative() {
-            Ok(std::env::current_dir()?.join(path))
-        } else {
+        return if path.is_absolute() {
             Ok(path)
+        } else {
+            Ok(std::env::current_dir()?.join(path))
         };
     }
     let search = std::env::var_os("PATH").unwrap_or_else(|| "/bin:/usr/bin".into());
@@ -56,28 +54,21 @@ pub(crate) fn set_cwd(command: &mut Command, dir: std::fs::File) {
     }
 }
 
-/// Keep the program's own name as `argv[0]`, although it was located elsewhere.
-pub(crate) fn set_name(command: &mut Command, program: &str) {
-    command.arg0(program);
-}
-
-pub(crate) fn exit_of(status: ExitStatus) -> ProcessExit {
-    match status.code() {
-        Some(code) => ProcessExit::Code(code),
-        None => ProcessExit::Signal(status.signal().unwrap_or_default()),
-    }
-}
-
 /// Collect the exit status of a stopped child that takes long to disappear.
 pub(crate) fn reap_later(child: &mut Child) {
     let pid = Pid::from_child(child);
-    let _ = std::thread::Builder::new()
-        .name("rhai-sys-reap".into())
-        .spawn(
-            move || {
-                while matches!(waitpid(Some(pid), WaitOptions::empty()), Err(Errno::INTR)) {}
-            },
-        );
+    let reap =
+        move || while matches!(waitpid(Some(pid), WaitOptions::empty()), Err(Errno::INTR)) {};
+    let thread = std::thread::Builder::new().name("rhai-sys-reap".into());
+    if thread.spawn(reap).is_err() {
+        // Wait here, but not for long, because the host may not be allowed to stop the child.
+        for _ in 0..100 {
+            if !matches!(child.try_wait(), Ok(None)) {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
 }
 
 /// The processes that are stopped together: only the child, or its whole process group.
@@ -124,6 +115,8 @@ impl Scope {
     /// Have all processes of a managed scope disappeared?
     pub(crate) fn is_closed(&self) -> bool {
         self.group.map_or(true, |group| {
+            // A host that is process 1 of a container inherits the other processes of the group.
+            while let Ok(Some(_)) = waitpgid(group, WaitOptions::NOHANG) {}
             test_kill_process_group(group) == Err(Errno::SRCH)
         })
     }

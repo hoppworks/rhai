@@ -8,10 +8,12 @@ use rhai::{Engine, Module, Shared};
 /// `expected` lists them all, so no change to what scripts can call goes unnoticed.
 fn check(package: Shared<Module>, expected: &str) {
     let mut engine = Engine::new_raw();
-    engine.register_global_module(package);
+    engine.register_static_module("module", package);
     let json = engine.gen_fn_metadata_to_json(false).unwrap();
     let metadata: serde_json::Value = serde_json::from_str(&json).unwrap();
-    let functions = metadata["functions"].as_array().unwrap();
+    let functions = metadata["modules"]["module"]["functions"]
+        .as_array()
+        .unwrap();
     let mut signatures = Vec::new();
     for function in functions {
         let signature = function["signature"].as_str().unwrap();
@@ -31,6 +33,12 @@ fn check(package: Shared<Module>, expected: &str) {
             assert!(parameter["name"].is_string(), "{signature}");
             assert!(parameter["type"].is_string(), "{signature}");
         }
+        // A method works without the name of the module.
+        let is_method = signature.contains(": &mut ");
+        assert!(
+            !is_method || function["namespace"] == "global",
+            "{signature}"
+        );
         signatures.push(signature);
     }
     let mut expected: Vec<_> = expected.lines().collect();
